@@ -84,6 +84,8 @@
 # ── 장중 (09:00~15:30) ──
 # 모멘텀 인트라데이 — 평일 10:05
 5 10 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_momentum.py --intraday >> ~/cron.log 2>&1
+# [봇1] 대한항공·아시아나 월별 운송량(항공정보포털 상세조회 항공사) — 매일 10:20, 새 달 올라왔을 때만 sf-private kal_traffic_auto.csv + DM (평소엔 「월 건수」 1번만 물음) (143, 대한항공 022)
+20 10 * * * . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/kal_monthly.py --traffic >> ~/logs/kal_monthly.log 2>&1
 # [봇2] 뉴스 — 부동산/하남감북 (--hours 24) — 매일 12:00
 0 12 * * * . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/news_alert.py --cats 부동산 "하남 감북" --hours 24 >> ~/cron.log 2>&1
 # [봇1·실패 시] 수출입은행 환율 — 평일 13:00
@@ -148,6 +150,8 @@
 30 21 * * * . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/healthcheck.py >> ~/logs/healthcheck.log 2>&1
 # 대한항공 유가 요약(월평균·할증료 산정구간 평균·최근 5일) → sf-private/data/kal/kal_market_summary.csv, 바뀌면 push — 화~토 21:40 (116, 오피넷 21:20 뒤. 약관 때문에 일별 원자료는 안 내보냄)
 40 21 * * 2-6 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/export_kal_summary.py >> ~/logs/export_kal_summary.log 2>&1
+# [봇1] 대한항공 화물 할증료 계산(kal_cargo_fsc_auto.csv, 바뀌면 push) + 매월 1~7일 중 한 번 「대한항공 월간」 DM(전달 월평균·여객 할증료 단계·화물 할증료) — 화~토 21:50 (143, 위 요약 21:40 뒤)
+50 21 * * 2-6 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/kal_monthly.py --fsc >> ~/logs/kal_monthly.log 2>&1
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
