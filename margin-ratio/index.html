@@ -95,6 +95,17 @@ input.auto { background: #f0f9ff; color: #0369a1; }
 .all-tbl td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #f0f2f5; }
 .all-tbl th:first-child, .all-tbl td:first-child { text-align: left; }
 .all-tbl tr.tot td { font-weight: 800; background: #f0fdf4; }
+.stk-h { font-size: 14px; margin: 16px 0 6px; }
+.stk-wrap { overflow-x: auto; }
+.stk-tbl { font-size: 12px; }
+.stk-tbl td, .stk-tbl th { white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+.stk-tbl th.g { text-align: center; border-bottom: 1px solid #e5e7eb; color: #555; }
+.stk-tbl th.gc, .stk-tbl td.gc { border-left: 1px solid #e5e7eb; }
+.stk-tbl tr.main { cursor: pointer; }
+.stk-tbl tr.main:hover td { background: #f8fafc; }
+.stk-tbl tr.sub td { font-size: 11.5px; color: #666; background: #fafbfc; }
+.stk-tbl tr.sub td:first-child { padding-left: 20px; }
+.stk-tbl td small { color: #888; font-size: 10.5px; }
 .footer-note { font-size: 11px; color: #888; text-align: center; margin-top: 18px; line-height: 1.7; }
 
 @media (max-width: 640px) {
@@ -132,6 +143,10 @@ body.sf-dark .h-q .ok { color: #6ba3e0; }
 body.sf-dark .lots th { color: #fbbf24; }
 body.sf-dark .all-tbl td, body.sf-dark .danger-list td { border-color: #263040; }
 body.sf-dark .all-tbl tr.tot td { background: #12261f; }
+body.sf-dark .stk-tbl th.g { color: #aab4c3; border-color: #263040; }
+body.sf-dark .stk-tbl th.gc, body.sf-dark .stk-tbl td.gc { border-color: #263040; }
+body.sf-dark .stk-tbl tr.main:hover td { background: #1a2332; }
+body.sf-dark .stk-tbl tr.sub td { background: #151c27; color: #9aa4b2; }
 body.sf-dark .acc-more summary { color: #8ab4e8; }
 </style>
 <script src="/sf-fmt.js?v=4"></script>
@@ -220,6 +235,10 @@ body.sf-dark .acc-more summary { color: #8ab4e8; }
   <div class="panel">
     <h2>💼 전체 계좌 · 내 자산</h2>
     <table class="all-tbl" id="allTbl"></table>
+    <h3 class="stk-h">📋 종목별 — 현금·신용 나눠 보기 <span class="info-btn" onclick="toggleInfo('stkAllInfo')">i</span> <span style="font-size:11px;color:#888;font-weight:500">(전 계좌 합침 · 줄을 누르면 계좌별)</span></h3>
+    <div class="info-box" id="stkAllInfo">모든 계좌의 같은 종목을 한 줄로 합쳐 <b>현금으로 산 것</b>과 <b>신용으로 산 것</b>을 나눠 보여 준다. 종목 줄을 누르면 계좌별로 펼쳐짐(다시 누르면 접힘).<br>
+      평단 = 매입금액 ÷ 수량 — 현금은 「현금 매입금액」을 넣었을 때만, 신용은 건마다 매입금액(비우면 융자금). 평가 = 수량 × 현재가(위 종목 칸과 같은 시세). 융자 = 위 담보비율 계산에 쓰는 융자(우리투자 「매수금액 넣음」이면 99%로 계산한 값). 비중 = 전 계좌 평가금액 합계 중 그 종목 몫. 손익 %는 매입금액이 있을 때만.</div>
+    <div class="stk-wrap"><table class="all-tbl stk-tbl" id="stkAllTbl"></table></div>
     <button id="btnSendPf" class="btn" type="button" style="margin-top:10px">📊 전체 추정자산·융자를 포트폴리오 빠른 입력으로 보내기</button>
     <div class="hint">추정자산 = 평가금액 + T+2 예수금 − 융자 − 신용이자 − 매도 비용(거래세+수수료) — KB 「추정자산」과 같은 방식(수수료 차이로 수만 원 다를 수 있음). 버튼을 누르면 포트폴리오 빠른 입력에 오늘 날짜·추정자산·융자가 채워지고, [추가]를 눌러야 기록된다.</div>
   </div>
@@ -598,8 +617,70 @@ function renderAll2() {   // 전체 계좌 표 + 탭 비율
   $('allTbl').innerHTML = '<tr><th>계좌</th><th>담보비율</th><th>신규 매수</th><th>평가금액</th><th>융자</th><th>추정자산</th></tr>' + rows.join('') +
     (accs.length > 1 ? `<tr class="tot"><td>합계</td><td></td><td></td><td>${sfKor(T.evalT) || 0}</td><td>${sfKor(T.loan) || 0}</td><td>${sfKor(T.est) || 0}</td></tr>` : '');
   window._mrTot = T;
+  renderStkAll();
   document.querySelectorAll('#accTabs [data-acc]').forEach((b, i) => {
     const r = calcAcc(accs[i]); const s = b.querySelector('small'); if (s) s.textContent = r.ratioDisp != null ? r.ratioDisp + '%' : '';
+  });
+}
+
+// (143) 종목별 — 전 계좌 합쳐 현금·신용 나눠 보기 (펼친 종목은 다시 그려도 유지)
+let stkOpen = {};
+function stkRows() {
+  const map = {}, order = [];
+  accs.forEach((a, ai) => {
+    const br = BROKERS[a.broker] || BROKERS.ETC;
+    const lr = br.loanRate && a.buyIn !== false ? br.loanRate / 100 : 1;
+    a.holds.forEach(h => {
+      const oq = toNum(h.qty);
+      let cq = 0, cb = 0, ln = 0;
+      h.lots.forEach(l => { const q = toNum(l.q), l0 = toNum(l.loan); cq += q; cb += toNum(l.buy) || l0; ln += lr === 1 ? l0 : Math.floor(l0 * lr + 1e-7); });
+      if (!normName(h.name) && !oq && !cq) return;
+      const key = matchCode(h.name) || normName(h.name) || ('#' + ai);
+      const p = priceOf(h), ob = toNum(h.buy);
+      if (!map[key]) { map[key] = { name: (h.name || '').trim() || '(이름 없음)', p, oq: 0, ob: 0, obq: 0, cq: 0, cb: 0, ln: 0, by: [] }; order.push(key); }
+      const g = map[key];
+      if (!g.p && p) g.p = p;
+      g.oq += oq; g.cq += cq; g.cb += cb; g.ln += ln;
+      if (ob > 0) { g.ob += ob; g.obq += oq; }
+      g.by.push({ acc: a.name || '계좌 ' + (ai + 1), p, oq, ob, cq, cb, ln });
+    });
+  });
+  return order.map(k => Object.assign(map[k], { key: k }));
+}
+function stkCells(x, tot) {
+  const ov = x.oq * x.p, cv = x.cq * x.p;
+  const oAvg = x.obq > 0 ? x.ob / x.obq : (x.ob > 0 && x.oq ? x.ob / x.oq : null);
+  const cAvg = x.cq > 0 && x.cb > 0 ? x.cb / x.cq : null;
+  const plC = (v, b) => b > 0 ? `<span class="${v > b ? 'up' : v < b ? 'dn' : ''}">${sfPct((v - b) / b * 100, 1, 1)}</span>` : '-';
+  const oPl = x.oq && (x.obq > 0 || x.ob > 0) ? plC(x.p * (x.obq || x.oq), x.ob) : '-';
+  const q = v => v ? sfNum(v) : '-';
+  return `<td class="gc">${q(x.oq)}</td><td>${oAvg ? sfNum(oAvg) : '-'}</td><td>${ov ? sfKor(ov, 'short') : '-'}</td><td>${oPl}</td>` +
+         `<td class="gc">${q(x.cq)}</td><td>${cAvg ? sfNum(cAvg) : '-'}</td><td>${cv ? sfKor(cv, 'short') : '-'}</td><td>${x.ln ? sfKor(x.ln, 'short') : '-'}</td><td>${x.cq ? plC(cv, x.cb) : '-'}</td>` +
+         `<td class="gc"><b>${(ov + cv) ? sfKor(ov + cv, 'short') : '-'}</b></td><td>${tot > 0 && (ov + cv) ? sfPct((ov + cv) / tot * 100, 1) : '-'}</td>`;
+}
+function renderStkAll() {
+  const el = $('stkAllTbl'); if (!el) return;
+  const rows = stkRows();
+  if (!rows.length) { el.innerHTML = '<tr><td style="text-align:left;color:#888">종목을 넣으면 여기에 현금·신용으로 나눠 보임</td></tr>'; return; }
+  let tO = 0, tC = 0, tL = 0;
+  rows.forEach(x => { tO += x.oq * x.p; tC += x.cq * x.p; tL += x.ln; });
+  const tot = tO + tC;
+  rows.sort((a, b) => (b.oq + b.cq) * b.p - (a.oq + a.cq) * a.p);
+  const head = '<tr><th rowspan="2">종목</th><th rowspan="2">현재가</th><th class="g gc" colspan="4">💵 현금</th><th class="g gc" colspan="5">💳 신용</th><th class="g gc" colspan="2">합계</th></tr>' +
+               '<tr><th class="gc">수량</th><th>평단</th><th>평가</th><th>손익</th><th class="gc">수량</th><th>평단</th><th>평가</th><th>융자</th><th>손익</th><th class="gc">평가</th><th>비중</th></tr>';
+  const body = rows.map(x => {
+    const multi = x.by.length > 1, open = multi && stkOpen[x.key];
+    let s = `<tr class="main" data-k="${esc(x.key)}"><td>${multi ? (open ? '▾ ' : '▸ ') : ''}${esc(x.name)}${multi ? ` <small>${x.by.length}계좌</small>` : ` <small>${esc(x.by[0].acc)}</small>`}</td><td>${x.p ? sfNum(x.p) : '-'}</td>${stkCells(x, tot)}</tr>`;
+    if (open) s += x.by.map(b => `<tr class="sub"><td>└ ${esc(b.acc)}</td><td></td>${stkCells({ p: b.p || x.p, oq: b.oq, ob: b.ob, obq: b.ob > 0 ? b.oq : 0, cq: b.cq, cb: b.cb, ln: b.ln }, tot)}</tr>`).join('');
+    return s;
+  }).join('');
+  const pc = v => tot > 0 ? ` <small>${sfPct(v / tot * 100, 0)}</small>` : '';
+  const foot = `<tr class="tot"><td>합계</td><td></td><td class="gc"></td><td></td><td>${sfKor(tO, 'short') || 0}${pc(tO)}</td><td></td><td class="gc"></td><td></td><td>${sfKor(tC, 'short') || 0}${pc(tC)}</td><td>${sfKor(tL, 'short') || 0}</td><td></td><td class="gc">${sfKor(tot, 'short') || 0}</td><td>${tot > 0 ? '100%' : ''}</td></tr>`;
+  el.innerHTML = head + body + foot;
+  el.querySelectorAll('tr.main').forEach(tr => tr.onclick = () => {
+    const k = tr.dataset.k, x = rows.find(r => r.key === k);
+    if (!x || x.by.length < 2) return;
+    stkOpen[k] = !stkOpen[k]; renderStkAll();
   });
 }
 
