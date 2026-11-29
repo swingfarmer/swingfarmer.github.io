@@ -65,7 +65,7 @@ def main():
     lo = signals.get('new_low_52w', [])
     if lo:
         names = ', '.join(s['name'] for s in lo[:8])
-        lines.append(f'🔻 <b>52주 신저가 ({len(lo)})</b>\n  {names}')
+        lines.append(f'🔽 <b>52주 신저가 ({len(lo)})</b>\n  {names}')
 
     # RSI 과매도
     rsi_lo = signals.get('rsi_oversold', [])

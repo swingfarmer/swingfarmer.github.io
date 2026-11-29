@@ -186,13 +186,13 @@ def _make_group_labels(idx_ratio_map, ma_label):
         return (
             f'🔺 지수보다 강한 ({ma_label}↑ 지수↑)',
             f'➖ {ma_label}↑ 지수↓',
-            f'🔻 {ma_label} 이하',
+            f'🔽 {ma_label} 이하',
         )
     else:
         return (
             f'🔺 {ma_label} 이상',
             f'➖ {ma_label}↓ 지수↑',
-            f'🔻 지수보다 약한 ({ma_label}↓ 지수↓)',
+            f'🔽 지수보다 약한 ({ma_label}↓ 지수↓)',
         )
 
 # ── 메시지 포맷 ────────────────────────────────────────
@@ -204,7 +204,7 @@ def format_weekly_message(index_results, stock_results, date_str, idx_ratio_map)
     # 지수
     idx_lines = '\n▶ <b>지수</b>\n'
     for name, ratio in index_results:
-        arrow = '🔺' if ratio >= 100 else '🔻'
+        arrow = '🔺' if ratio >= 100 else '🔽'
         idx_lines += f'  {arrow} {name} <b>{ratio:.2f}%</b>\n'
 
     # 3분류
@@ -239,7 +239,7 @@ def format_monthly_message(index_results, stock_results, date_str, idx_ratio_map
     # 지수
     idx_lines = '\n▶ <b>지수</b>\n'
     for name, ratio in index_results:
-        arrow = '🔺' if ratio >= 100 else '🔻'
+        arrow = '🔺' if ratio >= 100 else '🔽'
         idx_lines += f'  {arrow} {name} <b>{ratio:.2f}%</b>\n'
 
     # 3분류

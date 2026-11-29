@@ -56,15 +56,22 @@ def build(now):
     bd_s = f'{bdt.month}/{bdt.day}({WD[bdt.weekday()]})' if bdt else '-'
     prev = (read_json(STATE_FILE, {}) or {})
     prev_pct = prev.get('pct', {}) if prev.get('base_date') == bd else {}
+    # (143) 「지난 알림」이 언제였는지 같이 적음 — 같은 기준 종가로 보낸 직전 이 알림(토 09:00 → 토 21:00 → 일 09:00 …)
+    prev_s = '지난 알림'
+    try:
+        pdt = datetime.fromisoformat(prev.get('sent', ''))
+        prev_s = f'지난 알림({pdt.month}/{pdt.day} {WD[pdt.weekday()]} {pdt:%H:%M})'
+    except Exception:
+        pass
     lines = [head, f'{bd_s} 종가 대비 · 바이낸스·하이퍼리퀴드 무기한 선물', '']
     for x in items:
         p = x['pct']
-        mark = '🔺' if p > 0 else ('🔻' if p < 0 else '·')
+        mark = '🔺' if p > 0 else ('🔽' if p < 0 else '·')
         est = f"{x['est']:,.2f}pt" if x.get('kind') == 'index' else f"{won(x['est'])}원"
         line = f"{mark} <b>{x['name']}</b> {est} ({p:+.2f}%)"
         if x['code'] in prev_pct:
             d = p - prev_pct[x['code']]
-            line += f'\n      지난 알림보다 {d:+.2f}%p'
+            line += f'\n      {prev_s}보다 {d:+.2f}%p'
         if (x.get('qv') or 0) < 1e6:
             line += '\n      ⚠ 24시간 거래대금 100만 달러 미만 (얇음)'
         lines.append(line)
@@ -78,11 +85,11 @@ def build(now):
         lines += ['', f'🇺🇸 <b>미국</b> — {udt.month}/{udt.day}({WD[udt.weekday()]}) 미국 종가 대비']
         for x in ui:
             p = x['pct']
-            mark = '🔺' if p > 0 else ('🔻' if p < 0 else '·')
+            mark = '🔺' if p > 0 else ('🔽' if p < 0 else '·')
             est = f"{x['est']:,.2f}" if x.get('kind') == 'index' else f"${x['est']:,.2f}"
             line = f"{mark} <b>{html.escape(x['name'])}</b> {est} ({p:+.2f}%)"   # S&P500의 & — 텔레그램 HTML 깨짐 방지
             if x['code'] in prev_us:
-                line += f" · 지난 알림보다 {p - prev_us[x['code']]:+.2f}%p"
+                line += f" · {prev_s}보다 {p - prev_us[x['code']]:+.2f}%p"
             lines.append(line)
     lines += ['', '실제 주식 아님 · 분위기 참고용']   # (130) DM에 사이트 링크 안 넣음
     state = {'base_date': bd, 'pct': {x['code']: x['pct'] for x in items}, 'sent': now.isoformat(),

@@ -1291,7 +1291,7 @@ def main():
             'pattern_double_bottom': '📉📈 이중바닥',
             'pattern_double_top':    '📈📉 이중천장',
             'pattern_asc_triangle':  '🔺 상승삼각형',
-            'pattern_desc_triangle': '🔻 하락삼각형',
+            'pattern_desc_triangle': '🔽 하락삼각형',
             'pattern_sym_triangle':  '◇ 대칭삼각형',
         }.get(k, k)
         print(f'   {label}: {v}종목')
