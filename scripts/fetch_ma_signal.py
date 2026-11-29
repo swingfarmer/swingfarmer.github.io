@@ -425,7 +425,7 @@ def build_telegram_msgs(date_label, all_signals, summary, all_states, stocks):
             above5 = '✅' if ws.get('above_5wma') else '❌'
             bucket = ws.get('ratio_bucket', '')
             bucket_kr = {'above_80': '안전', '70_80': '재매수↗', '60_70': '반환점⚠️',
-                         'below_60': '매도🔴', 'downtrend': '하락장'}.get(bucket, '')
+                         'below_60': '매도🔵', 'downtrend': '하락장'}.get(bucket, '')
             ride_info = ''
             if ws.get('threshold_hit'):
                 ride_info = f' | 라이드 이탈{ws.get("break_count",0)}회'
@@ -478,7 +478,7 @@ def build_telegram_msgs(date_label, all_signals, summary, all_states, stocks):
 
     zone_lines = []
     if zone_60:
-        zone_lines.append(f'🔴 <b>≤60% 매도구간 ({len(zone_60)})</b>')
+        zone_lines.append(f'🔵 <b>≤60% 매도구간 ({len(zone_60)})</b>')
         zone_lines.extend([fmt(s) for s in zone_60])
         zone_lines.append('')
     if zone_70:

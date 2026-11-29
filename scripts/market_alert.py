@@ -164,7 +164,7 @@ def build_message(data, opinet=None):
             if ewy_pct > 0.5:
                 signal = '🟢 갭업 예상'
             elif ewy_pct < -0.5:
-                signal = '🔴 갭다운 예상'
+                signal = '🔵 갭다운 예상'
             else:
                 signal = '⚪ 보합권'
             lines.append(f'<b>🌙 야간 방향</b>: EWY {fmt_change(ewy_pct)} → {signal}')

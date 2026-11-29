@@ -363,7 +363,7 @@ def main():
         lines.append('')
 
     if new_breakdowns:
-        lines.append(f'🔴 <b>신규 이탈 ({len(new_breakdowns)})</b>')
+        lines.append(f'🔵 <b>신규 이탈 ({len(new_breakdowns)})</b>')
         for s in new_breakdowns[:15]:
             gap = round((s['close']/s['wma5']-1)*100, 1)
             lines.append(f"  {s['name']}({s['market']}) {s['close']:,}원 ({gap:+.1f}%)")
