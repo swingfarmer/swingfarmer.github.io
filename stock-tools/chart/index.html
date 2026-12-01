@@ -36,7 +36,14 @@
 .sc-pane-label { position:absolute; left:6px; z-index:5; font-size:11px; color:#64748b; pointer-events:none; }
 #scOverlay { position:absolute; left:0; top:0; z-index:3; pointer-events:none; }
 .sc-memo { position:absolute; right:80px; top:10px; z-index:6; max-width:340px; font-size:12px; line-height:1.6; color:#7c2d12; background:rgba(255,247,237,.88); border:1px solid #fed7aa; border-radius:6px; padding:6px 9px; white-space:pre-wrap; pointer-events:none; }
-.sc-presets { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:2px 0 8px; font-size:12px; }
+.sc-presets { margin:2px 0 8px; font-size:12px; }
+.sc-prow { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:5px; }
+.sc-mine { display:inline-flex; align-items:center; gap:1px; }
+.sc-mine .x { cursor:pointer; opacity:.55; padding:0 4px; font-size:11px; }
+.sc-mine .x:hover { opacity:1; color:#ef4444; }
+.sc-mine button small { opacity:.7; font-size:10px; }
+#scMineName { width:170px; padding:4px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px; font-family:inherit; }
+.sc-opt select { font-size:12px; padding:1px 2px; margin-right:4px; }
 .sc-presets button { border:1px solid #cbd5e1; background:#fff; border-radius:6px; padding:4px 9px; font-size:12px; cursor:pointer; color:#334155; font-family:inherit; }
 .sc-presets button:hover { border-color:#1F4E78; color:#1F4E78; }
 .sc-presets button.on { background:#1F4E78; border-color:#1F4E78; color:#fff; font-weight:600; }
@@ -61,6 +68,7 @@ body.sf-dark .sc-seg button { background:#1e293b; color:#cbd5e1; }
 body.sf-dark .sc-seg button.on { background:#2563eb; color:#fff; }
 body.sf-dark .sc-chip, body.sf-dark .sc-presets button { background:#1e293b; border-color:#334155; color:#cbd5e1; }
 body.sf-dark .sc-presets button.on { background:#2563eb; border-color:#60a5fa; color:#fff; }
+body.sf-dark #scMineName, body.sf-dark .sc-opt select { background:#0f172a; border-color:#334155; color:#e2e8f0; }
 body.sf-dark .sc-chip.on { border-color:#60a5fa; color:#93c5fd; }
 body.sf-dark .sc-group { color:#93c5fd; border-color:#334155; }
 body.sf-dark .sc-legend .up { color:#f87171; } body.sf-dark .sc-legend .dn { color:#60a5fa; }
@@ -81,7 +89,7 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
     <span class="info-btn" onclick="toggleInfo('scHow')">i</span></p>
   <div class="info-box" id="scHow">
     <b>쓰는 법</b> ① 종목명·코드, 또는 「코스피」「코스닥」「화학」 같은 지수·업종 이름을 넣고 고르기(최근 본 것은 아래 칩) → ② 일·주·월·분기·연 고르기 → ③ 아래 「지표」에서 체크로 켜고 끄기(숫자 칸은 기간, 색 칸은 선 색).
-    지표 설정은 <b>봉마다 따로</b> 기억함(일봉은 일봉대로, 주봉은 주봉대로 — HTS처럼). 「HTS 화면」 버튼은 HTS에서 캡처해 준 화면 5개를 그대로 옮긴 것. 누르면 그 봉의 설정이 그걸로 바뀜 — 일봉에서 「주봉 ①」을 누르면 주봉으로 넘어가서 바뀜(주봉 숫자를 일봉에 씌우면 10주선이 10일선이 되므로). 월봉 화면은 분기봉에도 씀. 지금 설정과 같은 버튼엔 ✔.
+    지표 설정은 <b>봉마다 따로</b> 기억함(일봉은 일봉대로, 주봉은 주봉대로 — HTS처럼). 「HTS 화면」 버튼은 HTS에서 캡처해 준 화면 5개를 그대로 옮긴 것. 누르면 그 봉의 설정이 그걸로 바뀜 — 일봉에서 「주봉 ①」을 누르면 주봉으로 넘어가서 바뀜(주봉 숫자를 일봉에 씌우면 10주선이 10일선이 되므로). 월봉 화면은 분기봉에도 씀. 지금 설정과 같은 버튼엔 ✔.<br><b>내 화면</b> 지표를 직접 맞춘 뒤 이름 적고 「💾 저장」 → 그 봉용 버튼이 생김(HTS 화면과 따로, 20개까지, 같은 봉·같은 이름이면 덮어씀, ✕로 지움). 저장은 이 브라우저에 자동 — 다른 기기에서도 쓰려면 오른쪽 아래 📂(저장 슬롯)에 한 번 저장해서 거기서 불러오기.
     차트는 마우스 휠·끌기로 확대·이동, 더블클릭하면 처음 범위로. 마우스를 올린 봉의 값이 차트 위 줄에 나옴.<br>
     <b>데이터 — KRX만</b> 한국투자증권 Open API 시장 코드 J(KRX 정규시장) · 수정주가. <b>NXT·통합(통) 아님</b> — HTS 「통」 화면과 비교하면 거래량이 NXT 몫만큼 작고, NXT 시간대(08:00~20:00)에 고가·저가가 찍힌 날은 고가·저가가 다를 수 있음.
     일봉은 평일 20:10에 그날 봉이 들어옴(장중 봉 없음), 종목당 약 3년. 주봉·월봉은 따로 받은 긴 기간(월봉은 상장부터, 매주 금 21:35 갱신) + 최근은 일봉으로 묶어서 이어 붙임. 분기봉·연봉은 월봉을 묶은 것.<br>
@@ -113,7 +121,7 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
     <div class="info-box" id="scInd">
       <b>이동평균</b> 종가 단순평균(N봉) — 6개까지, 색 바꿀 수 있음. 주봉이면 N주, 월봉이면 N개월.<br>
       <b>볼린저밴드</b> 가운데 = N봉 평균, 위·아래 = 평균 ± 배수 × 표준편차.<br>
-      <b>엔벨로프</b> N봉 <b>종가</b> 평균 위아래로 ±%(차트 이름표 「E상한·E하한」 = 위 띠·아래 띠, 저가 아님). 두 개까지(HTS 일봉 ①의 20일 ±20%, 10일 ±10%).<br>
+      <b>엔벨로프</b> N봉 평균 위아래로 ±%. 평균 낼 가격은 칸마다 고름(종가·고가·저가·중간값 = (고가+저가)/2) — 처음 값은 저가(사용자 HTS 설정). 이름표 「E상한·E하한」 = 위 띠·아래 띠. 두 개까지(HTS 일봉 ①의 20일 ±20%, 10일 ±10%).<br>
       <b>일목균형표</b> 전환선 = 전환기간 (최고+최저)/2, 기준선 = 기준기간 (최고+최저)/2, 후행스팬 = 종가를 (기준기간−1)봉 뒤로, 선행스팬1 = (전환+기준)/2를 (기준기간−1)봉 앞으로, 선행스팬2 = 선행기간 (최고+최저)/2를 앞으로. 두 선행스팬 사이 = 구름.<br>
       <b>매물대(대기매물)</b> 지금 화면에 보이는 봉들의 가격 범위를 N칸으로 나눠 칸마다 거래량(종가 기준)을 합친 막대. 파랑 = 지금 가격 칸, 분홍 = 가장 많이 거래된 칸, 숫자 = 전체 중 비중. 화면을 옮기면 다시 계산.<br>
       <b>거래량 이평</b> 거래량의 단순평균 — 쉼표로 여러 개(예: 5,20,60,120).<br>
@@ -149,13 +157,14 @@ const TFS = ['D','W','M','Q','Y'];
 const TF_NAME = { D:'일봉', W:'주봉', M:'월봉', Q:'분기봉', Y:'연봉' };
 const TF_UNIT = { D:'일', W:'주', M:'개월', Q:'분기', Y:'년' };
 const clone = o => JSON.parse(JSON.stringify(o));
+const ENV_SRC = { close:'종가', high:'고가', low:'저가', mid:'중간값' };   // (146) 엔벨로프 평균 가격 — 중간값 = (고가+저가)/2
 
 // ── 지표 설정 한 벌(봉마다 하나씩) ──
 const MA_DEF_COLORS = ['#22c55e','#2563eb','#ef4444','#7c3aed','#111827','#f59e0b'];
 function blank(){ return {
   ma: MA_DEF_COLORS.map((c,i) => ({ on:false, n:[5,10,20,60,120,240][i], c })),
   bb: { on:false, n:20, k:2 },
-  env: [{ on:false, n:20, p:20 }, { on:false, n:10, p:10 }],
+  env: [{ on:false, n:20, p:20, s:'low' }, { on:false, n:10, p:10, s:'low' }],   // (146) s = 평균 낼 가격(사용자 HTS는 저가)
   ichi: { on:false, t:9, k:26, s:52 },
   vp: { on:false, bins:10 },
   vol: { on:true, ma:'' },
@@ -169,7 +178,7 @@ function withMA(cfg, list){ list.forEach((x,i) => { cfg.ma[i].on = true; cfg.ma[
 // HTS 캡처 5장(145)을 옮긴 화면
 const PRESETS = [
   { id:'d1', name:'일봉 ① 엔벨·스토캐스틱 3', tf:'D', tfs:['D'], make(){ const c = withMA(blank(), [[3,'#22c55e'],[5,'#2563eb'],[13,'#ef4444'],[55,'#7c3aed']]);
-      c.env = [{on:true,n:20,p:20},{on:true,n:10,p:10}]; c.vp.on = true; c.sto.forEach(s => s.on = true); c.rsi.on = true; return c; } },
+      c.env = [{on:true,n:20,p:20,s:'low'},{on:true,n:10,p:10,s:'low'}]; c.vp.on = true; c.sto.forEach(s => s.on = true); c.rsi.on = true; return c; } },
   { id:'d2', name:'일봉 ② 일목·볼밴', tf:'D', tfs:['D'], make(){ const c = withMA(blank(), [[5,'#22c55e'],[10,'#2563eb'],[20,'#ef4444'],[55,'#7c3aed'],[60,'#111827']]);
       c.ichi.on = true; c.bb.on = true; c.vp.on = true; c.sto.forEach(s => s.on = true); c.rsi.on = true; return c; } },
   { id:'w1', name:'주봉 ① 10주·볼밴·이격', tf:'W', tfs:['W'], make(){ const c = withMA(blank(), [[10,'#22c55e']]);
@@ -186,7 +195,7 @@ function defaultCfg(tf){
   if(tf === 'Y'){ withMA(c, [[3,'#22c55e'],[5,'#2563eb'],[10,'#ef4444']]); c.vp.on = true; }
   return c;
 }
-const DEF = { code:'', tf:'D', recent:[], cfg:{} };
+const DEF = { code:'', tf:'D', recent:[], cfg:{}, mine:[] };   // (146) mine = 내가 저장한 화면 [{name, tf, cfg}]
 TFS.forEach(t => DEF.cfg[t] = defaultCfg(t));
 let S = clone(DEF);
 const C = () => S.cfg[S.tf];
@@ -196,7 +205,7 @@ function mergeCfg(base, d){   // 저장값을 기본 모양에 맞춰 넣음(모
   const num = (v, def) => isFinite(+v) && +v > 0 ? +v : def;
   if(Array.isArray(d.ma)) d.ma.slice(0,6).forEach((m,i) => { if(m){ base.ma[i].on = !!m.on; base.ma[i].n = Math.round(num(m.n, base.ma[i].n)); if(/^#[0-9a-f]{6}$/i.test(m.c || '')) base.ma[i].c = m.c; } });
   if(d.bb) base.bb = { on:!!d.bb.on, n:Math.round(num(d.bb.n,20)), k:num(d.bb.k,2) };
-  if(Array.isArray(d.env)) d.env.slice(0,2).forEach((e,i) => { if(e) base.env[i] = { on:!!e.on, n:Math.round(num(e.n, base.env[i].n)), p:num(e.p, base.env[i].p) }; });
+  if(Array.isArray(d.env)) d.env.slice(0,2).forEach((e,i) => { if(e) base.env[i] = { on:!!e.on, n:Math.round(num(e.n, base.env[i].n)), p:num(e.p, base.env[i].p), s: ENV_SRC[e.s] ? e.s : base.env[i].s }; });
   if(d.ichi) base.ichi = { on:!!d.ichi.on, t:Math.round(num(d.ichi.t,9)), k:Math.round(num(d.ichi.k,26)), s:Math.round(num(d.ichi.s,52)) };
   if(d.vp) base.vp = { on:!!d.vp.on, bins:Math.min(40, Math.round(num(d.vp.bins,10))) };
   if(d.vol) base.vol = { on:!!d.vol.on, ma: typeof d.vol.ma === 'string' ? d.vol.ma.slice(0,40) : '' };
@@ -214,6 +223,8 @@ function merge(d){
   if(TFS.includes(d.tf)) o.tf = d.tf;
   if(Array.isArray(d.recent)) o.recent = d.recent.filter(c => typeof c === 'string').slice(0, 12);
   if(d.cfg && typeof d.cfg === 'object') TFS.forEach(t => { if(d.cfg[t]) o.cfg[t] = mergeCfg(defaultCfg(t), d.cfg[t]); });
+  if(Array.isArray(d.mine)) o.mine = d.mine.filter(m => m && typeof m.name === 'string' && m.name.trim() && TFS.includes(m.tf)).slice(0, 20)
+    .map(m => ({ name:m.name.trim().slice(0, 30), tf:m.tf, cfg:mergeCfg(defaultCfg(m.tf), m.cfg) }));
   return o;
 }
 let started = false;
@@ -297,16 +308,32 @@ function normCfg(c){ const o = clone(c); delete o.memo;
 function curPreset(){ const now = normCfg(C());
   const p = PRESETS.find(x => x.tfs.includes(S.tf) && normCfg(x.make()) === now);
   if(p) return p.id; return normCfg(defaultCfg(S.tf)) === now ? 'def' : ''; }
+function curMine(){ const now = normCfg(C()); return S.mine.findIndex(m => m.tf === S.tf && normCfg(m.cfg) === now); }
 function drawPresets(){
-  const cur = curPreset();
-  $('scPresets').innerHTML = '<b>HTS 화면</b> ' + PRESETS.map(p => `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}" title="${p.tf ? TF_NAME[p.tf] + '용 — 다른 봉에서 누르면 ' + TF_NAME[p.tf] + '으로 바뀜' : '지금 봉에 그대로'}">${p.id === cur ? '✔ ' : ''}${esc(p.name)}</button>`).join('') +
-    ' <small style="opacity:.75">지금 ' + TF_NAME[S.tf] + ': <b>' + (cur === 'def' ? '처음 설정' : cur ? '✔ 표시한 화면 그대로' : '직접 바꾼 설정') + '</b> · 다른 봉용 버튼을 누르면 그 봉으로 넘어감(메모는 그대로)</small>';
+  const cur = curPreset(), mi = curMine(), typed = $('scMineName') ? $('scMineName').value : '';
+  const curTxt = mi >= 0 ? '✔ 내 화면 「' + esc(S.mine[mi].name) + '」' : cur === 'def' ? '처음 설정' : cur ? '✔ 표시한 HTS 화면 그대로' : '직접 바꾼 설정(저장 안 함)';
+  $('scPresets').innerHTML = '<div class="sc-prow"><b>HTS 화면</b> ' + PRESETS.map(p => `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}" title="${p.tf ? TF_NAME[p.tf] + '용 — 다른 봉에서 누르면 ' + TF_NAME[p.tf] + '으로 바뀜' : '지금 봉에 그대로'}">${p.id === cur ? '✔ ' : ''}${esc(p.name)}</button>`).join('') + '</div>' +
+    '<div class="sc-prow"><b>내 화면</b> ' + (S.mine.length ? S.mine.map((m,i) => `<span class="sc-mine"><button type="button" data-m="${i}" class="${i === mi ? 'on' : ''}" title="${TF_NAME[m.tf]}용 — 다른 봉에서 누르면 ${TF_NAME[m.tf]}으로 바뀜">${i === mi ? '✔ ' : ''}${esc(m.name)} <small>${TF_NAME[m.tf]}</small></button><span class="x" data-mx="${i}" title="이 화면 지우기">✕</span></span>`).join('') : '<small style="opacity:.7">아직 없음</small>') +
+    ` <input type="text" id="scMineName" maxlength="30" placeholder="이름 (예: 내 일봉 저가엔벨)" value="${esc(typed)}"><button type="button" id="scMineSave">💾 지금 ${TF_NAME[S.tf]} 설정 저장</button></div>` +
+    '<div class="sc-prow"><small style="opacity:.75">지금 ' + TF_NAME[S.tf] + ': <b>' + curTxt + '</b> · 다른 봉용 버튼을 누르면 그 봉으로 넘어감(메모는 그대로) · 같은 봉에 같은 이름으로 저장하면 덮어씀</small></div>';
 }
-$('scPresets').addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if(!b) return;
+function applyCfg(tf, cfg){ const move = tf !== S.tf; if(move) S.tf = tf;
+  const memo = C().memo; S.cfg[S.tf] = clone(cfg); S.cfg[S.tf].memo = memo;
+  if(move) syncTop(); drawOpts(); render(move); }
+function saveMine(){ const nm = ($('scMineName').value || '').trim().slice(0, 30);
+  if(!nm){ $('scMineName').focus(); $('scMineName').placeholder = '이름을 먼저 적어 주세요'; return; }
+  const cfg = clone(C()); delete cfg.memo;
+  const i = S.mine.findIndex(m => m.tf === S.tf && m.name === nm);
+  if(i >= 0) S.mine[i].cfg = cfg; else { if(S.mine.length >= 20){ alert('내 화면은 20개까지 — 하나 지우고 저장'); return; } S.mine.push({ name:nm, tf:S.tf, cfg }); }
+  $('scMineName').value = ''; drawPresets(); }
+$('scPresets').addEventListener('click', e => {
+  if(e.target.closest('#scMineSave')) return saveMine();
+  const x = e.target.closest('[data-mx]'); if(x){ const m = S.mine[+x.dataset.mx]; if(m && confirm('내 화면 「' + m.name + '」(' + TF_NAME[m.tf] + ')을 지울까요?')){ S.mine.splice(+x.dataset.mx, 1); drawPresets(); } return; }
+  const bm = e.target.closest('button[data-m]'); if(bm){ const m = S.mine[+bm.dataset.m]; if(m) applyCfg(m.tf, m.cfg); return; }
+  const b = e.target.closest('button[data-p]'); if(!b) return;
   const p = PRESETS.find(x => x.id === b.dataset.p);
-  const move = !p.tfs.includes(S.tf); if(move) S.tf = p.tfs[0];
-  const memo = C().memo; S.cfg[S.tf] = p.make(); S.cfg[S.tf].memo = memo;
-  if(move) syncTop(); drawOpts(); render(move); });
+  applyCfg(p.tfs.includes(S.tf) ? S.tf : p.tfs[0], p.make()); });
+$('scPresets').addEventListener('keydown', e => { if(e.target.id === 'scMineName' && e.key === 'Enter') saveMine(); });
 
 // ── 지표 설정 화면 ──
 function num(id, v, min, max, step){ return `<input type="number" id="${id}" value="${v}" min="${min}" max="${max}" step="${step||1}">`; }
@@ -317,7 +344,7 @@ function drawOpts(){
   let h = '<div class="sc-group">가격 위에 그리기</div>';
   c.ma.forEach((m,i) => { h += `<div class="sc-opt"><label>${chk('o_ma'+i, m.on)} 이동평균 ${i+1}</label>${num('o_ma'+i+'n', m.n, 1, 500)} <small>${u}</small> <input type="color" id="o_ma${i}c" value="${m.c}" title="선 색"></div>`; });
   h += `<div class="sc-opt"><label>${chk('o_bb', c.bb.on)} 볼린저밴드</label>기간 ${num('o_bbn',c.bb.n,2,200)} 배수 ${num('o_bbk',c.bb.k,0.5,5,0.5)}</div>`;
-  c.env.forEach((e,i) => { h += `<div class="sc-opt"><label>${chk('o_env'+i, e.on)} 엔벨로프 ${i+1}</label>기간 ${num('o_env'+i+'n',e.n,2,200)} ± ${num('o_env'+i+'p',e.p,0.5,80,0.5)} <small>%</small></div>`; });
+  c.env.forEach((e,i) => { h += `<div class="sc-opt"><label>${chk('o_env'+i, e.on)} 엔벨로프 ${i+1}</label><select id="o_env${i}s" title="평균 낼 가격">${Object.keys(ENV_SRC).map(k => `<option value="${k}"${k === e.s ? ' selected' : ''}>${ENV_SRC[k]}</option>`).join('')}</select> 기간 ${num('o_env'+i+'n',e.n,2,200)} ± ${num('o_env'+i+'p',e.p,0.5,80,0.5)} <small>%</small></div>`; });
   h += `<div class="sc-opt"><label>${chk('o_ichi', c.ichi.on)} 일목균형표</label>전환 ${num('o_icht',c.ichi.t,2,100)} 기준 ${num('o_ichk',c.ichi.k,2,200)} 선행 ${num('o_ichs',c.ichi.s,2,300)}</div>`;
   h += `<div class="sc-opt"><label>${chk('o_vp', c.vp.on)} 매물대</label>칸 ${num('o_vpb',c.vp.bins,3,40)} <small>보이는 구간 기준</small></div>`;
   h += '<div class="sc-group">아래 창</div>';
@@ -336,7 +363,7 @@ function readOpts(){
   const r = (id, d) => Math.round(v(id, d));
   c.ma.forEach((m,i) => { m.on = $('o_ma'+i).checked; m.n = r('o_ma'+i+'n', m.n); m.c = $('o_ma'+i+'c').value || m.c; });
   c.bb = { on:$('o_bb').checked, n:r('o_bbn',20), k:v('o_bbk',2) };
-  c.env = c.env.map((e,i) => ({ on:$('o_env'+i).checked, n:r('o_env'+i+'n',e.n), p:v('o_env'+i+'p',e.p) }));
+  c.env = c.env.map((e,i) => ({ on:$('o_env'+i).checked, n:r('o_env'+i+'n',e.n), p:v('o_env'+i+'p',e.p), s:$('o_env'+i+'s').value }));
   c.ichi = { on:$('o_ichi').checked, t:r('o_icht',9), k:r('o_ichk',26), s:r('o_ichs',52) };
   c.vp = { on:$('o_vp').checked, bins:Math.min(40, r('o_vpb',10)) };
   c.vol = { on:$('o_vol').checked, ma:$('o_volma').value.slice(0,40) };
@@ -495,8 +522,10 @@ function render(fit){
     line(0, '#f97316', m.map((v,i) => v == null ? null : v + c.bb.k*sd[i]), `BB상단(${c.bb.n},${c.bb.k})`);
     line(0, '#16a34a', m, 'BB중심');
     line(0, '#3b82f6', m.map((v,i) => v == null ? null : v - c.bb.k*sd[i]), 'BB하단'); }
-  c.env.forEach((e,i) => { if(!e.on) return; const m = sma(close, e.n);
-    line(0, i ? '#fb923c' : '#ea580c', m.map(v => v == null ? null : v*(1+e.p/100)), `E상한(${e.n},${e.p}%)`);
+  c.env.forEach((e,i) => { if(!e.on) return;
+    const src = e.s === 'low' ? BARS.map(b => b.low) : e.s === 'high' ? BARS.map(b => b.high) : e.s === 'mid' ? BARS.map(b => (b.high + b.low) / 2) : close;
+    const m = sma(src, e.n);
+    line(0, i ? '#fb923c' : '#ea580c', m.map(v => v == null ? null : v*(1+e.p/100)), `E상한(${ENV_SRC[e.s] || '종가'} ${e.n},${e.p}%)`);
     line(0, i ? '#475569' : '#111827', m.map(v => v == null ? null : v*(1-e.p/100)), 'E하한'); });
   FUT = []; CLOUD = null;
   if(c.ichi.on){
