@@ -119,7 +119,7 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
   <div class="panel">
     <h2 style="margin-bottom:4px">📐 지표 — <span id="scTfName">일봉</span> <span class="info-btn" onclick="toggleInfo('scInd')">i</span></h2>
     <div class="info-box" id="scInd">
-      <b>이동평균</b> 종가 단순평균(N봉) — 6개까지, 색 바꿀 수 있음. 주봉이면 N주, 월봉이면 N개월.<br>
+      <b>이동평균</b> N봉 평균 — 6개까지. 칸마다 가격(종가·고가·저가·중간값)과 방식(단순 = 그냥 평균 / 지수 = 최근 봉에 무게, HTS 「지수」)을 고름, 색 바꿀 수 있음. 주봉이면 N주, 월봉이면 N개월. HTS 「일봉 ①」은 저가·지수(사용자 HTS 값으로 역산, 146).<br>
       <b>볼린저밴드</b> 가운데 = N봉 평균, 위·아래 = 평균 ± 배수 × 표준편차.<br>
       <b>엔벨로프</b> N봉 평균 위아래로 ±%. 평균 낼 가격은 칸마다 고름(종가·고가·저가·중간값 = (고가+저가)/2) — 처음 값은 저가(사용자 HTS 설정). 이름표 「E상한·E하한」 = 위 띠·아래 띠. 두 개까지(HTS 일봉 ①의 20일 ±20%, 10일 ±10%).<br>
       <b>일목균형표</b> 전환선 = 전환기간 (최고+최저)/2, 기준선 = 기준기간 (최고+최저)/2, 후행스팬 = 종가를 (기준기간−1)봉 뒤로, 선행스팬1 = (전환+기준)/2를 (기준기간−1)봉 앞으로, 선행스팬2 = 선행기간 (최고+최저)/2를 앞으로. 두 선행스팬 사이 = 구름.<br>
@@ -162,7 +162,7 @@ const ENV_SRC = { close:'종가', high:'고가', low:'저가', mid:'중간값' }
 // ── 지표 설정 한 벌(봉마다 하나씩) ──
 const MA_DEF_COLORS = ['#22c55e','#2563eb','#ef4444','#7c3aed','#111827','#f59e0b'];
 function blank(){ return {
-  ma: MA_DEF_COLORS.map((c,i) => ({ on:false, n:[5,10,20,60,120,240][i], c })),
+  ma: MA_DEF_COLORS.map((c,i) => ({ on:false, n:[5,10,20,60,120,240][i], c, s:'close', t:'s' })),   // (146) s = 가격(ENV_SRC), t = 's' 단순 / 'e' 지수
   bb: { on:false, n:20, k:2 },
   env: [{ on:false, n:20, p:20, s:'low' }, { on:false, n:10, p:10, s:'low' }],   // (146) s = 평균 낼 가격(사용자 HTS는 저가)
   ichi: { on:false, t:9, k:26, s:52 },
@@ -174,10 +174,10 @@ function blank(){ return {
   disp: { on:false, n:5, lines:'100,90' },
   memo: ''
 }; }
-function withMA(cfg, list){ list.forEach((x,i) => { cfg.ma[i].on = true; cfg.ma[i].n = x[0]; if(x[1]) cfg.ma[i].c = x[1]; }); for(let i = list.length; i < 6; i++) cfg.ma[i].on = false; return cfg; }
+function withMA(cfg, list, src, typ){ list.forEach((x,i) => { cfg.ma[i].on = true; cfg.ma[i].n = x[0]; if(x[1]) cfg.ma[i].c = x[1]; if(src) cfg.ma[i].s = src; if(typ) cfg.ma[i].t = typ; }); for(let i = list.length; i < 6; i++) cfg.ma[i].on = false; return cfg; }
 // HTS 캡처 5장(145)을 옮긴 화면
 const PRESETS = [
-  { id:'d1', name:'일봉 ① 엔벨·스토캐스틱 3', tf:'D', tfs:['D'], make(){ const c = withMA(blank(), [[3,'#22c55e'],[5,'#2563eb'],[13,'#ef4444'],[55,'#7c3aed']]);
+  { id:'d1', name:'일봉 ① 엔벨·스토캐스틱 3', tf:'D', tfs:['D'], make(){ const c = withMA(blank(), [[3,'#22c55e'],[5,'#2563eb'],[13,'#ef4444'],[55,'#7c3aed']], 'low', 'e');   // (146) 사용자 HTS 값 역산: 이평 = 저가 지수평균
       c.env = [{on:true,n:20,p:20,s:'low'},{on:true,n:10,p:10,s:'low'}]; c.vp.on = true; c.sto.forEach(s => s.on = true); c.rsi.on = true; return c; } },
   { id:'d2', name:'일봉 ② 일목·볼밴', tf:'D', tfs:['D'], make(){ const c = withMA(blank(), [[5,'#22c55e'],[10,'#2563eb'],[20,'#ef4444'],[55,'#7c3aed'],[60,'#111827']]);
       c.ichi.on = true; c.bb.on = true; c.vp.on = true; c.sto.forEach(s => s.on = true); c.rsi.on = true; return c; } },
@@ -203,7 +203,7 @@ const C = () => S.cfg[S.tf];
 function mergeCfg(base, d){   // 저장값을 기본 모양에 맞춰 넣음(모르는 칸은 버림)
   if(!d || typeof d !== 'object') return base;
   const num = (v, def) => isFinite(+v) && +v > 0 ? +v : def;
-  if(Array.isArray(d.ma)) d.ma.slice(0,6).forEach((m,i) => { if(m){ base.ma[i].on = !!m.on; base.ma[i].n = Math.round(num(m.n, base.ma[i].n)); if(/^#[0-9a-f]{6}$/i.test(m.c || '')) base.ma[i].c = m.c; } });
+  if(Array.isArray(d.ma)) d.ma.slice(0,6).forEach((m,i) => { if(m){ base.ma[i].on = !!m.on; base.ma[i].n = Math.round(num(m.n, base.ma[i].n)); if(/^#[0-9a-f]{6}$/i.test(m.c || '')) base.ma[i].c = m.c; if(ENV_SRC[m.s]) base.ma[i].s = m.s; if(m.t === 's' || m.t === 'e') base.ma[i].t = m.t; } });
   if(d.bb) base.bb = { on:!!d.bb.on, n:Math.round(num(d.bb.n,20)), k:num(d.bb.k,2) };
   if(Array.isArray(d.env)) d.env.slice(0,2).forEach((e,i) => { if(e) base.env[i] = { on:!!e.on, n:Math.round(num(e.n, base.env[i].n)), p:num(e.p, base.env[i].p), s: ENV_SRC[e.s] ? e.s : base.env[i].s }; });
   if(d.ichi) base.ichi = { on:!!d.ichi.on, t:Math.round(num(d.ichi.t,9)), k:Math.round(num(d.ichi.k,26)), s:Math.round(num(d.ichi.s,52)) };
@@ -342,7 +342,7 @@ function drawOpts(){
   drawPresets();
   const c = C(); const u = TF_UNIT[S.tf];
   let h = '<div class="sc-group">가격 위에 그리기</div>';
-  c.ma.forEach((m,i) => { h += `<div class="sc-opt"><label>${chk('o_ma'+i, m.on)} 이동평균 ${i+1}</label>${num('o_ma'+i+'n', m.n, 1, 500)} <small>${u}</small> <input type="color" id="o_ma${i}c" value="${m.c}" title="선 색"></div>`; });
+  c.ma.forEach((m,i) => { h += `<div class="sc-opt"><label>${chk('o_ma'+i, m.on)} 이동평균 ${i+1}</label>${num('o_ma'+i+'n', m.n, 1, 500)} <small>${u}</small> <select id="o_ma${i}s" title="평균 낼 가격">${Object.keys(ENV_SRC).map(k => `<option value="${k}"${k === m.s ? ' selected' : ''}>${ENV_SRC[k]}</option>`).join('')}</select><select id="o_ma${i}t" title="단순 = 그냥 평균 / 지수 = 최근 봉에 무게"><option value="s"${m.t === 's' ? ' selected' : ''}>단순</option><option value="e"${m.t === 'e' ? ' selected' : ''}>지수</option></select> <input type="color" id="o_ma${i}c" value="${m.c}" title="선 색"></div>`; });
   h += `<div class="sc-opt"><label>${chk('o_bb', c.bb.on)} 볼린저밴드</label>기간 ${num('o_bbn',c.bb.n,2,200)} 배수 ${num('o_bbk',c.bb.k,0.5,5,0.5)}</div>`;
   c.env.forEach((e,i) => { h += `<div class="sc-opt"><label>${chk('o_env'+i, e.on)} 엔벨로프 ${i+1}</label><select id="o_env${i}s" title="평균 낼 가격">${Object.keys(ENV_SRC).map(k => `<option value="${k}"${k === e.s ? ' selected' : ''}>${ENV_SRC[k]}</option>`).join('')}</select> 기간 ${num('o_env'+i+'n',e.n,2,200)} ± ${num('o_env'+i+'p',e.p,0.5,80,0.5)} <small>%</small></div>`; });
   h += `<div class="sc-opt"><label>${chk('o_ichi', c.ichi.on)} 일목균형표</label>전환 ${num('o_icht',c.ichi.t,2,100)} 기준 ${num('o_ichk',c.ichi.k,2,200)} 선행 ${num('o_ichs',c.ichi.s,2,300)}</div>`;
@@ -361,7 +361,7 @@ function readOpts(){
   const c = C();
   const v = (id, d) => { const x = +$(id).value; return isFinite(x) && x > 0 ? x : d; };
   const r = (id, d) => Math.round(v(id, d));
-  c.ma.forEach((m,i) => { m.on = $('o_ma'+i).checked; m.n = r('o_ma'+i+'n', m.n); m.c = $('o_ma'+i+'c').value || m.c; });
+  c.ma.forEach((m,i) => { m.on = $('o_ma'+i).checked; m.n = r('o_ma'+i+'n', m.n); m.c = $('o_ma'+i+'c').value || m.c; m.s = $('o_ma'+i+'s').value; m.t = $('o_ma'+i+'t').value; });
   c.bb = { on:$('o_bb').checked, n:r('o_bbn',20), k:v('o_bbk',2) };
   c.env = c.env.map((e,i) => ({ on:$('o_env'+i).checked, n:r('o_env'+i+'n',e.n), p:v('o_env'+i+'p',e.p), s:$('o_env'+i+'s').value }));
   c.ichi = { on:$('o_ichi').checked, t:r('o_icht',9), k:r('o_ichk',26), s:r('o_ichs',52) };
@@ -517,14 +517,14 @@ function render(fit){
   }, theme()));
   CS = chart.addSeries(LightweightCharts.CandlestickSeries, { priceFormat:PF, upColor:UP, downColor:DN, borderUpColor:UP, borderDownColor:DN, wickUpColor:UP, wickDownColor:DN, priceLineVisible:true }, 0);
   CS.setData(BARS.map(b => ({ time:b.time, open:b.open, high:b.high, low:b.low, close:b.close })));
-  c.ma.forEach(m => { if(m.on) line(0, m.c, sma(close, m.n), m.n + u); });
+  const SRC = k => k === 'low' ? BARS.map(b => b.low) : k === 'high' ? BARS.map(b => b.high) : k === 'mid' ? BARS.map(b => (b.high + b.low) / 2) : close;
+  c.ma.forEach(m => { if(m.on) line(0, m.c, (m.t === 'e' ? ema : sma)(SRC(m.s), m.n), m.n + u + (m.s !== 'close' || m.t === 'e' ? '(' + (m.s !== 'close' ? ENV_SRC[m.s] : '') + (m.t === 'e' ? '지수' : '') + ')' : '')); });
   if(c.bb.on){ const m = sma(close, c.bb.n), sd = stdev(close, c.bb.n, m);
     line(0, '#f97316', m.map((v,i) => v == null ? null : v + c.bb.k*sd[i]), `BB상단(${c.bb.n},${c.bb.k})`);
     line(0, '#16a34a', m, 'BB중심');
     line(0, '#3b82f6', m.map((v,i) => v == null ? null : v - c.bb.k*sd[i]), 'BB하단'); }
   c.env.forEach((e,i) => { if(!e.on) return;
-    const src = e.s === 'low' ? BARS.map(b => b.low) : e.s === 'high' ? BARS.map(b => b.high) : e.s === 'mid' ? BARS.map(b => (b.high + b.low) / 2) : close;
-    const m = sma(src, e.n);
+    const m = sma(SRC(e.s), e.n);
     line(0, i ? '#fb923c' : '#ea580c', m.map(v => v == null ? null : v*(1+e.p/100)), `E상한(${ENV_SRC[e.s] || '종가'} ${e.n},${e.p}%)`);
     line(0, i ? '#475569' : '#111827', m.map(v => v == null ? null : v*(1-e.p/100)), 'E하한'); });
   FUT = []; CLOUD = null;
