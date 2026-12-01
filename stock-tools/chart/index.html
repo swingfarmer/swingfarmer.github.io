@@ -128,7 +128,8 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
       <b>스토캐스틱 (슬로우)</b> %K = (종가 − N봉 최저) ÷ (N봉 최고 − 최저) × 100을 K기간으로 평균, %D = 그것을 D기간으로 평균. 세 개까지 각각 창 하나(HTS 6·4·3 / 10·6·6 / 20·12·12).<br>
       <b>RSI</b> 와일더 방식 N봉, 시그널 = RSI의 단순평균. 70·30 기준선.<br>
       <b>MACD</b> 단기 − 장기 지수평균, 시그널 = MACD의 지수평균, 막대 = 차이.<br>
-      <b>이격도</b> 종가 ÷ N봉 평균 × 100. 기준선은 쉼표로(예: 100,90).
+      <b>이격도</b> 종가 ÷ N봉 평균 × 100. 기준선은 쉼표로(예: 100,90).<br>
+      <b>나만의 지표 (이평÷종가, 주봉만)</b> 10주선 ÷ 종가 × 100 — 보통 이격도의 거꾸로라 <b>낮을수록 많이 오른 것</b>(80% = 종가가 10주선보다 25% 위, 60% = 67% 위). 이평은 종가·단순. 상승장 = 10주선이 40주선 위 → 그 구간만 진한 보라, 아닌 구간은 흐린 회색. 기준선 80 재매수 관점 · 70 방향성·기세 확인 · 60 매도 가까움 — 과열되면 분할매도, 다시 80 쪽으로 돌아오면 분할매수 보는 용도. 가격 창에 🔽「10↓40」 = 10주선이 40주선을 뚫고 내려감(주도주 끝 신호), 🔺「10↑40」 = 위로 뚫음(상승장 시작). 「가격 위에 두 선도」를 켜면 10·40주선을 가격 창에 그림(같은 이평이 이미 켜져 있으면 안 겹치게 건너뜀).
     </div>
     <div class="sc-presets" id="scPresets"></div>
     <div class="sc-opts" id="scOpts"></div>
@@ -172,6 +173,7 @@ function blank(){ return {
   rsi: { on:false, n:14, sig:6 },
   macd: { on:false, f:12, s:26, g:9 },
   disp: { on:false, n:5, lines:'100,90' },
+  my: { on:false, f:10, s:40, lines:'80,70,60', price:true },   // (147) 나만의 지표 — 10주선 ÷ 종가 × 100(낮을수록 과열), 주봉에서만
   memo: ''
 }; }
 function withMA(cfg, list, src, typ){ list.forEach((x,i) => { cfg.ma[i].on = true; cfg.ma[i].n = x[0]; if(x[1]) cfg.ma[i].c = x[1]; if(src) cfg.ma[i].s = src; if(typ) cfg.ma[i].t = typ; }); for(let i = list.length; i < 6; i++) cfg.ma[i].on = false; return cfg; }
@@ -213,6 +215,7 @@ function mergeCfg(base, d){   // 저장값을 기본 모양에 맞춰 넣음(모
   if(d.rsi) base.rsi = { on:!!d.rsi.on, n:Math.round(num(d.rsi.n,14)), sig:Math.round(num(d.rsi.sig,6)) };
   if(d.macd) base.macd = { on:!!d.macd.on, f:Math.round(num(d.macd.f,12)), s:Math.round(num(d.macd.s,26)), g:Math.round(num(d.macd.g,9)) };
   if(d.disp) base.disp = { on:!!d.disp.on, n:Math.round(num(d.disp.n,5)), lines: typeof d.disp.lines === 'string' ? d.disp.lines.slice(0,40) : '100' };
+  if(d.my) base.my = { on:!!d.my.on, f:Math.round(num(d.my.f,10)), s:Math.round(num(d.my.s,40)), lines: typeof d.my.lines === 'string' ? d.my.lines.slice(0,40) : '80,70,60', price: d.my.price !== false };
   if(typeof d.memo === 'string') base.memo = d.memo.slice(0, 500);
   return base;
 }
@@ -353,6 +356,9 @@ function drawOpts(){
   h += `<div class="sc-opt"><label>${chk('o_rsi', c.rsi.on)} RSI</label>기간 ${num('o_rsin',c.rsi.n,2,100)} 시그널 ${num('o_rsis',c.rsi.sig,1,50)}</div>`;
   h += `<div class="sc-opt"><label>${chk('o_macd', c.macd.on)} MACD</label>${num('o_macdf',c.macd.f,2,100)} ${num('o_macds',c.macd.s,3,200)} ${num('o_macdg',c.macd.g,2,100)} <small>단기·장기·시그널</small></div>`;
   h += `<div class="sc-opt"><label>${chk('o_disp', c.disp.on)} 이격도</label>기간 ${num('o_dispn',c.disp.n,2,200)} 기준선 <input type="text" id="o_displ" value="${esc(c.disp.lines)}" style="width:70px"></div>`;
+  h += '<div class="sc-group">나만의 지표</div>';
+  if(S.tf === 'W') h += `<div class="sc-opt"><label>${chk('o_my', c.my.on)} 이평÷종가</label>${num('o_myf',c.my.f,2,100)}주선 ÷ 종가 · 상승장 = ${num('o_mys',c.my.s,3,300)}주선 위 · 기준선 <input type="text" id="o_myl" value="${esc(c.my.lines)}" style="width:70px"> <label style="font-weight:400;min-width:0">${chk('o_myp', c.my.price)} 가격 위에 두 선도</label></div>`;
+  else h += '<div class="sc-opt"><small style="opacity:.75">이평÷종가(10주선 ÷ 종가) — 주봉에서만 켜짐. 위 봉 고르기에서 「주」를 누르면 나옴</small></div>';
   h += `<div class="sc-group">메모 — 차트 오른쪽 위에 보임(${TF_NAME[S.tf]}만, 모든 종목 같이)</div>`;
   h += `<div class="sc-memo-in"><textarea id="o_memo" placeholder="예: 5주선 이탈 시 매도 후 관망">${esc(c.memo)}</textarea></div>`;
   $('scOpts').innerHTML = h;
@@ -371,6 +377,7 @@ function readOpts(){
   c.rsi = { on:$('o_rsi').checked, n:r('o_rsin',14), sig:r('o_rsis',6) };
   c.macd = { on:$('o_macd').checked, f:r('o_macdf',12), s:r('o_macds',26), g:r('o_macdg',9) };
   c.disp = { on:$('o_disp').checked, n:r('o_dispn',5), lines:$('o_displ').value.slice(0,40) };
+  if($('o_my')) c.my = { on:$('o_my').checked, f:r('o_myf',10), s:r('o_mys',40), lines:$('o_myl').value.slice(0,40), price:$('o_myp').checked };
   c.memo = $('o_memo').value.slice(0,500);
 }
 let optT = null;
@@ -506,6 +513,7 @@ function render(fit){
   if(c.vol.on) panes.push(['vol']);
   c.sto.forEach((s,i) => { if(s.on) panes.push(['sto', i]); });
   if(c.rsi.on) panes.push(['rsi']); if(c.macd.on) panes.push(['macd']); if(c.disp.on) panes.push(['disp']);
+  const MY = S.tf === 'W' && c.my.on; if(MY) panes.push(['my']);
   const MAIN_H = 440, SUB_H = panes.length > 4 ? 100 : 115, H = MAIN_H + panes.length * SUB_H;
   const box = $('scChart'); box.innerHTML = ''; box.style.height = H + 'px';
   chart = LightweightCharts.createChart(box, Object.assign({
@@ -541,6 +549,18 @@ function render(fit){
     line(0, '#2563eb', spanB, `선행2(${c.ichi.s})`, {_shift:0}, T);
     CLOUD = { T, a:spanA, b:spanB };
   }
+  let myF = null, myS = null;
+  if(MY){ myF = sma(close, c.my.f); myS = sma(close, c.my.s);
+    if(c.my.price){   // 같은 이평(종가·단순·같은 기간)이 이미 켜져 있으면 다시 안 그림
+      const has = n2 => c.ma.some(m => m.on && m.n === n2 && m.s === 'close' && m.t === 's');
+      if(!has(c.my.f)) line(0, '#ef4444', myF, c.my.f + u + '(나만의)', {lineWidth:1.5});
+      if(!has(c.my.s)) line(0, '#111827', myS, c.my.s + u + '(나만의)', {lineWidth:1.5}); }
+    const mk = [];
+    for(let i = 1; i < n; i++){ if([myF[i-1], myS[i-1], myF[i], myS[i]].some(v => v == null)) continue;
+      if(myF[i-1] >= myS[i-1] && myF[i] < myS[i]) mk.push({ time:BARS[i].time, position:'aboveBar', color:'#2563eb', shape:'arrowDown', text:c.my.f + '↓' + c.my.s });
+      else if(myF[i-1] <= myS[i-1] && myF[i] > myS[i]) mk.push({ time:BARS[i].time, position:'belowBar', color:'#ef4444', shape:'arrowUp', text:c.my.f + '↑' + c.my.s }); }
+    if(mk.length) LightweightCharts.createSeriesMarkers(CS, mk);
+  }
   panes.forEach((p, k) => {
     const pi = k + 1, kind = p[0];
     if(kind === 'vol'){
@@ -569,6 +589,18 @@ function render(fit){
       const d = line(pi, '#2563eb', close.map((v,i) => m[i] == null ? null : v/m[i]*100), `이격도(${c.disp.n})`, {lineWidth:1.5, priceFormat:{type:'custom', formatter:x => sfNum(x,1), minMove:0.1}});
       nums(c.disp.lines).forEach(x => d.createPriceLine({price:x, color:'#ec4899', lineWidth:1, lineStyle:0, axisLabelVisible:true}));
       p.label = `이격도 ${c.disp.n}`; }
+    if(kind === 'my'){   // (147) 10주선 ÷ 종가 × 100 — 낮을수록 과열. 상승장(10주선 > 40주선)은 진하게, 아니면 흐리게
+      const v = close.map((x,i) => myF[i] == null || !x ? null : myF[i] / x * 100);
+      const on = '#7c3aed', off = dark() ? '#475569' : '#cbd5e1';
+      const LV = nums(c.my.lines);   // 기준선이 늘 보이게 세로 범위에 넣음
+      const s = chart.addSeries(LightweightCharts.LineSeries, { color:on, lineWidth:2, priceLineVisible:false, lastValueVisible:true, crosshairMarkerVisible:false, priceFormat:{type:'custom', formatter:x => sfNum(x,1), minMove:0.1},
+        autoscaleInfoProvider: orig => { const r = orig(); if(!r || !r.priceRange || !LV.length) return r; return { priceRange:{ minValue:Math.min(r.priceRange.minValue, Math.min(...LV) - 3), maxValue:Math.max(r.priceRange.maxValue, Math.max(...LV) + 3) }, margins:r.margins }; } }, pi);
+      s.setData(v.map((x,i) => x == null ? { time:BARS[i].time } : { time:BARS[i].time, value:x, color: myS[i] != null && myF[i] > myS[i] ? on : off }));
+      LEG.push({ pane:pi, title:`${c.my.f}${u}선÷종가`, color:on, vals:v });
+      const NAME = { 80:'재매수', 70:'기세 확인', 60:'매도 가까움' }, COL = { 80:'#16a34a', 70:'#f59e0b', 60:'#2563eb' };
+      LV.forEach(x => s.createPriceLine({ price:x, color:COL[x] || '#ec4899', lineWidth:1, lineStyle:2, axisLabelVisible:true, title:NAME[x] || '' }));
+      const last = n - 1, up = myS[last] != null && myF[last] > myS[last];
+      p.label = `나만의 지표 ${c.my.f}${u}선÷종가 (낮을수록 과열) — 지금 ${up ? '상승장' : '상승장 아님'}`; }
   });
   for(let i = 1; i <= panes.length; i++) chart.priceScale('right', i).applyOptions({ scaleMargins:{ top:0.08, bottom:0.04 } });
   const ps = chart.panes();
