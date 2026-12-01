@@ -234,8 +234,11 @@ function sectorIdx(txt){
   const rows = (/^\d{4},/m.test(txt || '') ? txt : SECTOR_DEF).split('\n').filter(l => /^\d{4},/.test(l)).map(l => l.split(',').map(x => x.trim()));
   return rows.map(([c, nm, mk]) => {
     const top = c === '0001' || c === '1001';
-    const n = c === '0001' ? '코스피' : c === '1001' ? '코스닥' : (mk || (c < '1000' ? '코스피' : '코스닥')) + ' ' + nm.replace(/^(KOSDAQ|코스닥)\s*/i, '');
-    return { c, n, g: top ? '지수' : '업종지수 · ' + c, m: top ? '지수' : '업종', ix:true, al: top ? (c === '0001' ? 'KOSPI 코스피지수 종합' : 'KOSDAQ 코스닥지수 종합') : nm };
+    // 이름 앞에 구분을 붙이되 겹치는 말(KRX·코스닥·KOSPI)은 한 번만, 코스피200 섹터의 K정보기술 → 정보기술
+    const mk2 = mk || (c < '1000' ? '코스피' : '코스닥');
+    const nm2 = nm.replace(/^(KOSDAQ|코스닥|KRX)\s*/i, '').replace(/^K(?=[가-힣])/, '');
+    const n = c === '0001' ? '코스피' : c === '1001' ? '코스닥' : /^KOSPI\d/i.test(nm) ? nm.replace(/^KOSPI/i, '코스피') : mk2 + ' ' + nm2;
+    return { c, n, g: top ? '지수' : mk2 + ' 지수 · ' + c, m: top ? '지수' : mk2 + ' 지수', ix:true, al: top ? (c === '0001' ? 'KOSPI 코스피지수 종합' : 'KOSDAQ 코스닥지수 종합') : nm };
   });
 }
 const info = c => (IDX || []).find(y => y.c === c);

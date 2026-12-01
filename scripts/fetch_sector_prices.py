@@ -159,8 +159,27 @@ def fetch_paged(token, code, want, period='D'):
     return uniq[:want], None
 
 
+# (145) KIS 1xxx 코드는 코스닥만이 아님 — 12/1 --probe 결과로 범위를 나눔. 여기 없는 코드(ESG·레버리지·TR·고배당 등)는 안 넣음.
+PROBE_KEEP = [
+    (1001, 1001, '코스닥'),     # 코스닥 종합
+    (1002, 1033, '코스닥'),     # 코스닥 규모별·업종
+    (1035, 1036, '코스피'),     # KOSPI100·50
+    (1042, 1045, '코스닥'),     # 소속부(우량·벤처·중견·기술성장)
+    (1046, 1065, 'KRX'),        # KRX 섹터지수(헬스케어·은행·철강·증권·정보기술 …)
+    (1150, 1160, '코스피200'),  # 코스피200 섹터(K정보기술·K금융 …)
+]
+
+
+def probe_market(code):
+    n = int(code)
+    for a, b, mk in PROBE_KEEP:
+        if a <= n <= b:
+            return mk
+    return None
+
+
 def probe(token):
-    """(145) 코스닥 업종 코드 1001~1199 중 최근 값이 있는 것 → sector_list.csv (코스피 26 + 코스닥). 저장(DB)은 안 함."""
+    """(145) 1001~1199 중 최근 값이 있고 PROBE_KEEP 범위인 것 → sector_list.csv (코스피 26 + 나머지). 저장(DB)은 안 함."""
     today = date.today()
     f, t = (today - timedelta(days=20)).strftime('%Y%m%d'), today.strftime('%Y%m%d')
     found = []
@@ -169,15 +188,20 @@ def probe(token):
         rows, err, nm = fetch_sector_daily(token, code, f, t, 'D', True)
         time.sleep(CALL_DELAY)
         if rows:
-            found.append((code, nm or code))
-            print(f'  {code} {nm} ({len(rows)}일)', flush=True)
+            mk = probe_market(code)
+            if mk:
+                found.append((code, nm or code, mk))
+            print(f'  {code} {nm} ({len(rows)}일){"" if mk else "  — 안 넣음"}', flush=True)
     with open(LIST_CSV, 'w', encoding='utf-8') as fp:
-        fp.write(f'# 업종지수 목록 — fetch_sector_prices.py --probe ({today}) · 코드,이름,시장 · 코스피 0xxx / 코스닥 1xxx\n')
+        fp.write(f'# 업종지수 목록 — fetch_sector_prices.py --probe ({today}) · 코드,이름,구분(코스피·코스닥·KRX·코스피200)\n')
         for c, nm in SECTORS:
             fp.write(f'{c},{nm},코스피\n')
-        for c, nm in found:
-            fp.write(f'{c},{nm},코스닥\n')
-    print(f'✅ 코스닥 업종 {len(found)}개 찾음 → scripts/sector_list.csv (코스피 {len(SECTORS)} + 코스닥 {len(found)})')
+        for c, nm, mk in found:
+            fp.write(f'{c},{nm.replace(",", " ")},{mk}\n')
+    cnt = {}
+    for _, _, mk in found:
+        cnt[mk] = cnt.get(mk, 0) + 1
+    print(f'✅ 1xxx 지수 {len(found)}개 넣음 → scripts/sector_list.csv (코스피 {len(SECTORS)} + ' + ' · '.join(f'{k} {v}' for k, v in cnt.items()) + ')')
 
 
 def ensure_table(conn):
