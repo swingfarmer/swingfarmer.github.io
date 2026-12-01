@@ -39,6 +39,7 @@
 .sc-presets { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:2px 0 8px; font-size:12px; }
 .sc-presets button { border:1px solid #cbd5e1; background:#fff; border-radius:6px; padding:4px 9px; font-size:12px; cursor:pointer; color:#334155; font-family:inherit; }
 .sc-presets button:hover { border-color:#1F4E78; color:#1F4E78; }
+.sc-presets button.on { background:#1F4E78; border-color:#1F4E78; color:#fff; font-weight:600; }
 .sc-opts { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:7px 18px; margin-top:4px; }
 .sc-opt { display:flex; align-items:center; gap:6px; font-size:13px; white-space:nowrap; }
 .sc-opt > label:first-child { display:flex; align-items:center; gap:5px; min-width:112px; cursor:pointer; font-weight:600; }
@@ -59,6 +60,7 @@ body.sf-dark .sc-seg, body.sf-dark .sc-seg button + button { border-color:#33415
 body.sf-dark .sc-seg button { background:#1e293b; color:#cbd5e1; }
 body.sf-dark .sc-seg button.on { background:#2563eb; color:#fff; }
 body.sf-dark .sc-chip, body.sf-dark .sc-presets button { background:#1e293b; border-color:#334155; color:#cbd5e1; }
+body.sf-dark .sc-presets button.on { background:#2563eb; border-color:#60a5fa; color:#fff; }
 body.sf-dark .sc-chip.on { border-color:#60a5fa; color:#93c5fd; }
 body.sf-dark .sc-group { color:#93c5fd; border-color:#334155; }
 body.sf-dark .sc-legend .up { color:#f87171; } body.sf-dark .sc-legend .dn { color:#60a5fa; }
@@ -79,7 +81,7 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
     <span class="info-btn" onclick="toggleInfo('scHow')">i</span></p>
   <div class="info-box" id="scHow">
     <b>쓰는 법</b> ① 종목명·코드, 또는 「코스피」「코스닥」「화학」 같은 지수·업종 이름을 넣고 고르기(최근 본 것은 아래 칩) → ② 일·주·월·분기·연 고르기 → ③ 아래 「지표」에서 체크로 켜고 끄기(숫자 칸은 기간, 색 칸은 선 색).
-    지표 설정은 <b>봉마다 따로</b> 기억함(일봉은 일봉대로, 주봉은 주봉대로 — HTS처럼). 「HTS 화면」 버튼은 HTS에서 캡처해 준 화면 5개를 그대로 옮긴 것. 누르면 지금 고른 봉의 설정이 그걸로 바뀜.
+    지표 설정은 <b>봉마다 따로</b> 기억함(일봉은 일봉대로, 주봉은 주봉대로 — HTS처럼). 「HTS 화면」 버튼은 HTS에서 캡처해 준 화면 5개를 그대로 옮긴 것. 누르면 그 봉의 설정이 그걸로 바뀜 — 일봉에서 「주봉 ①」을 누르면 주봉으로 넘어가서 바뀜(주봉 숫자를 일봉에 씌우면 10주선이 10일선이 되므로). 월봉 화면은 분기봉에도 씀. 지금 설정과 같은 버튼엔 ✔.
     차트는 마우스 휠·끌기로 확대·이동, 더블클릭하면 처음 범위로. 마우스를 올린 봉의 값이 차트 위 줄에 나옴.<br>
     <b>데이터 — KRX만</b> 한국투자증권 Open API 시장 코드 J(KRX 정규시장) · 수정주가. <b>NXT·통합(통) 아님</b> — HTS 「통」 화면과 비교하면 거래량이 NXT 몫만큼 작고, NXT 시간대(08:00~20:00)에 고가·저가가 찍힌 날은 고가·저가가 다를 수 있음.
     일봉은 평일 20:10에 그날 봉이 들어옴(장중 봉 없음), 종목당 약 3년. 주봉·월봉은 따로 받은 긴 기간(월봉은 상장부터, 매주 금 21:35 갱신) + 최근은 일봉으로 묶어서 이어 붙임. 분기봉·연봉은 월봉을 묶은 것.<br>
@@ -111,7 +113,7 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
     <div class="info-box" id="scInd">
       <b>이동평균</b> 종가 단순평균(N봉) — 6개까지, 색 바꿀 수 있음. 주봉이면 N주, 월봉이면 N개월.<br>
       <b>볼린저밴드</b> 가운데 = N봉 평균, 위·아래 = 평균 ± 배수 × 표준편차.<br>
-      <b>엔벨로프</b> N봉 평균 위아래로 ±%. 두 개까지(HTS 일봉 ①의 20일 ±20%, 10일 ±10%).<br>
+      <b>엔벨로프</b> N봉 <b>종가</b> 평균 위아래로 ±%(차트 이름표 「E상한·E하한」 = 위 띠·아래 띠, 저가 아님). 두 개까지(HTS 일봉 ①의 20일 ±20%, 10일 ±10%).<br>
       <b>일목균형표</b> 전환선 = 전환기간 (최고+최저)/2, 기준선 = 기준기간 (최고+최저)/2, 후행스팬 = 종가를 (기준기간−1)봉 뒤로, 선행스팬1 = (전환+기준)/2를 (기준기간−1)봉 앞으로, 선행스팬2 = 선행기간 (최고+최저)/2를 앞으로. 두 선행스팬 사이 = 구름.<br>
       <b>매물대(대기매물)</b> 지금 화면에 보이는 봉들의 가격 범위를 N칸으로 나눠 칸마다 거래량(종가 기준)을 합친 막대. 파랑 = 지금 가격 칸, 분홍 = 가장 많이 거래된 칸, 숫자 = 전체 중 비중. 화면을 옮기면 다시 계산.<br>
       <b>거래량 이평</b> 거래량의 단순평균 — 쉼표로 여러 개(예: 5,20,60,120).<br>
@@ -166,17 +168,17 @@ function blank(){ return {
 function withMA(cfg, list){ list.forEach((x,i) => { cfg.ma[i].on = true; cfg.ma[i].n = x[0]; if(x[1]) cfg.ma[i].c = x[1]; }); for(let i = list.length; i < 6; i++) cfg.ma[i].on = false; return cfg; }
 // HTS 캡처 5장(145)을 옮긴 화면
 const PRESETS = [
-  { id:'d1', name:'일봉 ① 엔벨·스토캐스틱 3', tf:'D', make(){ const c = withMA(blank(), [[3,'#22c55e'],[5,'#2563eb'],[13,'#ef4444'],[55,'#7c3aed']]);
+  { id:'d1', name:'일봉 ① 엔벨·스토캐스틱 3', tf:'D', tfs:['D'], make(){ const c = withMA(blank(), [[3,'#22c55e'],[5,'#2563eb'],[13,'#ef4444'],[55,'#7c3aed']]);
       c.env = [{on:true,n:20,p:20},{on:true,n:10,p:10}]; c.vp.on = true; c.sto.forEach(s => s.on = true); c.rsi.on = true; return c; } },
-  { id:'d2', name:'일봉 ② 일목·볼밴', tf:'D', make(){ const c = withMA(blank(), [[5,'#22c55e'],[10,'#2563eb'],[20,'#ef4444'],[55,'#7c3aed'],[60,'#111827']]);
+  { id:'d2', name:'일봉 ② 일목·볼밴', tf:'D', tfs:['D'], make(){ const c = withMA(blank(), [[5,'#22c55e'],[10,'#2563eb'],[20,'#ef4444'],[55,'#7c3aed'],[60,'#111827']]);
       c.ichi.on = true; c.bb.on = true; c.vp.on = true; c.sto.forEach(s => s.on = true); c.rsi.on = true; return c; } },
-  { id:'w1', name:'주봉 ① 10주·볼밴·이격', tf:'W', make(){ const c = withMA(blank(), [[10,'#22c55e']]);
+  { id:'w1', name:'주봉 ① 10주·볼밴·이격', tf:'W', tfs:['W'], make(){ const c = withMA(blank(), [[10,'#22c55e']]);
       c.bb.on = true; c.vp.on = true; c.disp.on = true; return c; } },
-  { id:'w2', name:'주봉 ② 5·10·40주·볼밴·이격', tf:'W', make(){ const c = withMA(blank(), [[5,'#22c55e'],[10,'#ef4444'],[40,'#111827']]);
+  { id:'w2', name:'주봉 ② 5·10·40주·볼밴·이격', tf:'W', tfs:['W'], make(){ const c = withMA(blank(), [[5,'#22c55e'],[10,'#ef4444'],[40,'#111827']]);
       c.bb.on = true; c.vp.on = true; c.disp.on = true; return c; } },
-  { id:'m1', name:'월봉 5·10·20·볼밴·거래이평', tf:'M', make(){ const c = withMA(blank(), [[5,'#65a30d'],[10,'#2563eb'],[20,'#16a34a']]);
+  { id:'m1', name:'월봉 5·10·20·볼밴·거래이평', tf:'M', tfs:['M','Q'], make(){ const c = withMA(blank(), [[5,'#65a30d'],[10,'#2563eb'],[20,'#16a34a']]);
       c.bb.on = true; c.vp.on = true; c.vol.ma = '5,20,60,120'; return c; } },
-  { id:'basic', name:'기본(5·20·60·120·거래량)', tf:'', make(){ return withMA(blank(), [[5,'#f59e0b'],[20,'#ec4899'],[60,'#10b981'],[120,'#7c3aed']]); } }
+  { id:'basic', name:'기본(5·20·60·120·거래량)', tf:'', tfs:TFS, make(){ return withMA(blank(), [[5,'#f59e0b'],[20,'#ec4899'],[60,'#10b981'],[120,'#7c3aed']]); } }
 ];
 function defaultCfg(tf){
   const p = { D:'d1', W:'w1', M:'m1', Q:'m1', Y:'basic' }[tf];
@@ -288,12 +290,23 @@ $('scRecent').addEventListener('click', e => {
 $('scTf').addEventListener('click', e => { const b = e.target.closest('button[data-tf]'); if(!b) return; S.tf = b.dataset.tf; syncTop(); drawOpts(); render(true); });
 
 // ── HTS 화면 버튼 ──
+// (146) 지금 설정이 어느 HTS 화면과 같은지 — 켜진 선만 비교(꺼진 칸의 숫자·색, 메모는 안 봄)
+function normCfg(c){ const o = clone(c); delete o.memo;
+  const f = x => Array.isArray(x) ? x.map(f) : (x && typeof x === 'object') ? (x.on === false ? { on:false } : Object.keys(x).reduce((a,k) => (a[k] = f(x[k]), a), {})) : x;
+  return JSON.stringify(f(o)); }
+function curPreset(){ const now = normCfg(C());
+  const p = PRESETS.find(x => x.tfs.includes(S.tf) && normCfg(x.make()) === now);
+  if(p) return p.id; return normCfg(defaultCfg(S.tf)) === now ? 'def' : ''; }
 function drawPresets(){
-  $('scPresets').innerHTML = '<b>HTS 화면</b> ' + PRESETS.map(p => `<button type="button" data-p="${p.id}" title="${p.tf ? TF_NAME[p.tf] + '용' : '어느 봉이든'}">${esc(p.name)}</button>`).join('') +
-    ' <small style="opacity:.7">누르면 지금 「' + TF_NAME[S.tf] + '」 설정이 바뀜(메모는 그대로)</small>';
+  const cur = curPreset();
+  $('scPresets').innerHTML = '<b>HTS 화면</b> ' + PRESETS.map(p => `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}" title="${p.tf ? TF_NAME[p.tf] + '용 — 다른 봉에서 누르면 ' + TF_NAME[p.tf] + '으로 바뀜' : '지금 봉에 그대로'}">${p.id === cur ? '✔ ' : ''}${esc(p.name)}</button>`).join('') +
+    ' <small style="opacity:.75">지금 ' + TF_NAME[S.tf] + ': <b>' + (cur === 'def' ? '처음 설정' : cur ? '✔ 표시한 화면 그대로' : '직접 바꾼 설정') + '</b> · 다른 봉용 버튼을 누르면 그 봉으로 넘어감(메모는 그대로)</small>';
 }
 $('scPresets').addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if(!b) return;
-  const p = PRESETS.find(x => x.id === b.dataset.p); const memo = C().memo; S.cfg[S.tf] = p.make(); S.cfg[S.tf].memo = memo; drawOpts(); render(false); });
+  const p = PRESETS.find(x => x.id === b.dataset.p);
+  const move = !p.tfs.includes(S.tf); if(move) S.tf = p.tfs[0];
+  const memo = C().memo; S.cfg[S.tf] = p.make(); S.cfg[S.tf].memo = memo;
+  if(move) syncTop(); drawOpts(); render(move); });
 
 // ── 지표 설정 화면 ──
 function num(id, v, min, max, step){ return `<input type="number" id="${id}" value="${v}" min="${min}" max="${max}" step="${step||1}">`; }
@@ -334,8 +347,8 @@ function readOpts(){
   c.memo = $('o_memo').value.slice(0,500);
 }
 let optT = null;
-$('scOpts').addEventListener('input', e => { clearTimeout(optT); optT = setTimeout(() => { readOpts(); if(e.target.id === 'o_memo') drawMemo(); else render(false); }, 300); });
-$('scOpts').addEventListener('change', e => { if(e.target.id === 'o_memo') return; readOpts(); render(false); });
+$('scOpts').addEventListener('input', e => { clearTimeout(optT); optT = setTimeout(() => { readOpts(); if(e.target.id === 'o_memo') drawMemo(); else { drawPresets(); render(false); } }, 300); });
+$('scOpts').addEventListener('change', e => { if(e.target.id === 'o_memo') return; readOpts(); drawPresets(); render(false); });
 
 // ── 데이터 ──
 const CACHE = {};   // code → {D:[...], W:[...], M:[...]}
