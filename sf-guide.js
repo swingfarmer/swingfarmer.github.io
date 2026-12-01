@@ -113,6 +113,7 @@ window.SF_GUIDE = {
     /* ── 상황별 (주기 없음) ── */
     { p: '/risk/risk-checklist/', t: '매매 전 리스크 체크리스트', c: '', w: '매수·매도 전 확인 항목', ask: ['buy'] },
     { p: '/valuation/', t: '적정주가 계산기', c: '', w: '고든성장·멀티플·DCF·RIM', ask: ['buy'] },
+    { p: '/stock-tools/chart/', t: '종목 차트', c: '', w: '캔들 + 이평·볼밴·엔벨·RSI·스토캐스틱·MACD', ask: ['buy', 'sell'] },
     { p: '/stock-tools/metrics/', t: '주식 지표 계산기', c: '', w: 'PER·PBR·ROE·배당수익률', ask: ['buy'] },
     { p: '/similar/', t: '유사종목 찾기', c: '', w: '업종·시총·재무 비슷한 종목', ask: ['buy'] },
     { p: '/stock-tools/sensitivity/', t: '실적 민감도 계산기', c: '', w: '비용→영업이익, 환율→순이익', ask: ['buy'] },
@@ -161,7 +162,7 @@ window.SF_GUIDE = {
     { p: '/wealth-reports/', t: '부자보고서 모음', c: '', w: 'KB·하나·NH·UBS 보고서 링크' },
     { p: '/barbell/', t: '바벨 포트폴리오', c: '', w: '절세 리밸런서·금종세 방어·법인 세금' },
     { p: '/etf/', t: '국내 ETF', c: '', w: 'ETF 분류·테마별 수익률·자금유입' },
-    { p: '/price-compare/', t: '기간별 등락률 비교', c: '', w: '405종목 기간별 등락률' },
+    { p: '/price-compare/', t: '기간별 등락률 비교', c: '', w: '약 450종목 기간별 등락률' },
     { p: '/leverage-backtester/', t: '레버리지 오버레이 백테스터', c: '', w: '낙폭 레버리지 시뮬레이션' },
     { p: '/us-dividend/', t: '미국 배당·ETF 대시보드', c: '', w: '배당귀족·ETF 비교' },
     { p: '/stock-tools/dividend/', t: '배당 수익 계산기', c: '', w: '배당 재투자·세후 시뮬레이션' },
