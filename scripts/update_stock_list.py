@@ -154,7 +154,19 @@ def save_csv(stocks, csv_file, label):
         print(f'   {i:2d}. {s["name"]:12s} {mcap_jo:8.1f}조  [{s["sector"]}]')
 
 
+def count_only():
+    """(145) 저장 안 하고 개수만 — 기준을 바꾸기 전에 몇 종목인지 보기.
+    python3 scripts/update_stock_list.py --count"""
+    for market_name, config in MARKETS.items():
+        st = fetch_stocks(config['api_name'], 500_000_000_000)
+        n1 = sum(1 for s in st if s['mcap'] >= 1_000_000_000_000)
+        print(f'{market_name}: 1조↑ {n1}종목 / 5천억↑ {len(st)}종목 (5천억~1조 {len(st)-n1}종목)')
+        time.sleep(1)
+
+
 def main():
+    if '--count' in sys.argv:
+        return count_only()
     print('🔄 종목 리스트 자동 갱신 (네이버 증권 API)')
     print(f'   KOSPI: 시총 1조↑ → kospi200_list.csv')
     print(f'   KOSDAQ: 시총 5천억↑ → kosdaq_list.csv')
