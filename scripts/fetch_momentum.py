@@ -20,7 +20,7 @@
 
 import os, sys, json, time
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from collections import defaultdict
 
 # ── 설정 ──
@@ -136,6 +136,12 @@ def fetch_daily_prices(token, code, days=50):
         return prices  # 최신순
     except:
         return []
+
+
+def _after_close():
+    """(146) 한국 시각 15:40 이후인가 — 정규장 종가가 확정된 뒤(애프터마켓 가격을 현재가로 받지 않게)."""
+    now = datetime.now(timezone(timedelta(hours=9)))
+    return (now.hour, now.minute) >= (15, 40)
 
 
 def fetch_current_price(token, code):
@@ -382,7 +388,8 @@ def main():
             cur_price = None
 
             # 실제 현재가도 가져오기 (수정주가 vs 실제 가격 차이 보정)
-            if daily:
+            # (146) 15:40 뒤엔 안 부름 — 9/14부터 KRX 애프터마켓(16:00~20:00)이 있어 현재가가 정규장 종가가 아님 → 일봉 종가(15:30 정규장) 그대로 씀
+            if daily and not _after_close():
                 cur_price = fetch_current_price(token, code)
                 time.sleep(CALL_DELAY)
 
