@@ -246,7 +246,9 @@ async function load(code){
       const r = await fetch(`${API}/prices/daily?codes=${encodeURIComponent(code)}&days=1600`);
       if(!r.ok) throw new Error('응답 ' + r.status);
       const j = await r.json();
-      CACHE[code] = (j.data || []).filter(x => x.close > 0 && x.open > 0).map(x => ({ time:x.trade_date, open:+x.open, high:+x.high, low:+x.low, close:+x.close, volume:+x.volume || 0 }));
+      // api 칸 이름: open_price·high_price·low_price·close_price (api 설명의 open·close는 옛 표기 — 둘 다 받음)
+      const g = (x, k) => +(x[k + '_price'] != null ? x[k + '_price'] : x[k]);
+      CACHE[code] = (j.data || []).map(x => ({ time:x.trade_date, open:g(x,'open'), high:g(x,'high'), low:g(x,'low'), close:g(x,'close'), volume:+x.volume || 0 })).filter(x => x.close > 0 && x.open > 0);
     }catch(e){ msg('데이터를 못 읽음 (' + esc(e.message) + ') — 잠시 뒤 다시'); return; }
   }
   if(S.code !== code) return;
