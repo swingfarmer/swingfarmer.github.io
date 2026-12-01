@@ -13,12 +13,15 @@
   python3 scripts/fetch_period_prices.py --full              # 처음 채우기: 주봉 400개·월봉 상장부터 전부 (오래 걸림 → nohup)
   python3 scripts/fetch_period_prices.py                     # 크론: 종목마다 최근 주봉·월봉 1번씩(최근 100봉 덮어쓰기)
   python3 scripts/fetch_period_prices.py --code 003490 --full   # 한 종목만
+  python3 scripts/fetch_period_prices.py --only sector --full     # (145) 업종·지수만(scripts/sector_list.csv) — 코드는 IX+업종코드(IX0001 = 코스피, IX1001 = 코스닥)
+  python3 scripts/fetch_period_prices.py --only stock             # 종목만
 """
 import os, sys, time, argparse
 from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch_daily_prices as base          # 토큰·목록·KIS 호출·지갑 설정 같이 씀
+import fetch_sector_prices as fsp          # (145) 업종지수 호출(FHKUP03500100)·업종 목록
 import oracledb
 
 WANT_FULL = {'W': 400, 'M': 600}           # 처음 채울 때 최대 봉 수(월봉 600 = 50년 → 상장부터 전부)
@@ -83,6 +86,7 @@ def main():
     ap.add_argument('--init', action='store_true')
     ap.add_argument('--full', action='store_true')
     ap.add_argument('--code', default='')
+    ap.add_argument('--only', choices=['stock', 'sector'], default='')
     a = ap.parse_args()
 
     conn = connect()
@@ -91,11 +95,12 @@ def main():
         print('✅ period_prices 표 준비됨')
         return
 
-    stocks = base.load_stocks(base.KOSPI_LIST) + base.load_stocks(base.KOSPI_MID_LIST) + base.load_stocks(base.KOSDAQ_LIST)
+    stocks = [] if a.only == 'sector' else base.load_stocks(base.KOSPI_LIST) + base.load_stocks(base.KOSPI_MID_LIST) + base.load_stocks(base.KOSDAQ_LIST)
     if a.code:
         stocks = [s for s in stocks if s['code'] == a.code] or [{'code': a.code, 'name': a.code}]
+    sectors = [] if (a.only == 'stock' or a.code) else fsp.load_sectors()
     token = base.get_access_token()
-    print(f'📊 주봉·월봉 수집 {"처음 채우기" if a.full else "최근"} — {len(stocks)}종목', flush=True)
+    print(f'📊 주봉·월봉 수집 {"처음 채우기" if a.full else "최근"} — {len(stocks)}종목 + 업종·지수 {len(sectors)}개', flush=True)
     saved, errs = 0, []
     for i, s in enumerate(stocks, 1):
         for p in ('W', 'M'):
@@ -109,6 +114,19 @@ def main():
             saved += save(conn, p, s['code'], rows)
         if i % 50 == 0:
             print(f'  [{i}/{len(stocks)}] {saved}건', flush=True)
+    # (145) 업종·지수 — 같은 표에 IX+업종코드로
+    for code, nm in sectors:
+        for p in ('W', 'M'):
+            if a.full:
+                rows, err = fsp.fetch_paged(token, code, WANT_FULL[p], p)
+            else:
+                rows, err = fsp.fetch_sector_daily(token, code, '19800101', date.today().strftime('%Y%m%d'), p)
+                time.sleep(fsp.CALL_DELAY)
+            if err:
+                errs.append(f'{nm}({p})'); continue
+            saved += save(conn, p, 'IX' + code, rows)
+    if sectors:
+        print(f'  업종·지수 {len(sectors)}개 끝', flush=True)
     cur = conn.cursor()
     cur.execute("SELECT period, COUNT(*), COUNT(DISTINCT stock_code), TO_CHAR(MIN(trade_date),'YYYY-MM-DD'), TO_CHAR(MAX(trade_date),'YYYY-MM-DD') FROM period_prices GROUP BY period ORDER BY period")
     for r in cur.fetchall():

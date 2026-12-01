@@ -10,6 +10,12 @@ cron 예시 (평일 20:15, fetch_daily_prices 이후):
 사용법:
   python3 scripts/fetch_sector_prices.py            # 최근 30거래일
   python3 scripts/fetch_sector_prices.py --days 200  # 최근 200거래일 (초기 적재)
+  python3 scripts/fetch_sector_prices.py --probe      # (145) 코스닥 업종 코드 찾기(1001~1199) → scripts/sector_list.csv 쓰기(저장 안 함)
+  python3 scripts/fetch_sector_prices.py --backfill 750  # (145) 업종마다 최근 750거래일(100개씩 나눠 받기)
+
+(145) 업종 목록: scripts/sector_list.csv(코드,이름,시장)가 있으면 그걸 씀(코스피 26 + 코스닥), 없으면 아래 SECTORS(코스피 26).
+  코스닥 업종 코드는 1xxx(1001 = 코스닥 종합). 업종 알림(sector_alert.py)은 자기 INDUSTRY_CODES(코스피)만 보니 그대로.
+  /sector/ 페이지도 코스피(0으로 시작)만 보여 줌. 종목 차트(/stock-tools/chart/)는 전부.
 """
 import os, sys, json, time
 import urllib.request
@@ -47,6 +53,25 @@ SECTORS = [
 ]
 
 
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+LIST_CSV = os.path.join(SCRIPT_DIR, 'sector_list.csv')
+
+
+def load_sectors():
+    """(145) sector_list.csv(코드,이름,시장) → [(code, name)] / 없으면 SECTORS."""
+    if not os.path.exists(LIST_CSV):
+        return list(SECTORS)
+    out = []
+    for line in open(LIST_CSV, encoding='utf-8'):
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        p = line.split(',')
+        if len(p) >= 2 and p[0].strip().isdigit():
+            out.append((p[0].strip(), p[1].strip()))
+    return out or list(SECTORS)
+
+
 def get_access_token():
     url = f'{KIS_BASE}/oauth2/tokenP'
     body = json.dumps({
@@ -59,8 +84,8 @@ def get_access_token():
         return json.loads(resp.read())['access_token']
 
 
-def fetch_sector_daily(token, sector_code, date_from, date_to):
-    """업종지수 일봉 조회 — FHKUP03500100"""
+def fetch_sector_daily(token, sector_code, date_from, date_to, period='D', want_name=False):
+    """업종지수 일봉 조회 — FHKUP03500100. (145) period='W'·'M'도 됨, want_name이면 (rows, err, 업종명)."""
     headers = {
         'Content-Type': 'application/json; charset=utf-8',
         'authorization': f'Bearer {token}',
@@ -74,7 +99,7 @@ def fetch_sector_daily(token, sector_code, date_from, date_to):
         f'&FID_INPUT_ISCD={sector_code}'
         f'&FID_INPUT_DATE_1={date_from}'
         f'&FID_INPUT_DATE_2={date_to}'
-        f'&FID_PERIOD_DIV_CODE=D'
+        f'&FID_PERIOD_DIV_CODE={period}'
     )
     url = f'{KIS_BASE}/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice?{params}'
     req = urllib.request.Request(url, headers=headers)
@@ -83,11 +108,13 @@ def fetch_sector_daily(token, sector_code, date_from, date_to):
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode('utf-8'))
     except Exception as e:
-        return None, str(e)
+        return (None, str(e), '') if want_name else (None, str(e))
 
     if data.get('rt_cd') != '0':
-        return None, data.get('msg1', 'error')
+        return (None, data.get('msg1', 'error'), '') if want_name else (None, data.get('msg1', 'error'))
 
+    o1 = data.get('output1') or {}
+    nm = (o1.get('hts_kor_isnm') or '').strip() if isinstance(o1, dict) else ''
     items = data.get('output2', [])
     rows = []
     for item in items:
@@ -107,7 +134,50 @@ def fetch_sector_daily(token, sector_code, date_from, date_to):
             })
         except:
             continue
-    return rows, None
+    return (rows, None, nm) if want_name else (rows, None)
+
+
+def fetch_paged(token, code, want, period='D'):
+    """(145) 끝 날짜를 앞으로 옮겨 가며 want봉까지(겹치면 한 번만)."""
+    out, end, prev = [], date.today(), None
+    for _ in range(want // 40 + 5):      # 업종 차트는 한 번에 몇 개를 주는지(50·100) 몰라서 넉넉히
+        rows, err = fetch_sector_daily(token, code, '19800101', end.strftime('%Y%m%d'), period)
+        time.sleep(CALL_DELAY)
+        if err:
+            return (out or None), (None if out else err)
+        if not rows:
+            break
+        out.extend(rows)
+        oldest = min(r['date'] for r in rows)
+        if len(out) >= want or len(rows) < 10 or oldest == prev:
+            break
+        prev, end = oldest, oldest - timedelta(days=1)
+    seen, uniq = set(), []
+    for r in sorted(out, key=lambda r: r['date'], reverse=True):
+        if r['date'] not in seen:
+            seen.add(r['date']); uniq.append(r)
+    return uniq[:want], None
+
+
+def probe(token):
+    """(145) 코스닥 업종 코드 1001~1199 중 최근 값이 있는 것 → sector_list.csv (코스피 26 + 코스닥). 저장(DB)은 안 함."""
+    today = date.today()
+    f, t = (today - timedelta(days=20)).strftime('%Y%m%d'), today.strftime('%Y%m%d')
+    found = []
+    for n in range(1001, 1200):
+        code = str(n)
+        rows, err, nm = fetch_sector_daily(token, code, f, t, 'D', True)
+        time.sleep(CALL_DELAY)
+        if rows:
+            found.append((code, nm or code))
+            print(f'  {code} {nm} ({len(rows)}일)', flush=True)
+    with open(LIST_CSV, 'w', encoding='utf-8') as fp:
+        fp.write(f'# 업종지수 목록 — fetch_sector_prices.py --probe ({today}) · 코드,이름,시장 · 코스피 0xxx / 코스닥 1xxx\n')
+        for c, nm in SECTORS:
+            fp.write(f'{c},{nm},코스피\n')
+        for c, nm in found:
+            fp.write(f'{c},{nm},코스닥\n')
+    print(f'✅ 코스닥 업종 {len(found)}개 찾음 → scripts/sector_list.csv (코스피 {len(SECTORS)} + 코스닥 {len(found)})')
 
 
 def ensure_table(conn):
@@ -170,14 +240,18 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description='SECTOR_PRICES 업종지수 수집')
     parser.add_argument('--days', type=int, default=30, help='최근 N 거래일 (기본: 30)')
+    parser.add_argument('--probe', action='store_true', help='(145) 코스닥 업종 코드 찾기 → sector_list.csv')
+    parser.add_argument('--backfill', type=int, default=0, help='(145) 업종마다 최근 N거래일(나눠 받기)')
     args = parser.parse_args()
 
     if not KIS_APP_KEY or not KIS_APP_SECRET:
         print('❌ KIS_APP_KEY / KIS_APP_SECRET 환경변수 필요')
         sys.exit(1)
 
-    print(f'=== 업종지수 수집 시작 ({args.days}일) ===')
     token = get_access_token()
+    if args.probe:
+        return probe(token)
+    print(f'=== 업종지수 수집 시작 ({args.backfill or args.days}일) ===')
     print('✅ 토큰 발급')
 
     # 날짜 범위
@@ -195,14 +269,18 @@ def main():
     ensure_table(conn)
 
     total = 0
-    for i, (code, name) in enumerate(SECTORS):
-        rows, err = fetch_sector_daily(token, code, date_from, date_to)
+    LIST = load_sectors()
+    for i, (code, name) in enumerate(LIST):
+        if args.backfill:
+            rows, err = fetch_paged(token, code, args.backfill)
+        else:
+            rows, err = fetch_sector_daily(token, code, date_from, date_to)
         if err:
             print(f'  ❌ {code} {name}: {err}')
             continue
         saved = save_to_oracle(conn, code, name, rows)
         total += saved
-        print(f'  [{i+1}/{len(SECTORS)}] {code} {name}: {len(rows)}건 → {saved}건 저장')
+        print(f'  [{i+1}/{len(LIST)}] {code} {name}: {len(rows)}건 → {saved}건 저장', flush=True)
         time.sleep(CALL_DELAY)
 
     conn.close()

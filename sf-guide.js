@@ -113,7 +113,7 @@ window.SF_GUIDE = {
     /* ── 상황별 (주기 없음) ── */
     { p: '/risk/risk-checklist/', t: '매매 전 리스크 체크리스트', c: '', w: '매수·매도 전 확인 항목', ask: ['buy'] },
     { p: '/valuation/', t: '적정주가 계산기', c: '', w: '고든성장·멀티플·DCF·RIM', ask: ['buy'] },
-    { p: '/stock-tools/chart/', t: '종목 차트', c: '', w: '캔들 + 이평·볼밴·엔벨·RSI·스토캐스틱·MACD', ask: ['buy', 'sell'] },
+    { p: '/stock-tools/chart/', t: '업종·종목 차트', c: '', w: '지수·업종·종목 캔들 + 이평·볼밴·엔벨·일목·매물대·RSI·스토캐스틱', ask: ['buy', 'sell'] },
     { p: '/stock-tools/metrics/', t: '주식 지표 계산기', c: '', w: 'PER·PBR·ROE·배당수익률', ask: ['buy'] },
     { p: '/similar/', t: '유사종목 찾기', c: '', w: '업종·시총·재무 비슷한 종목', ask: ['buy'] },
     { p: '/stock-tools/sensitivity/', t: '실적 민감도 계산기', c: '', w: '비용→영업이익, 환율→순이익', ask: ['buy'] },
