@@ -129,6 +129,28 @@ def fetch_daily_chart(token, stock_code, start_date, end_date):
     return rows, None
 
 
+def fetch_daily_paged(token, stock_code, want):
+    """(145) 과거치 채우기 — KIS 일봉은 한 번에 최근 100개까지라 끝 날짜를 앞으로 옮겨 가며 want개까지."""
+    out, end = [], date.today()
+    for _ in range(want // 90 + 3):
+        rows, err = fetch_daily_chart(token, stock_code, '19900101', end.strftime('%Y%m%d'))
+        time.sleep(CALL_DELAY)
+        if err:
+            return (out or None), (None if out else err)
+        if not rows:
+            break
+        out.extend(rows)
+        oldest = min(r['date'] for r in rows)
+        if len(out) >= want or len(rows) < 50:
+            break
+        end = oldest - timedelta(days=1)
+    seen, uniq = set(), []
+    for r in sorted(out, key=lambda r: r['date'], reverse=True):
+        if r['date'] not in seen:
+            seen.add(r['date']); uniq.append(r)
+    return uniq[:want], None
+
+
 def save_to_oracle(conn, stock_code, rows):
     if not rows:
         return 0
@@ -196,7 +218,11 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description='DAILY_PRICES 일일 수집')
     parser.add_argument('--days', type=int, default=5, help='최근 N 거래일 (기본: 5)')
+    parser.add_argument('--backfill', type=int, default=0,
+                        help='(145) 종목마다 최근 N거래일까지 과거치 채우기(100개씩 나눠 받음) — 예: --backfill 750 (약 3년)')
     args = parser.parse_args()
+    if args.backfill:
+        args.days = max(args.days, args.backfill)
 
     if not KIS_APP_KEY or not KIS_APP_SECRET:
         print('❌ KIS_APP_KEY / KIS_APP_SECRET 환경변수 필요')
@@ -229,7 +255,10 @@ def main():
 
     for i, s in enumerate(all_stocks, 1):
         code = s['code']
-        rows, err = fetch_daily_chart(token, code, start_date, end_date)
+        if args.backfill:
+            rows, err = fetch_daily_paged(token, code, args.backfill)
+        else:
+            rows, err = fetch_daily_chart(token, code, start_date, end_date)
         if err:
             errors.append(s['name'])
             time.sleep(CALL_DELAY)
@@ -241,7 +270,7 @@ def main():
 
         # 진행률 (50개마다)
         if i % 50 == 0:
-            print(f'  [{i}/{len(all_stocks)}] {total_saved}건 저장...')
+            print(f'  [{i}/{len(all_stocks)}] {total_saved}건 저장...', flush=True)
 
     # ── KOSPI·KOSDAQ 지수 (네이버 금융 → yfinance 폴백) ──
     import xml.etree.ElementTree as ET
