@@ -80,14 +80,15 @@ def get_access_token():
         sys.exit(1)
 
 
-def fetch_daily_chart(token, stock_code, start_date, end_date):
-    """KIS API FHKST01010900 — 일봉 조회."""
+def fetch_daily_chart(token, stock_code, start_date, end_date, period='D'):
+    """KIS API FHKST03010100 — 기간별 시세(일봉 기본). (145) period='W'·'M'·'Y'도 됨(fetch_period_prices.py가 씀).
+    시장 코드 J = KRX만(NXT·통합 아님)."""
     url = (f'{KIS_BASE}/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice'
            f'?FID_COND_MRKT_DIV_CODE=J'
            f'&FID_INPUT_ISCD={stock_code}'
            f'&FID_INPUT_DATE_1={start_date}'
            f'&FID_INPUT_DATE_2={end_date}'
-           f'&FID_PERIOD_DIV_CODE=D'
+           f'&FID_PERIOD_DIV_CODE={period}'
            f'&FID_ORG_ADJ_PRC=0')
 
     req = urllib.request.Request(url, headers={

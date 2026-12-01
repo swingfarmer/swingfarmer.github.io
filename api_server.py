@@ -961,6 +961,35 @@ def prices_daily():
     return jsonify({'count': len(data), 'data': data})
 
 
+@app.route('/api/prices/period')
+def prices_period():
+    """
+    (145) 주봉·월봉 긴 기간 — /stock-tools/chart/ 용 (scripts/fetch_period_prices.py가 채움, KRX·수정주가).
+    필수: ?code=003490&p=W|M
+    반환: {count, data: [{trade_date, open_price, high_price, low_price, close_price, volume}, ...]} (날짜 오름차순)
+    표가 아직 없으면 count 0.
+    """
+    code = (request.args.get('code', '') or '').strip().upper()
+    p = (request.args.get('p', '') or '').strip().upper()
+    if not _re.match(r'^[0-9A-Z]{6}$', code) or p not in ('W', 'M'):
+        return jsonify({'error': 'code(6자리)·p(W 또는 M) 필요'}), 400
+    conn = get_conn(); cur = conn.cursor()
+    try:
+        cur.execute("""SELECT TO_CHAR(trade_date,'YYYY-MM-DD') AS trade_date,
+            open_price, high_price, low_price, close_price, volume
+            FROM period_prices WHERE period = :p AND stock_code = :c
+            ORDER BY trade_date""", {'p': p, 'c': code})
+        data = rows_to_list(cur, cur.fetchall())
+    except Exception as e:
+        if 'ORA-00942' in str(e):
+            data = []
+        else:
+            raise
+    finally:
+        cur.close(); conn.close()
+    return jsonify({'count': len(data), 'data': data})
+
+
 @app.route('/api/prices/daily/changes')
 def prices_daily_changes():
     """
