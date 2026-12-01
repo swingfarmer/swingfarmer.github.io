@@ -1,6 +1,10 @@
 /**
  * auth-guard.js v9 — display:none 차단 + UID 에러텍스트 직접 삽입
  * (110) 로그인 풀림 기록: /sf-authlog.js — 콘솔에서 sfAuthLog()
+ * (148) 관리자 목록(common.js SF_ADMIN_UIDS)을 못 읽은 탭은 signOut하지 않는다 — signOut은 같은 브라우저의 모든 탭을
+ *       같이 로그아웃시킨다. 148: 금호석유 노트를 연 탭 하나가 목록 없이 떠 있으면서 로그인할 때마다 30~60초 안에
+ *       「관리자 아님」으로 signOut → 내장 브라우저가 계속 풀림(108~147 「로그인이 1분 안팎에 풀림」의 원인).
+ *       목록은 최대 10초 기다리고, 끝내 없으면 이 탭만 잠그고 「새로고침」 안내(기록 no-list).
  */
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
@@ -9,6 +13,11 @@ import { authLog, setState, onAuthChange } from "/sf-authlog.js?v=1";
 /* 관리자 UID는 common.js 의 window.SF_ADMIN_UIDS 한 곳에서 관리.
    이 파일은 module이라 일반 script인 common.js가 실행된 뒤에 돈다. 없으면 아무도 통과 못 함(잠금 쪽으로 실패). */
 function isAdmin(uid){ return (window.SF_ADMIN_UIDS || []).includes(uid); }
+function listReady(){ const l = window.SF_ADMIN_UIDS; return Array.isArray(l) && l.length > 0; }
+async function waitList(){
+  for (let i = 0; i < 50 && !listReady(); i++) await new Promise(r => setTimeout(r, 200));
+  return listReady();
+}
 const firebaseConfig = {
   apiKey: "AIzaSyB-Ynu-KdYL4sqPers2XnPt5dEEsKsXvMY",
   authDomain: "swingfarmer-board01.firebaseapp.com",
@@ -101,7 +110,22 @@ function removeLogoutBtn() {
 }
 
 /* ── Auth 상태 감시 ── */
-onAuthStateChanged(auth, (user) => {
+let _seq = 0;
+onAuthStateChanged(auth, async (user) => {
+  const my = ++_seq;
+  if (user && !listReady()) {
+    const ok = await waitList();
+    if (my !== _seq) return;                       // 기다리는 사이 상태가 또 바뀜 → 새 호출이 처리
+    if (!ok) {                                     // 목록 없음 = 판단 불가 → 이 탭만 잠금, 로그아웃 안 함
+      document.body.classList.remove("sf-authed");
+      removeLogoutBtn();
+      authLog("no-list");
+      createWall();
+      const w = document.querySelector("#sf-auth-wall .sf-aw-err");
+      if (w) w.innerHTML = '관리자 목록(common.js)을 못 읽었습니다 — 새로고침(F5)해 주세요.';
+      return;
+    }
+  }
   if (user && isAdmin(user.uid)) {
     _rejected = null;
     const wall = document.getElementById("sf-auth-wall");
