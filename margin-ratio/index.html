@@ -220,7 +220,7 @@ body.sf-dark .acc-more summary { color: #8ab4e8; }
   <!-- 종목 -->
   <div class="panel">
     <h2>📊 종목 <span class="info-btn" onclick="toggleInfo('stkInfo')">i</span></h2>
-    <div class="info-box" id="stkInfo">종목명을 수집 종목(약 380개)과 똑같이 넣으면 현재가가 자동으로 들어간다(장중 1분 간격). 목록에 없으면 현재가를 직접. 신용은 증권사 잔고에 대출일별로 나뉜 줄을 그대로 한 줄씩 — 「수량」「융자금(신용/대출금액)」만 필수, 매입금액은 비우면 융자금과 같게 본다(손익 계산용). 대출일을 넣으면 며칠째인지 보인다.</div>
+    <div class="info-box" id="stkInfo">종목명을 수집 종목(약 450개)과 똑같이 넣으면 현재가가 자동으로 들어간다(장중 1분 간격). 목록에 없으면 현재가를 직접. 신용은 증권사 잔고에 대출일별로 나뉜 줄을 그대로 한 줄씩 — 「수량」「융자금(신용/대출금액)」만 필수, 매입금액은 비우면 융자금과 같게 본다(손익 계산용). 대출일을 넣으면 며칠째인지 보인다.</div>
     <div class="quote-bar">
       <span class="q-status" id="quoteStatus">시세 불러오는 중…</span>
       <label><input type="checkbox" id="chkAutoPrice" checked> 현재가 자동</label>
@@ -764,8 +764,8 @@ async function loadQuotes() {
   } else if (close) {
     let names = {};
     try {
-      const [a, b] = await Promise.all([fetch('/scripts/kospi200_list.csv').then(r => r.ok ? r.text() : ''), fetch('/scripts/kosdaq_list.csv').then(r => r.ok ? r.text() : '')]);
-      names = Object.assign(parseListCsv(a), parseListCsv(b));
+      const [a, b, a2] = await Promise.all([fetch('/scripts/kospi200_list.csv').then(r => r.ok ? r.text() : ''), fetch('/scripts/kosdaq_list.csv').then(r => r.ok ? r.text() : ''), fetch('/scripts/kospi_mid_list.csv').then(r => r.ok ? r.text() : '').catch(() => '')]);
+      names = Object.assign(parseListCsv(a), parseListCsv(a2), parseListCsv(b));
     } catch (e) {}
     Object.keys(close.prices).forEach(c => { const q = close.prices[c]; if (q && q.price > 0) next[c] = { n: names[c] || c, p: q.price, r: null }; });
     info = { src: 'close', date: close.updated || '', time: '', open: false };

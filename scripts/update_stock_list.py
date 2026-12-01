@@ -7,8 +7,12 @@ KOSPI 시총 1조↑ / KOSDAQ 시총 5천억↑ 필터
 오라클 VM crontab: 주 1회 (월 06:00 KST)
 
 출력:
-  scripts/kospi200_list.csv  (KOSPI 시총 1조↑)
-  scripts/kosdaq_list.csv    (KOSDAQ 시총 5천억↑)
+  scripts/kospi200_list.csv  (KOSPI 시총 1조↑)      ← 알림·수집 둘 다
+  scripts/kosdaq_list.csv    (KOSDAQ 시총 5천억↑)   ← 알림·수집 둘 다
+  scripts/kospi_mid_list.csv (KOSPI 시총 5천억~1조) ← (145) 수집만, 알림 제외
+    · 읽는 곳: fetch_prices·fetch_daily_prices·fetch_live_prices·fetch_screener·fetch_dart·fetch_dividends·sector_fill + 사이트 종목 찾기
+    · 안 읽는 곳(알림·전략 — 지금 기준 그대로): fetch_ma_check·fetch_ma_signal·fetch_weekly_ma·fetch_momentum
+    · screener_alert.py는 스크리너 결과에서 이 목록 종목을 빼고 보냄
 """
 
 import os, sys, json, time, requests
@@ -22,6 +26,13 @@ MARKETS = {
         'csv_file':  os.path.join(SCRIPT_DIR, 'kospi200_list.csv'),
         'min_mcap':  1_000_000_000_000,      # 1조원
         'label':     'KOSPI 시총 1조↑',
+    },
+    'KOSPI_MID': {
+        'api_name':  'KOSPI',
+        'csv_file':  os.path.join(SCRIPT_DIR, 'kospi_mid_list.csv'),
+        'min_mcap':  500_000_000_000,        # 5천억원 (1조 이상은 kospi200_list로)
+        'max_mcap':  1_000_000_000_000,
+        'label':     'KOSPI 시총 5천억~1조 (수집만, 알림 제외)',
     },
     'KOSDAQ': {
         'api_name':  'KOSDAQ',
@@ -108,16 +119,23 @@ def load_existing_csv(csv_file):
     return sectors
 
 
+_OLD_SECTORS = {}
+
+
 def save_csv(stocks, csv_file, label):
     """CSV 저장 + 변동 리포트."""
     existing = load_existing_csv(csv_file)
     old_codes = set(existing.keys())
+    # (145) 1조 경계를 넘나든 종목은 다른 목록에 있던 업종을 가져옴 — 저장 전에 찍어 둔 사본(_OLD_SECTORS)에서
+    other = {k: v for k, v in _OLD_SECTORS.items() if k not in existing}
     new_codes = set(s['code'] for s in stocks)
 
     # 기존 업종 보존
     for s in stocks:
         if s.get('sector', '') in ('', '기타') and s['code'] in existing:
             s['sector'] = existing[s['code']]
+        if s.get('sector', '') in ('', '기타') and other.get(s['code'], '') not in ('', '기타'):
+            s['sector'] = other[s['code']]
         if not s.get('sector'):
             s['sector'] = '기타'
 
@@ -158,6 +176,7 @@ def count_only():
     """(145) 저장 안 하고 개수만 — 기준을 바꾸기 전에 몇 종목인지 보기.
     python3 scripts/update_stock_list.py --count"""
     for market_name, config in MARKETS.items():
+        if market_name == 'KOSPI_MID': continue
         st = fetch_stocks(config['api_name'], 500_000_000_000)
         n1 = sum(1 for s in st if s['mcap'] >= 1_000_000_000_000)
         print(f'{market_name}: 1조↑ {n1}종목 / 5천억↑ {len(st)}종목 (5천억~1조 {len(st)-n1}종목)')
@@ -169,16 +188,28 @@ def main():
         return count_only()
     print('🔄 종목 리스트 자동 갱신 (네이버 증권 API)')
     print(f'   KOSPI: 시총 1조↑ → kospi200_list.csv')
+    print(f'   KOSPI: 시총 5천억~1조 → kospi_mid_list.csv (수집만, 알림 제외)')
     print(f'   KOSDAQ: 시총 5천억↑ → kosdaq_list.csv')
 
     ok_count = 0
+    for m in MARKETS.values():   # (145) 어느 파일도 덮어쓰기 전에 업종을 모아 둠
+        for k, v in load_existing_csv(m['csv_file']).items():
+            if v not in ('', '기타'):
+                _OLD_SECTORS[k] = v
+    kospi_all = None   # (145) 코스피는 5천억까지 한 번 받아 1조 기준으로 나눔
 
     for market_name, config in MARKETS.items():
         print(f'\n{"━"*50}')
         print(f'📡 {config["label"]} 조회 중...')
         print(f'{"━"*50}')
 
-        stocks = fetch_stocks(config['api_name'], config['min_mcap'])
+        if config['api_name'] == 'KOSPI':
+            if kospi_all is None:
+                kospi_all = fetch_stocks('KOSPI', MARKETS['KOSPI_MID']['min_mcap'])
+            hi = config.get('max_mcap')
+            stocks = [dict(s) for s in kospi_all if s['mcap'] >= config['min_mcap'] and (hi is None or s['mcap'] < hi)]
+        else:
+            stocks = fetch_stocks(config['api_name'], config['min_mcap'])
         print(f'   총 {len(stocks)}종목 수집')
 
         if stocks:

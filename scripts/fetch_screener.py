@@ -44,6 +44,7 @@ SCRIPT_DIR  = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR    = os.path.dirname(SCRIPT_DIR)
 KOSPI_LIST  = os.path.join(SCRIPT_DIR, 'kospi200_list.csv')
 KOSDAQ_LIST = os.path.join(SCRIPT_DIR, 'kosdaq_list.csv')
+KOSPI_MID_LIST = os.path.join(SCRIPT_DIR, 'kospi_mid_list.csv')   # (145) 코스피 5천억~1조, 수집만(알림은 screener_alert가 뺌)
 OUT_DIR     = os.path.join(ROOT_DIR, 'data', 'kr', 'screener')
 HIST_FILE   = os.path.join(OUT_DIR, 'investor_hist.json')
 INDEX_FILE  = os.path.join(OUT_DIR, 'index.json')
@@ -76,7 +77,7 @@ def _load_csv(path, market):
 
 
 def load_stock_list():
-    kospi = _load_csv(KOSPI_LIST, 'KOSPI')
+    kospi = _load_csv(KOSPI_LIST, 'KOSPI') + _load_csv(KOSPI_MID_LIST, 'KOSPI')
     kosdaq = _load_csv(KOSDAQ_LIST, 'KOSDAQ')
     combined = kospi + kosdaq
     # 중복 코드 제거 (혹시 모를 중복)

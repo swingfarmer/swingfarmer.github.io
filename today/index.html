@@ -1077,15 +1077,16 @@ let _todayLoaded = false;
   async function loadIdx(){
     if (IDX) return IDX;
     const csv = t => t.split('\n').filter(l => /^[0-9A-Z]{6},/.test(l)).map(l => { const [c, n, g] = l.split(','); return { c, n, g: (g || '').trim(), m: 'kr' }; });
-    const [a, b, u] = await Promise.all([
+    const [a, a2, b, u] = await Promise.all([
       fetch('/scripts/kospi200_list.csv').then(r => r.ok ? r.text() : '').catch(() => ''),
+      fetch('/scripts/kospi_mid_list.csv').then(r => r.ok ? r.text() : '').catch(() => ''),   // (145) 코스피 5천억~1조
       fetch('/scripts/kosdaq_list.csv').then(r => r.ok ? r.text() : '').catch(() => ''),
       fetch('/data/us/index_map.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
     const us = {}, ko = {};
     Object.keys(KO_US).forEach(k => { (ko[KO_US[k]] = ko[KO_US[k]] || []).push(k); });
     ['sp500', 'ndx'].forEach(k => ((u[k] || {}).items || []).forEach(x => { if (!us[x[0]]) us[x[0]] = { c: x[0], n: x[1], m: 'us', ko: (ko[x[0]] || []).join(' ') }; }));
     Object.keys(ko).forEach(t => { if (!us[t]) us[t] = { c: t, n: '', m: 'us', ko: ko[t].join(' ') }; });
-    IDX = csv(a).map(x => Object.assign(x, { g: '코스피 · ' + x.g })).concat(csv(b).map(x => Object.assign(x, { g: '코스닥 · ' + x.g })), Object.values(us));
+    IDX = csv(a + '\n' + a2).map(x => Object.assign(x, { g: '코스피 · ' + x.g })).concat(csv(b).map(x => Object.assign(x, { g: '코스닥 · ' + x.g })), Object.values(us));
     return IDX;
   }
   let SUG = [], sugOn = -1;

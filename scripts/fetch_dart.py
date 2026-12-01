@@ -23,6 +23,7 @@ DART_API_KEY = os.environ.get('DART_API_KEY', '')
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SCRIPT_DIR)
 STOCK_LIST = os.path.join(SCRIPT_DIR, 'kospi200_list.csv')
+KOSPI_MID_LIST = os.path.join(SCRIPT_DIR, 'kospi_mid_list.csv')   # (145) 코스피 5천억~1조, 수집만
 DATA_DIR = os.path.join(ROOT_DIR, 'data', 'kr')
 INDEX_FILE = os.path.join(DATA_DIR, 'index.json')
 # 하위호환: 기존 kospi200.json도 최신으로 덮어쓰기
@@ -88,13 +89,15 @@ def api_call(endpoint, params):
 
 def load_stock_list():
     stocks = []
-    with open(STOCK_LIST, 'r', encoding='utf-8') as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith('#'): continue
-            parts = line.split(',')
-            if len(parts) >= 3:
-                stocks.append({'code':parts[0].strip(),'name':parts[1].strip(),'sector':parts[2].strip()})
+    for path in (STOCK_LIST, KOSPI_MID_LIST):
+        if not os.path.exists(path): continue
+        with open(path, 'r', encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith('#'): continue
+                parts = line.split(',')
+                if len(parts) >= 3:
+                    stocks.append({'code':parts[0].strip(),'name':parts[1].strip(),'sector':parts[2].strip()})
     return stocks
 
 

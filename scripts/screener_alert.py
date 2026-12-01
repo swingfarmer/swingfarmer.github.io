@@ -21,6 +21,35 @@ def send_telegram(text):
     return _send_dm(text)
 
 
+def alert_codes():
+    """(145) 알림 종목 = 코스피 1조↑ + 코스닥 5천억↑ (지금 기준 그대로).
+    스크리너는 코스피 5천억~1조(kospi_mid_list.csv)까지 모으지만 그 종목은 알림에서 뺌.
+    목록을 못 읽으면 None → 거르지 않음."""
+    codes = set()
+    for fn in ('kospi200_list.csv', 'kosdaq_list.csv'):
+        fp = os.path.join(SCRIPT_DIR, fn)
+        if not os.path.exists(fp):
+            return None
+        with open(fp, encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    codes.add(line.split(',')[0].strip())
+    return codes or None
+
+
+def only_alert(signals, summary, codes):
+    if not codes:
+        return signals, summary
+    sig2 = {k: ([x for x in v if not isinstance(x, dict) or x.get('code') in codes] if isinstance(v, list) else v)
+            for k, v in signals.items()}
+    sum2 = dict(summary)
+    for k, v in sig2.items():
+        if isinstance(v, list) and isinstance(summary.get(k), int):
+            sum2[k] = len(v)
+    return sig2, sum2
+
+
 def main():
     today = date.today().strftime('%Y-%m-%d')
     path = os.path.join(SCR_DIR, f'{today}.json')
@@ -34,6 +63,7 @@ def main():
 
     signals = data.get('signals', {})
     summary = data.get('summary', {})
+    signals, summary = only_alert(signals, summary, alert_codes())
 
     lines = [f'<b>📊 스크리너 요약 — {today}</b>\n']
 

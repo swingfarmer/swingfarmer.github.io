@@ -35,6 +35,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR   = os.path.dirname(SCRIPT_DIR)
 KOSPI_LIST = os.path.join(SCRIPT_DIR, 'kospi200_list.csv')
 KOSDAQ_LIST = os.path.join(SCRIPT_DIR, 'kosdaq_list.csv')
+KOSPI_MID_LIST = os.path.join(SCRIPT_DIR, 'kospi_mid_list.csv')   # (145) 코스피 5천억~1조, 수집만
 OUT_FILE   = os.path.join(ROOT_DIR, 'data', 'kr', 'prices.json')
 
 CALL_DELAY = 0.06  # ~16 req/s (KIS 제한: 초당 20)
@@ -137,7 +138,7 @@ def main():
     today = date.today()
 
     # KOSPI + KOSDAQ 합산 로드
-    kospi_stocks = load_stock_list_with_market(KOSPI_LIST, 'KOSPI')
+    kospi_stocks = load_stock_list_with_market(KOSPI_LIST, 'KOSPI') + load_stock_list_with_market(KOSPI_MID_LIST, 'KOSPI')
     kosdaq_stocks = load_stock_list_with_market(KOSDAQ_LIST, 'KOSDAQ')
     all_stocks = kospi_stocks + kosdaq_stocks
 

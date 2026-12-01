@@ -37,6 +37,7 @@ KIS_BASE       = os.environ.get('KIS_BASE_URL', 'https://openapi.koreainvestment
 SCRIPT_DIR  = os.path.dirname(os.path.abspath(__file__))
 KOSPI_LIST  = os.path.join(SCRIPT_DIR, 'kospi200_list.csv')
 KOSDAQ_LIST = os.path.join(SCRIPT_DIR, 'kosdaq_list.csv')
+KOSPI_MID_LIST = os.path.join(SCRIPT_DIR, 'kospi_mid_list.csv')   # (145) 코스피 5천억~1조, 수집만
 WALLET_DIR  = os.path.expanduser('~/wallet')
 CALL_DELAY  = 0.06
 
@@ -209,7 +210,7 @@ def main():
 
     kospi = load_stocks(KOSPI_LIST)
     kosdaq = load_stocks(KOSDAQ_LIST)
-    all_stocks = kospi + kosdaq
+    all_stocks = kospi + load_stocks(KOSPI_MID_LIST) + kosdaq
 
     print(f'📊 DAILY_PRICES 일일 수집: {datetime.now().strftime("%Y-%m-%d %H:%M")}')
     print(f'   기간: {start_date} ~ {end_date} (최근 {args.days}거래일)')

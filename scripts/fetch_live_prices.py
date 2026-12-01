@@ -2,7 +2,7 @@
 """
 장중 준실시간 시세 수집 — KIS Open API (VM 크론 전용)
 ====================================================
-종목 리스트(kospi200_list.csv + kosdaq_list.csv, 약 380종목)의 현재가·등락률을
+종목 리스트(kospi200_list.csv + kospi_mid_list.csv + kosdaq_list.csv, 약 450종목 — 145)의 현재가·등락률을
 1분마다 수집해서 VM 로컬 파일로 저장. API 서버(/api/prices/live)가 이 파일을 읽어서 내려줌.
 
   - 히트맵(/heatmap/), 담보비율·평가금액(/margin-ratio/)이 사용
@@ -11,7 +11,7 @@
 사용 API
   1순위: 관심종목(멀티종목) 시세조회 [국내주식-205]  — 1회 호출에 30종목
          /uapi/domestic-stock/v1/quotations/intstock-multprice  (tr_id FHKST11300006)
-         → 380종목 = 약 13회 호출 (KIS 제한 초당 20회 대비 매우 여유)
+         → 450종목 = 약 16회 호출 (KIS 제한 초당 20회 대비 매우 여유)
   2순위(자동 대체): 주식현재가 시세 (fetch_prices.py와 동일, 종목당 1회)
 
 호출량·차단 방지
@@ -62,6 +62,7 @@ KIS_BASE       = os.environ.get('KIS_BASE_URL', 'https://openapi.koreainvestment
 SCRIPT_DIR  = os.path.dirname(os.path.abspath(__file__))
 KOSPI_LIST  = os.path.join(SCRIPT_DIR, 'kospi200_list.csv')
 KOSDAQ_LIST = os.path.join(SCRIPT_DIR, 'kosdaq_list.csv')
+KOSPI_MID_LIST = os.path.join(SCRIPT_DIR, 'kospi_mid_list.csv')   # (145) 코스피 5천억~1조, 수집만
 
 LIVE_DIR    = os.path.expanduser(os.environ.get('SF_LIVE_DIR', '~/sf_live'))
 OUT_FILE    = os.path.join(LIVE_DIR, 'prices_live.json')
@@ -130,7 +131,7 @@ def signed(value, sign_code):
 
 def load_stock_list():
     stocks = []
-    for path, market in ((KOSPI_LIST, 'KOSPI'), (KOSDAQ_LIST, 'KOSDAQ')):
+    for path, market in ((KOSPI_LIST, 'KOSPI'), (KOSPI_MID_LIST, 'KOSPI'), (KOSDAQ_LIST, 'KOSDAQ')):
         if not os.path.exists(path):
             log(f'⚠ {path} 없음')
             continue

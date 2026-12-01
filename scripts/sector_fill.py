@@ -15,7 +15,8 @@ import fetch_live_prices as L
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 FILES = [os.path.join(SCRIPT_DIR, 'kospi200_list.csv'),
-         os.path.join(SCRIPT_DIR, 'kosdaq_list.csv')]
+         os.path.join(SCRIPT_DIR, 'kosdaq_list.csv'),
+         os.path.join(SCRIPT_DIR, 'kospi_mid_list.csv')]   # (145) 코스피 5천억~1조, 수집만
 EMPTY = ('', '기타')
 
 

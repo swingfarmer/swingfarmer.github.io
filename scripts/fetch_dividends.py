@@ -22,6 +22,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SCRIPT_DIR)
 KOSPI_LIST = os.path.join(SCRIPT_DIR, 'kospi200_list.csv')
 KOSDAQ_LIST = os.path.join(SCRIPT_DIR, 'kosdaq_list.csv')
+KOSPI_MID_LIST = os.path.join(SCRIPT_DIR, 'kospi_mid_list.csv')   # (145) 코스피 5천억~1조, 수집만
 OUTPUT_FILE = os.path.join(ROOT_DIR, 'data', 'dividends.json')
 DART_BASE = 'https://opendart.fss.or.kr/api'
 CALL_DELAY = 0.2  # API 호출 간격 (초)
@@ -97,7 +98,7 @@ def api_call(endpoint, params):
 def load_stock_list():
     """KOSPI + KOSDAQ 종목 리스트 로드."""
     stocks = []
-    for fpath, market in [(KOSPI_LIST, 'KOSPI'), (KOSDAQ_LIST, 'KOSDAQ')]:
+    for fpath, market in [(KOSPI_LIST, 'KOSPI'), (KOSPI_MID_LIST, 'KOSPI'), (KOSDAQ_LIST, 'KOSDAQ')]:
         if not os.path.exists(fpath):
             print(f'⚠️ {fpath} 없음 — {market} 건너뜀')
             continue
