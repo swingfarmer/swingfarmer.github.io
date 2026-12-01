@@ -68,7 +68,7 @@ TARGETS = [
     ("data/realestate_index.json",         "부동산지표",        "monthly", 35),
     # 주간
     ("data/kr/weekly_ma/latest.json",      "5주선 스크리너",    "weekly",  9),
-    ("data/kr/ma_signal/latest.json",      "이평선 시그널",     "weekly",  9),
+    ("~/sf-private/data/ma_signal/latest.json", "이평선 시그널(sf-private)", "weekly", 9),   # (147) 공개 data/kr/ma_signal → 비공개로 옮김
     ("data/kr/momentum/weekly.json",       "모멘텀(주간)",      "weekly",  9),
     # 뉴스 — (086) 실제 저장 위치는 VM 로컬 ~/news_data (예전 data/news/index.json 은 없는 경로라 11/8부터 매일 "파일 없음" 경고가 났음)
     ("~/news_data/news.json",              "뉴스",             "daily",   0),

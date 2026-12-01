@@ -1,6 +1,12 @@
 """
 이평선 시그널 스크리너 (10WMA 비율 + 5WMA 이탈)
 ================================================
+(147) 상승장 = 10주선 > 40주선(사용자 147 — /stock-tools/chart/ 「나만의 지표」와 같은 기준, 예전엔 종가 > 10주선).
+    결과는 비공개 레포 ~/sf-private/data/ma_signal/ 에 쓰고 push(공개 레포 data/kr/ma_signal/은 147에서 지움).
+    텔레그램(봇1 DM)은 관심 종목만 — 목록 ~/sf-private/data/ma_signal/watch.json {"codes": [...]}.
+    새 신호(147): 80 위로 복귀(back_80) · 10주선이 40주선 아래로(cross_down) · 위로(cross_up).
+    구간 신호는 직전 주봉과 견줘서 냄(상태 파일 안 씀 — 기준을 바꿔도 첫 주에 가짜 신호 안 남).
+    시험: python3 scripts/fetch_ma_signal.py --dry --only 003490,000720 (KIS만 부름, 파일·DB·push·텔레그램 안 함)
 1. 10WMA/종가 비율 구간 알림
    - ≤80%: 재매수 관점 (상승장 정상)
    - ≤70%: 반환점 — 기세 확인
@@ -17,12 +23,12 @@
           TELEGRAM_CHANNEL_ID
 
 출력:
-  data/kr/ma_signal/latest.json   (최신 전체 결과)
-  data/kr/ma_signal/state.json    (라이드 상태 누적)
+  ~/sf-private/data/ma_signal/latest.json   (최신 전체 결과)
+  ~/sf-private/data/ma_signal/state.json    (라이드 상태 누적)
   Oracle MA_SIGNALS 테이블         (시그널 이력)
 """
 
-import os, sys, json, time
+import os, sys, json, time, argparse, subprocess
 import urllib.request
 from datetime import date, datetime, timedelta
 
@@ -51,7 +57,9 @@ SCRIPT_DIR  = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR    = os.path.dirname(SCRIPT_DIR)
 STOCK_LIST  = os.path.join(SCRIPT_DIR, 'kospi200_list.csv')
 KOSDAQ_LIST = os.path.join(SCRIPT_DIR, 'kosdaq_list.csv')
-OUT_DIR     = os.path.join(ROOT_DIR, 'data', 'kr', 'ma_signal')
+PRIV        = os.path.expanduser(os.environ.get('SF_PRIVATE_DIR', '~/sf-private'))
+OUT_REL     = 'data/ma_signal'
+OUT_DIR     = os.path.join(PRIV, OUT_REL)   # (147) 비공개 레포로 옮김
 STATE_FILE  = os.path.join(OUT_DIR, 'state.json')
 LATEST_FILE = os.path.join(OUT_DIR, 'latest.json')
 
@@ -59,14 +67,9 @@ CALL_DELAY  = 0.08
 DAYS_BACK   = 500    # ~71주 주봉
 INDEX_FILE  = os.path.join(OUT_DIR, 'index.json')
 
-# ── 관심종목 (텔레그램에 항상 표시) ──
-# 종목코드, 이름 — 변경 시 여기만 수정
-WATCHLIST = [
-    ('003490', '대한항공'),
-    ('000720', '현대건설'),
-]
-
-os.makedirs(OUT_DIR, exist_ok=True)
+# ── 관심종목 (텔레그램에 보냄) — (147) ~/sf-private/data/ma_signal/watch.json {"codes": [...]}에서 읽음 ──
+WATCH_FILE = os.path.join(OUT_DIR, 'watch.json')
+DEFAULT_WATCH = ['003490', '000720', '000660', '005930']   # 대한항공·현대건설·SK하이닉스·삼성전자 (사용자 147)
 
 # telegram
 sys.path.insert(0, SCRIPT_DIR)
@@ -170,6 +173,7 @@ def add_ma(bars):
     for i, bar in enumerate(bars):
         bar['wma5']  = round(sum(bars[j]['close'] for j in range(i-4, i+1)) / 5) if i >= 4 else None
         bar['wma10'] = round(sum(bars[j]['close'] for j in range(i-9, i+1)) / 10) if i >= 9 else None
+        bar['wma40'] = round(sum(bars[j]['close'] for j in range(i-39, i+1)) / 40) if i >= 39 else None   # (147) 상승장 판정
     return bars
 
 
@@ -284,24 +288,36 @@ def analyze_stock(bars, prev_state):
     close = latest['close']
     wma5  = latest['wma5']
     wma10 = latest['wma10']
+    wma40 = latest.get('wma40')
     above_5  = close >= wma5
     above_10 = close > wma10
+    uptrend  = wma40 is not None and wma10 > wma40   # (147) 상승장 = 10주선 > 40주선 (40주 안 된 종목은 상승장 아님)
 
     signals = []
     date_label = f'{latest["date"][:4]}-{latest["date"][4:6]}-{latest["date"][6:]}'
 
     # ── 10WMA/종가 비율 (상승장만) ──
     ratio = round(wma10 / close * 100, 1) if close > 0 else 100
-    ratio_bucket = get_ratio_bucket(ratio) if above_10 else 'downtrend'
+    ratio_bucket = get_ratio_bucket(ratio) if uptrend else 'downtrend'
 
-    prev_bucket = prev_state.get('ratio_bucket', 'above_80')
+    # (147) 직전 주봉으로 직전 구간을 다시 계산(상태 파일 대신 — 기준 바꾼 첫 주 가짜 신호 막음)
+    prev_bucket = 'above_80'
+    if prev and prev.get('wma10') and prev.get('wma40') and prev['close'] > 0:
+        prev_bucket = get_ratio_bucket(round(prev['wma10'] / prev['close'] * 100, 1)) if prev['wma10'] > prev['wma40'] else 'downtrend'
+    if prev and prev.get('wma10') and prev.get('wma40') and wma40 is not None:
+        if prev['wma10'] >= prev['wma40'] and wma10 < wma40:
+            signals.append({'signal_type': 'cross_down', 'signal_date': date_label, 'ratio': ratio})
+        elif prev['wma10'] <= prev['wma40'] and wma10 > wma40:
+            signals.append({'signal_type': 'cross_up', 'signal_date': date_label, 'ratio': ratio})
 
     # 새로 진입한 구간만 알림 (이전보다 악화된 경우)
     bucket_rank = {'above_80': 0, '70_80': 1, '60_70': 2, 'below_60': 3, 'downtrend': -1}
     curr_rank = bucket_rank.get(ratio_bucket, -1)
     prev_rank = bucket_rank.get(prev_bucket, -1)
 
-    if above_10 and curr_rank > prev_rank and curr_rank >= 1:
+    if uptrend and prev_rank >= 1 and curr_rank == 0:   # (147) 과열(80 아래)에서 80 위로 돌아옴 = 정상 복귀
+        signals.append({'signal_type': 'back_80', 'signal_date': date_label, 'ratio': ratio})
+    if uptrend and curr_rank > prev_rank and curr_rank >= 1:
         if ratio_bucket == 'below_60':
             signals.append({
                 'signal_type': 'ratio_60',
@@ -386,6 +402,8 @@ def analyze_stock(bars, prev_state):
         'close':           close,
         'wma5':            wma5,
         'wma10':           wma10,
+        'wma40':           wma40,
+        'uptrend':         uptrend,
         'ratio':           ratio,
         'ratio_bucket':    ratio_bucket,
         'ride_start_price': ride_start,
@@ -398,120 +416,72 @@ def analyze_stock(bars, prev_state):
 
 
 # ── 텔레그램 메시지 구성 ──
-def build_telegram_msgs(date_label, all_signals, summary, all_states, stocks):
-    """
-    텔레그램 메시지 리스트 반환 (4096자 제한 → 분할).
-    봇 DM 전용 — 전 종목 현황 포함.
-    """
-    # 종목코드→이름 매핑
-    name_map = {s['code']: s['name'] for s in stocks}
+# (147) 관심 종목만 보냄(사용자: 「전 종목 말고 그때그때 관심 종목만 지금 지표가 몇인지」). 전 종목 구간·5주선 이탈 목록은 /strategy/ 페이지에만.
+BUCKET_TXT = {'above_80': '80 위', '70_80': '70~80 · 재매수 관점', '60_70': '60~70 · 기세 확인',
+              'below_60': '🔵 60 아래 · 매도 가까움', 'downtrend': ''}
+SIGNAL_TXT = {'ratio_80': '80 아래로 들어옴(과열 시작)', 'ratio_70': '⚠️ 70 아래로 들어옴(기세 확인)',
+              'ratio_60': '🔵 60 아래로 들어옴(매도 가까움)', 'back_80': '80 위로 복귀(정상 — 분할매수 관점)',
+              'cross_down': '🔽 10주선이 40주선 아래로(주도주 끝 신호)', 'cross_up': '🔺 10주선이 40주선 위로(상승장 시작)',
+              'break_1st': '⚡ 30%+ 오른 뒤 5주선 1차 이탈', 'break_2nd': '💥 30%+ 오른 뒤 5주선 2차 이탈'}
 
-    # ── 메시지 1: 요약 + 관심종목 + 신규 시그널 ──
-    lines = [f'📊 <b>이평선 시그널 — {date_label}</b>']
-    lines.append(f"📈 상승장 {summary['uptrend']} / 전체 {summary['total']}")
-    rides = summary.get('active_rides', 0)
-    if rides:
-        lines.append(f"🚀 30%+ 라이드: {rides}종목")
-    lines.append('')
 
-    # 관심종목
-    watchlist_states = summary.get('watchlist_states', {})
-    if watchlist_states:
-        lines.append('⭐ <b>관심종목</b>')
-        for code, ws in watchlist_states.items():
-            name = ws.get('name', code)
-            close = ws.get('close', 0)
-            ratio = ws.get('ratio', 0)
-            above5 = '✅' if ws.get('above_5wma') else '❌'
-            bucket = ws.get('ratio_bucket', '')
-            bucket_kr = {'above_80': '안전', '70_80': '재매수↗', '60_70': '반환점⚠️',
-                         'below_60': '매도🔵', 'downtrend': '하락장'}.get(bucket, '')
-            ride_info = ''
-            if ws.get('threshold_hit'):
-                ride_info = f' | 라이드 이탈{ws.get("break_count",0)}회'
-            lines.append(f"  {name} {close:,} | 10W {ratio:.1f}%({bucket_kr}) 5W{above5}{ride_info}")
-        lines.append('')
-
-    # 5WMA 이탈 시그널
-    b1 = [s for s in all_signals if s['signal_type'] == 'break_1st']
-    b2 = [s for s in all_signals if s['signal_type'] == 'break_2nd']
-    if b2:
-        lines.append(f'💥 <b>5WMA 2차 이탈 ({len(b2)})</b>')
-        for s in b2:
-            lines.append(f"  {s['name']} 누적{s['ride_gain_pct']:+.1f}% 고점{s['peak_drop_pct']:.1f}%")
-        lines.append('')
-    if b1:
-        lines.append(f'⚡ <b>5WMA 1차 이탈 ({len(b1)})</b>')
-        for s in b1:
-            lines.append(f"  {s['name']} 누적{s['ride_gain_pct']:+.1f}% 고점{s['peak_drop_pct']:.1f}%")
-        lines.append('')
-
-    msgs = ['\n'.join(lines)]
-
-    # ── 메시지 2+: 구간별 전 종목 현황 ──
-    # 상승장 종목을 비율순 정렬 (낮은 비율=과열 먼저)
-    uptrend = []
-    for code, st in all_states.items():
-        if st.get('ratio_bucket', 'downtrend') == 'downtrend':
+def build_telegram_msgs(date_label, watch, states, signals):
+    """watch = [(code, name)], states = {code: state}, signals = [sig] — 관심 종목만 한 통."""
+    lines = [f'📐 <b>나만의 지표 — {date_label[5:].replace("-", "/")} 주봉</b>',
+             '10주선 ÷ 종가 (낮을수록 과열) · 상승장 = 10주선 > 40주선', '']
+    for code, name in watch:
+        st = states.get(code)
+        if not st:
+            lines.append(f'<b>{name}</b> — 수집 목록 밖(값 없음)')
+            lines.append('')
             continue
-        uptrend.append({
-            'code': code,
-            'name': name_map.get(code, code),
-            'close': st.get('close', 0),
-            'ratio': st.get('ratio', 100),
-            'bucket': st.get('ratio_bucket', 'above_80'),
-            'above_5': st.get('above_5wma', False),
-            'threshold': st.get('threshold_hit', False),
-            'breaks': st.get('break_count', 0),
-        })
-    uptrend.sort(key=lambda x: x['ratio'])
+        lines.append((f"<b>{name}</b> {st['close']:,} · <b>{st['ratio']:.1f}%</b> " + BUCKET_TXT.get(st['ratio_bucket'], '')).rstrip())
+        sub = ['상승장' if st.get('uptrend') else '상승장 아님', '5주선 ' + ('위' if st.get('above_5wma') else '아래')]
+        if st.get('threshold_hit'):
+            sub.append(f"30%+ 라이드 중(이탈 {st.get('break_count', 0)}회)")
+        lines.append('  ' + ' · '.join(sub))
+        for sg in [x for x in signals if x.get('code') == code]:
+            lines.append('  이번 주: ' + SIGNAL_TXT.get(sg['signal_type'], sg['signal_type']))
+        lines.append('')
+    return ['\n'.join(lines).rstrip()]
 
-    # 구간별 분류
-    zone_60 = [s for s in uptrend if s['bucket'] == 'below_60']
-    zone_70 = [s for s in uptrend if s['bucket'] == '60_70']
-    zone_80 = [s for s in uptrend if s['bucket'] == '70_80']
 
-    def fmt(item):
-        a5 = '✅' if item['above_5'] else '❌'
-        ride = f' 🚀{item["breaks"]}' if item['threshold'] else ''
-        return f"  {item['name']} {item['ratio']:.1f}% {item['close']:,} 5W{a5}{ride}"
+def load_watch(stocks):
+    w = {}
+    try:
+        with open(WATCH_FILE, encoding='utf-8') as f:
+            w = json.load(f) or {}
+    except Exception:
+        pass
+    codes = [str(c).zfill(6) for c in (w.get('codes') or DEFAULT_WATCH)]
+    names = {s['code']: s['name'] for s in stocks}
+    return [(c, names.get(c, c)) for c in codes]
 
-    zone_lines = []
-    if zone_60:
-        zone_lines.append(f'🔵 <b>≤60% 매도구간 ({len(zone_60)})</b>')
-        zone_lines.extend([fmt(s) for s in zone_60])
-        zone_lines.append('')
-    if zone_70:
-        zone_lines.append(f'⚠️ <b>60-70% 반환점 ({len(zone_70)})</b>')
-        zone_lines.extend([fmt(s) for s in zone_70])
-        zone_lines.append('')
-    if zone_80:
-        zone_lines.append(f'🟢 <b>70-80% 재매수 ({len(zone_80)})</b>')
-        zone_lines.extend([fmt(s) for s in zone_80])
-        zone_lines.append('')
 
-    if not zone_lines:
-        zone_lines.append('80% 이하 종목 없음')
+def git_priv(*a):
+    return subprocess.run(['git', '-C', PRIV] + list(a), capture_output=True, text=True)
 
-    # 4096자 제한 분할
-    chunk = []
-    chunk_len = 0
-    for line in zone_lines:
-        line_len = len(line) + 1
-        if chunk_len + line_len > 3800 and chunk:
-            msgs.append('\n'.join(chunk))
-            chunk = []
-            chunk_len = 0
-        chunk.append(line)
-        chunk_len += line_len
-    if chunk:
-        msgs.append('\n'.join(chunk))
 
-    return msgs
+def push_priv(date_label):
+    """(147) 비공개 레포에 결과 올림 — export_watch_prices 방식(거부되면 한 번 더 pull 후 push)."""
+    git_priv('add', OUT_REL)
+    r = git_priv('-c', 'user.name=swingfarmer-vm', '-c', 'user.email=vm@swingfarmer.local',
+                 'commit', '-q', '-m', 'auto: 이평선 시그널 %s' % date_label)
+    if r.returncode:
+        print('  ⚠ commit 안 됨(바뀐 것 없음?):', (r.stderr or r.stdout).strip()[-200:]); return
+    r = git_priv('push', '-q', 'origin', 'HEAD:main')
+    if r.returncode:
+        r2 = git_priv('pull', '-q', '--rebase', '--autostash')
+        r = git_priv('push', '-q', 'origin', 'HEAD:main') if not r2.returncode else r2
+    print('  ✅ sf-private push' if not r.returncode else '  ❌ sf-private push 실패: ' + r.stderr.strip()[-300:])
 
 
 # ── 메인 ──
 def main():
+    ap = argparse.ArgumentParser(description='이평선 시그널(10주선÷종가) — 금요일 크론')
+    ap.add_argument('--dry', action='store_true', help='화면에만(DB·파일·push·텔레그램 안 함)')
+    ap.add_argument('--only', default='', help='이 종목만(쉼표, 시험용 — --dry와 같이)')
+    args = ap.parse_args()
     if not KIS_APP_KEY or not KIS_APP_SECRET:
         print('❌ KIS_APP_KEY / KIS_APP_SECRET 환경변수 필요')
         sys.exit(1)
@@ -526,15 +496,28 @@ def main():
     if not stocks:
         print('❌ 종목 리스트 없음')
         sys.exit(1)
+    keep = set()
+    if args.only:
+        keep = {c.strip().zfill(6) for c in args.only.split(',') if c.strip()}
+        stocks = [s for s in stocks if s['code'] in keep]
+        print(f'  --only: {len(stocks)}종목')
+    if not args.dry:
+        r = git_priv('pull', '-q', '--rebase', '--autostash')
+        if r.returncode:
+            print('  ⚠ sf-private pull 실패:', r.stderr.strip()[-200:])
+    os.makedirs(OUT_DIR, exist_ok=True)
 
     # DB 연결 & 테이블 확인
     conn = None
-    try:
-        conn = get_db()
-        ensure_table(conn)
-        print('🗄️ Oracle 연결 완료')
-    except Exception as e:
-        print(f'⚠️ Oracle 연결 실패 — DB 저장 없이 진행: {e}')
+    if args.dry:
+        print('  (dry — DB 안 씀)')
+    else:
+        try:
+            conn = get_db()
+            ensure_table(conn)
+            print('🗄️ Oracle 연결 완료')
+        except Exception as e:
+            print(f'⚠️ Oracle 연결 실패 — DB 저장 없이 진행: {e}')
 
     # 이전 상태 로드
     prev_states = {}
@@ -599,13 +582,25 @@ def main():
     print(f'   신규 시그널: {len(all_signals)}건')
 
     # ── 관심종목 현황 수집 ──
+    watch = load_watch(stocks if not args.only else load_stock_list())
+    if args.only:
+        watch = [w for w in watch if w[0] in keep] or [(s['code'], s['name']) for s in stocks]
     watchlist_states = {}
-    for wcode, wname in WATCHLIST:
+    for wcode, wname in watch:
         if wcode in new_states:
             ws = dict(new_states[wcode])
             ws['name'] = wname
             watchlist_states[wcode] = ws
     summary['watchlist_states'] = watchlist_states
+
+    if args.dry:
+        print('\n── (dry) 텔레그램으로 갈 글 ──')
+        for m in build_telegram_msgs(date_label, watch, new_states, all_signals):
+            print(m)
+        for s_ in all_signals:
+            print(f"  [{s_['signal_type']}] {s_['name']} ratio={s_.get('ratio','')}")
+        print('(dry — 파일·DB·push·텔레그램 안 함)')
+        return
 
     # ── 상태 저장 ──
     with open(STATE_FILE, 'w', encoding='utf-8') as f:
@@ -648,8 +643,10 @@ def main():
             print(f"  [{s['signal_type']}] {s['name']} ratio={s.get('ratio','')} "
                   f"gain={s.get('ride_gain_pct','')} peak_drop={s.get('peak_drop_pct','')}")
 
-    # ── 텔레그램 (봇 DM만 — 채널은 뉴스+브리핑만) ──
-    msgs = build_telegram_msgs(date_label, all_signals, summary, new_states, stocks)
+    push_priv(date_label)
+
+    # ── 텔레그램 (봇 DM만, 관심 종목만 — 147) ──
+    msgs = build_telegram_msgs(date_label, watch, new_states, all_signals)
     for i, msg in enumerate(msgs):
         send_dm(msg)
         if i < len(msgs) - 1:
