@@ -103,6 +103,18 @@ def fetch_stocks(api_name, min_mcap):
     return stocks
 
 
+def load_existing_names(csv_file):
+    """(145) 기존 CSV → {code: name} — 「제외」 줄에 업종 대신 종목명이 나오게."""
+    names = {}
+    if os.path.exists(csv_file):
+        with open(csv_file, 'r', encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#') and len(line.split(',')) >= 2:
+                    names[line.split(',')[0].strip()] = line.split(',')[1].strip()
+    return names
+
+
 def load_existing_csv(csv_file):
     """기존 CSV → {code: sector} 매핑."""
     sectors = {}
@@ -125,6 +137,7 @@ _OLD_SECTORS = {}
 def save_csv(stocks, csv_file, label):
     """CSV 저장 + 변동 리포트."""
     existing = load_existing_csv(csv_file)
+    old_names = load_existing_names(csv_file)
     old_codes = set(existing.keys())
     # (145) 1조 경계를 넘나든 종목은 다른 목록에 있던 업종을 가져옴 — 저장 전에 찍어 둔 사본(_OLD_SECTORS)에서
     other = {k: v for k, v in _OLD_SECTORS.items() if k not in existing}
@@ -160,7 +173,7 @@ def save_csv(stocks, csv_file, label):
         if len(added) > 15:
             print(f'      ... 외 {len(added)-15}종목')
     if removed:
-        removed_info = [f'{existing.get(c,"?")}({c})' for c in list(removed)[:15]]
+        removed_info = [f'{old_names.get(c,"?")}({c})' for c in list(removed)[:15]]
         print(f'   🗑️  제외 ({len(removed)}): {", ".join(removed_info)}')
     if not added and not removed:
         print(f'   변동 없음')
