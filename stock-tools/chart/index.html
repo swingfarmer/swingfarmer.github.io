@@ -579,8 +579,9 @@ function render(fit){
   OV = document.createElement('canvas'); OV.id = 'scOverlay'; box.appendChild(OV);
   const memo = document.createElement('div'); memo.className = 'sc-memo'; memo.id = 'scMemo'; box.appendChild(memo);
   VPON = c.vp.on; VPBINS = c.vp.bins;
-  placeFn = () => { if(!chart) return; let y = 0; const tops = []; chart.panes().forEach((p, i) => { tops[i] = y; y += chart.paneSize(i).height + 1; });
-    lab.forEach(d => { d.style.top = (tops[+d.dataset.pi] + 4) + 'px'; }); drawOverlay(); };
+  const thisChart = chart;   // (146) 다시 그리는 사이 옛 차트의 늦은 호출이 「Value is undefined」를 내던 것 막음
+  placeFn = () => { if(!chart || chart !== thisChart) return; try { let y = 0; const tops = []; chart.panes().forEach((p, i) => { tops[i] = y; y += chart.paneSize(i).height + 1; });
+    lab.forEach(d => { d.style.top = (tops[+d.dataset.pi] + 4) + 'px'; }); drawOverlay(); } catch(e) {} };
   requestAnimationFrame(() => requestAnimationFrame(placeFn));
   window.addEventListener('resize', placeFn);
   // 처음 보이는 범위
