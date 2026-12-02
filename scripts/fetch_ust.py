@@ -99,10 +99,17 @@ H15_COLS = {"M01": "1M", "M03": "3M", "M06": "6M", "Y01": "1Y", "Y02": "2Y", "Y0
 
 def fetch_curve_h15(n=560):
     """연준 H.15 일별 국채 만기별 금리 → {날짜: [TENORS 순서 값]} — 1.5·2·4개월물은 없어서 None. 휴장(ND) 줄은 뺌."""
-    lines = http_get(H15_URL.format(n=n), timeout=60, tries=2).splitlines()
-    i = next((k for k, l in enumerate(lines) if l.startswith('"Time Period"')), None)
+    # (148) 10:49 첫 실행에서 200인데 빈 내용이 한 번 옴(curl·파이썬 따로 받으면 38KB 정상) → 빈 응답이면 5초 쉬고 다시
+    for k in range(3):
+        text = http_get(H15_URL.format(n=n), timeout=60, tries=2)
+        lines = text.splitlines()
+        i = next((k2 for k2, l in enumerate(lines) if l.lstrip("\ufeff").startswith('"Time Period"')), None)
+        if i is not None:
+            break
+        log(f"  … 연준 H.15 응답 이상 {k+1}/3 (길이 {len(text)}, 앞부분 {text[:80]!r})")
+        time.sleep(5)
     if i is None:
-        raise ValueError(f"H.15 형식 아님: {lines[:2]!r}")
+        raise ValueError(f"H.15 형식 아님 (길이 {len(text)}): {text[:120]!r}")
     head = next(csv.reader([lines[i]]))
     idx = {}
     for j, h in enumerate(head[1:], 1):
