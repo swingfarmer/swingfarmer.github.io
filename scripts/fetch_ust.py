@@ -2,9 +2,9 @@
 미국채 금리곡선 + 국채 목록 수집 (084)
 ======================================
 ① 재무부 일별 par 금리곡선 CSV (올해 + 작년) → data/bond/ust_curve.json
-   (148) 재무부가 VM에 404를 주면(12/2부터 — 첫 화면은 200, 금리 자료 주소만 404) FRED에서 같은 값을 받음.
-   FRED DGS* = 재무부 par 금리곡선과 같은 숫자(11/27·11/30 10Y 대조함). 1.5·2·4개월물은 FRED에 없어
-   기존 파일 값은 그대로 두고 새 날짜는 빈칸. 키 필요 없음(fredgraph.csv).
+   (148) 재무부가 VM에 404를 주면(12/2부터 — 첫 화면은 200, 금리 자료 주소만 404) 연준 H.15에서 같은 값을 받음.
+   H.15 = 재무부 par 금리곡선과 같은 숫자(11/27·11/30 11개 만기 대조함). 1.5·2·4개월물은 H.15에 없어
+   기존 파일 값은 그대로 두고 새 날짜는 빈칸. 키 필요 없음. (FRED는 VM에서 접속 안 됨)
 ② 재무부 MSPD(월말 기준 발행 잔액표) Notes·Bonds → data/bond/ust_list.json
    - 재발행(reopening)은 CUSIP 하나로 합침: 최초 발행일, 잔액(백만달러)
    - 만기 지난 것 제외. TIPS·FRN·Bills는 1차에서 제외
@@ -89,28 +89,42 @@ def parse_curve_csv(text):
     return out
 
 
-# (148) FRED 대체 — 재무부 CSV 칸 이름 → FRED 시리즈
-FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}"
-FRED_IDS = {"1M": "DGS1MO", "3M": "DGS3MO", "6M": "DGS6MO", "1Y": "DGS1", "2Y": "DGS2", "3Y": "DGS3",
-            "5Y": "DGS5", "7Y": "DGS7", "10Y": "DGS10", "20Y": "DGS20", "30Y": "DGS30"}
+# (148) 대체 = 연준 H.15(federalreserve.gov) — 재무부 par 금리곡선과 같은 값(11/27·11/30 11개 만기 대조).
+#   FRED(fred.stlouisfed.org)는 VM에서 접속 자체가 안 됨(148 시험: 000). 키 필요 없음, 한 번 요청.
+H15_URL = ("https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=bf17364827e38702b42a58cf8eaa3f78"
+           "&lastobs={n}&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package")
+H15_COLS = {"M01": "1M", "M03": "3M", "M06": "6M", "Y01": "1Y", "Y02": "2Y", "Y03": "3Y",
+            "Y05": "5Y", "Y07": "7Y", "Y10": "10Y", "Y20": "20Y", "Y30": "30Y"}
 
 
-def fetch_curve_fred(start):
-    """FRED에서 만기별로 받아 {날짜: [TENORS 순서 값]} — FRED에 없는 만기는 None."""
+def fetch_curve_h15(n=560):
+    """연준 H.15 일별 국채 만기별 금리 → {날짜: [TENORS 순서 값]} — 1.5·2·4개월물은 없어서 None. 휴장(ND) 줄은 뺌."""
+    lines = http_get(H15_URL.format(n=n), timeout=60, tries=2).splitlines()
+    i = next((k for k, l in enumerate(lines) if l.startswith('"Time Period"')), None)
+    if i is None:
+        raise ValueError(f"H.15 형식 아님: {lines[:2]!r}")
+    head = next(csv.reader([lines[i]]))
+    idx = {}
+    for j, h in enumerate(head[1:], 1):
+        k = h.replace("RIFLGFC", "").split("_")[0]
+        if k in H15_COLS:
+            idx[TENORS.index(H15_COLS[k])] = j
+    if len(idx) < 8:
+        raise ValueError(f"H.15 칸이 모자람: {head}")
     out = {}
-    for t, sid in FRED_IDS.items():
-        rd = csv.reader(io.StringIO(http_get(FRED_URL.format(sid=sid, start=start), timeout=40, tries=2)))
-        head = next(rd, None)
-        if not head or head[0].strip().lstrip("\ufeff") not in ("observation_date", "DATE") or head[1].strip() != sid:
-            raise ValueError(f"FRED {sid} 형식 아님: {head}")
-        n = 0
-        for row in rd:
-            if len(row) < 2 or not row[1].strip() or row[1].strip() == ".":
-                continue          # 휴장일 빈칸
-            out.setdefault(row[0].strip(), [None] * len(TENORS))[TENORS.index(t)] = round(float(row[1]), 3)
-            n += 1
-        log(f"  FRED {sid} {n}일")
-        time.sleep(0.5)
+    for row in csv.reader(lines[i + 1:]):
+        if len(row) < 2:
+            continue
+        vals = [None] * len(TENORS)
+        for t, j in idx.items():
+            v = row[j].strip() if j < len(row) else ""
+            try:
+                vals[t] = round(float(v), 3)
+            except ValueError:
+                pass
+        if any(v is not None for v in vals):
+            out[row[0].strip()] = vals
+    log(f"  연준 H.15 {len(out)}일 ({min(out) if out else '-'} ~ {max(out) if out else '-'})")
     return out
 
 
@@ -127,8 +141,8 @@ def fetch_curve():
             log(f"  ⚠ 금리곡선 {y}년 실패: {e}")
     src = "U.S. Treasury Daily Par Yield Curve"
     if len(merged) < 20:
-        # (148) 재무부 실패 → FRED. 기존 파일의 날짜·값(1.5·2·4개월 포함)을 바탕에 두고 FRED 값으로 덮음
-        log(f"  ⚠ 재무부 {len(merged)}일뿐 → FRED로 받음")
+        # (148) 재무부 실패 → 연준 H.15. 기존 파일의 날짜·값(1.5·2·4개월 포함)을 바탕에 두고 H.15 값으로 덮음
+        log(f"  ⚠ 재무부 {len(merged)}일뿐 → 연준 H.15로 받음")
         base = {}
         try:
             with open(CURVE_FILE, encoding="utf-8") as f:
@@ -137,7 +151,7 @@ def fetch_curve():
                 base = {r[0]: list(r[1:]) for r in old.get("rows", [])}
         except Exception:
             pass
-        fr = fetch_curve_fred(f"{year - 1}-01-01")
+        fr = fetch_curve_h15()
         for d, vals in fr.items():
             row = base.get(d) or [None] * len(TENORS)
             for i, v in enumerate(vals):
@@ -145,7 +159,7 @@ def fetch_curve():
                     row[i] = v
             base[d] = row
         merged = {d: v for d, v in base.items() if d >= f"{year - 1}-01-01"}
-        src = "FRED (U.S. Treasury Par Yield Curve와 같은 값 — 재무부 사이트가 VM을 막아 대신 받음, 1.5·2·4개월물 없음)"
+        src = "Federal Reserve H.15 (U.S. Treasury Par Yield Curve와 같은 값 — 재무부 사이트가 VM을 막아 대신 받음, 1.5·2·4개월물 없음)"
     rows = [[d] + merged[d] for d in sorted(merged)]
     if len(rows) < 20:
         raise RuntimeError(f"금리곡선 행이 너무 적음 ({len(rows)})")
