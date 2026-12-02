@@ -39,6 +39,18 @@ input:focus{outline:2px solid #1F4E78;background:#fff}
 .del-btn:hover{background:#fecaca}
 /* (098) 다크 글자색 — 라이트 색(빨강·파랑·갈색·초록·남색)이 어두운 배경에서 안 읽히던 것 */
 body.sf-dark .warn-box b, body.sf-dark .warn-box .warn-title{color:#f87171}
+/* (150) 단계별 본전 손절선 표 */
+.step-tbl{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;margin-top:8px}
+.step-tbl th{font-size:11.5px;color:#666;font-weight:600;text-align:right;padding:6px 8px;border-bottom:2px solid #e5e9f0}
+.step-tbl td{text-align:right;padding:6px 8px;border-bottom:1px solid #f0f2f5}
+.step-tbl th:first-child,.step-tbl td:first-child{text-align:left}
+.step-tbl td.be{font-weight:800;color:#1F4E78}
+.step-tbl .dn{color:#2563eb}.step-tbl .up{color:#dc2626}
+body.sf-dark .step-tbl th{color:#94a3b8;border-color:#334155}
+body.sf-dark .step-h{color:#8ab4e8!important}
+body.sf-dark .step-tbl td{border-color:#263040}
+body.sf-dark .step-tbl td.be{color:#85b5e0}
+body.sf-dark .step-tbl .dn{color:#60a5fa}body.sf-dark .step-tbl .up{color:#f87171}
 </style>
 
 <script src="/sf-fmt.js?v=4"></script>
@@ -141,6 +153,9 @@ body.sf-dark .warn-box b, body.sf-dark .warn-box .warn-title{color:#f87171}
         <div class="stat-sub" id="avgChange"></div>
       </div>
     </div>
+    <h3 class="step-h" style="margin-top:16px;font-size:14px;color:#1F4E78">🪜 단계별 본전 손절선 <span class="info-btn" onclick="toggleInfo('stepInfo')">i</span></h3>
+    <div class="info-box" id="stepInfo" style="display:none">위 매수 줄 순서대로 한 번 살 때마다 평단이 어떻게 바뀌는지. <b>본전선 = 그 단계까지의 평단</b> — 주가가 여기까지 내려오면 전체 손익이 0(수수료·세금 빼고). 불타기(오를 때 더 사기)는 살수록 본전선이 위로 따라 올라온다. 「본전까지」 = <b>방금 산 값에서 몇 % 빠지면 전체가 본전</b> — 손절선을 어디에 둘지 정할 때의 여유. 같은 수량씩 사면 이 여유가 넓어지고, 위로 갈수록 더 크게 사면(역피라미드) 좁아진다. 물타기는 반대로 본전선이 내려온다.<br>「현재가 대비」 = 현재 주가에서 본전선까지 몇 %(현재가를 넣었을 때).</div>
+    <div style="overflow-x:auto"><table class="step-tbl" id="stepTbl"></table></div>
   </div>
 </div>
 
@@ -357,6 +372,23 @@ function calcAvg(){
 
   document.getElementById('newAvgSub').textContent =
     '총 ' + qtyFmt(totalQty) + ' · 총 투자 ' + money(totalCost);
+
+  // (150) 단계별 본전 손절선 — 매수 줄 순서대로 누적
+  var steps = [{ n: '기존', p: avgPrice, q: avgQty }];
+  document.querySelectorAll('#buyRows .buy-row').forEach(function(row, i){
+    var p = +row.querySelector('.buyPrice').value || 0, q = +row.querySelector('.buyQty').value || 0;
+    if (p > 0 && q > 0) steps.push({ n: (i + 1) + '차', p: p, q: q });
+  });
+  var cQ = 0, cC = 0, html = '<tr><th>단계</th><th>매수가</th><th>수량</th><th>누적 수량</th><th>본전선(평단)</th><th>본전까지</th>' + (curPrice > 0 ? '<th>현재가 대비</th>' : '') + '</tr>';
+  steps.forEach(function(s){
+    if (!(s.q > 0)) return;
+    cQ += s.q; cC += s.p * s.q;
+    var be = cC / cQ, d = s.p > 0 ? (be / s.p - 1) * 100 : 0, dc = curPrice > 0 ? (be / curPrice - 1) * 100 : 0;
+    html += '<tr><td>' + s.n + '</td><td>' + price(s.p) + '</td><td>' + qtyFmt(s.q) + '</td><td>' + qtyFmt(cQ) + '</td><td class="be">' + price(be) + '</td>' +
+      '<td class="' + (d < 0 ? 'dn' : d > 0 ? 'up' : '') + '">' + (s.n === '기존' ? '-' : sfPct(d, 2, 1)) + '</td>' +
+      (curPrice > 0 ? '<td class="' + (dc < 0 ? 'dn' : dc > 0 ? 'up' : '') + '">' + sfPct(dc, 2, 1) + '</td>' : '') + '</tr>';
+  });
+  document.getElementById('stepTbl').innerHTML = steps.length > 1 ? html : '<tr><td>추가 매수 줄을 넣으면 단계별로 보여 줌</td></tr>';
 
   // 손익 (현재가 입력 시)
   if (curPrice > 0 && totalQty > 0) {
