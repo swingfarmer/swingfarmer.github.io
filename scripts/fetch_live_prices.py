@@ -258,7 +258,17 @@ def fetch_multi(token, chunk):
             'v': to_int(r.get('acml_vol')),
             'pc': to_int(r.get('inter2_prdy_clpr')) or to_int(r.get('inter2_sdpr')),
         }
+        _ohl(out[code], r, 'inter2_oprc', 'inter2_hgpr', 'inter2_lwpr', to_int)
     return out, ''
+
+
+def _ohl(d, r, ko, kh, kl, conv):
+    """(148) 시가·고가·저가 — /stock-tools/chart/ 「오늘 봉」용. 같은 응답에 있는 칸이라 호출 안 늘어남.
+    0이거나 없으면 안 넣음(차트는 그때 현재가 하나로 봉을 그림)."""
+    for k, src in (('o', ko), ('h', kh), ('l', kl)):
+        v = conv(r.get(src))
+        if v and v > 0:
+            d[k] = v
 
 
 def fetch_single(token, code):
@@ -273,13 +283,15 @@ def fetch_single(token, code):
         return None
     sign = o.get('prdy_vrss_sign')
     chg = int(signed(to_int(o.get('prdy_vrss')), sign))
-    return {
+    q = {
         'p': price,
         'c': chg,
         'r': round(signed(to_float(o.get('prdy_ctrt')), sign), 2),
         'v': to_int(o.get('acml_vol')),
         'pc': to_int(o.get('stck_sdpr')) or (price - chg),
     }
+    _ohl(q, o, 'stck_oprc', 'stck_hgpr', 'stck_lwpr', to_int)
+    return q
 
 
 INDEX_CODES = (('KOSPI', '0001'), ('KOSDAQ', '1001'))
@@ -309,6 +321,7 @@ def fetch_indices(token):
             'c': round(signed(to_float(o.get('bstp_nmix_prdy_vrss')), sign), 2),
             'r': round(signed(to_float(o.get('bstp_nmix_prdy_ctrt')), sign), 2),
         }
+        _ohl(out[name], o, 'bstp_nmix_oprc', 'bstp_nmix_hgpr', 'bstp_nmix_lwpr', lambda v: round(to_float(v), 2))
         time.sleep(SINGLE_DELAY)
     return out
 
