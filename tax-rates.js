@@ -6,7 +6,7 @@
  */
 window.SF_TAX = Object.freeze({
   year: 2026,
-  checked: '2026-12-03',  // 149: 건보 연도별(healthPlan·healthRule — 2027 장기요양 13.90%)·금융소득 1천만 기준(finFloor)·보수외소득 건보료(nhisOther)·개편안 공제 1천만(healthGov, 미확정) / 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
+  checked: '2026-12-03',  // 150: 이월과세 giftCarry(기간·사망 배제·부당행위 기간) / 149: 건보 연도별(healthPlan·healthRule — 2027 장기요양 13.90%)·금융소득 1천만 기준(finFloor)·보수외소득 건보료(nhisOther)·개편안 공제 1천만(healthGov, 미확정) / 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
   // 이자·배당 원천징수 (소득세 14% + 지방소득세 1.4%)
   interest: 15.4,
   // 금융소득 종합과세 기준 (이자+배당, 연)
@@ -164,6 +164,11 @@ window.SF_TAX = Object.freeze({
            funeral: 1e7},   // (103) 장례비 공제 한도(봉안시설·자연장지 500만 별도, 상증령 9조)
   //   증여재산공제 (상증세법 53조·53조의2, 10년 합산) — 배우자 6억, 직계존속→성년 5천만·미성년 2천만, 직계비속→존속 5천만, 기타친족 1천만, 혼인·출산 1억(직계존속에게서, 2024~)
   //   세대생략(조부모→손자녀) 산출세액 30% 할증, 미성년 손자녀가 20억 넘게 받으면 40% (57조)
+  // (150) 이월과세(소득세법 97조의2) — 배우자·직계존비속에게 증여받은 자산을 기간 안에 팔면 취득가 = 증여자 취득가, 보유기간 = 증여자 취득일부터,
+  //   낸 증여세 중 그 자산 몫(산출세액 × 그 자산가액 ÷ 증여세 과세가액, 양도차익 한도)을 필요경비로. 이월과세 세금이 미적용보다 적으면 적용 안 함(97조의2 ②3).
+  //   부동산(토지·건물·분양권 등) reFrom 이후 증여분 reYears년, 그 전 증여분 reYearsOld년 / 주식 등 stockFrom 이후 증여분 stockYears년(그 전 증여분은 이월과세 없음).
+  //   증여자 배우자 사망 = 배제, 직계존비속 사망 = lineDeathFrom 이후 양도분부터 배제(2025 개정). unfairYears = 특수관계인 증여 후 양도 부당행위계산부인(101조 ②) 기간
+  giftCarry: {reFrom: '2023-01-01', reYears: 10, reYearsOld: 5, stockFrom: '2025-01-01', stockYears: 1, lineDeathFrom: '2026-01-01', unfairYears: 10},
   giftDed: {spouse: 6e8, adult: 5e7, minor: 2e7, parent: 5e7, other: 1e7, marriage: 1e8, genSkip: 30, genSkipBig: 40, genSkipBigOver: 2e9},
   // ── 취득세 (093, 지방세법 11·13조의2·15조, 지방교육세 151조, 농특세법 5조) ─────────────
   //   취득세율 %. 주택 유상: 6억 이하 1, 9억 초과 3, 사이 (가액×2/3억 − 3)%. 중과: 조정 2주택 8 / 3주택 12, 비조정 3주택 8 / 4주택 12, 법인 12

@@ -10,6 +10,21 @@
 :root { --sf-max-w: 1100px; }
 .final { background: linear-gradient(135deg, #d97706, #ea580c); }
   .inputs > .info-box { grid-column: 1 / -1; margin-top: -6px; }  /* (093) i 설명은 입력칸 사이에 끼지 않고 한 줄 전체로 펼침 */
+  .gc-judge { margin: 12px 0 8px; padding: 10px 12px; border-radius: 8px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 13px; line-height: 1.7; color: #7c2d12; }
+  .gc-judge.ok { background: #f0fdf4; border-color: #bbf7d0; color: #14532d; }
+  .gc-tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .gc-tbl th { background: #1F4E78; color: #fff; font-weight: 700; padding: 7px 10px; text-align: right; font-size: 12.5px; }
+  .gc-tbl th small { font-weight: 500; opacity: .85; }
+  .gc-tbl th:first-child, .gc-tbl td:first-child, .gc-tbl th:last-child { text-align: left; }
+  .gc-tbl td { padding: 7px 10px; border-bottom: 1px solid #eef1f5; text-align: right; white-space: nowrap; }
+  .gc-tbl td:last-child { text-align: left; color: #777; font-size: 12px; white-space: normal; }
+  .gc-tbl tr.fin td { background: #fff7ed; font-weight: 800; color: #9a3412; }
+  body.sf-dark .gc-tbl th { background: #1c3350 !important; }
+  body.sf-dark .gc-tbl td { border-color: #263040 !important; color: #e4e4e7; }
+  body.sf-dark .gc-tbl td:last-child { color: #94a3b8 !important; }
+  body.sf-dark .gc-tbl tr.fin td { background: #2a1d12 !important; color: #fbd7a8 !important; }
+  body.sf-dark .gc-judge { background: #2a1d12 !important; border-color: #7c4a1e !important; color: #fbd7a8 !important; }
+  body.sf-dark .gc-judge.ok { background: #12261c !important; border-color: #1f5136 !important; color: #a7f3d0 !important; }
 </style>
 
 <script src="/sf-fmt.js?v=4"></script>
@@ -101,6 +116,38 @@
   <div class="final-sub">실효세율 (이번 증여 기준): <b id="effectiveRate">-</b></div>
 </div>
 
+<!-- (150) 이월과세 -->
+<div class="panel" id="gcPanel">
+  <h2>🔁 증여받은 걸 팔 때 — 이월과세 <span class="info-btn" onclick="toggleInfo('gcInfo')">i</span></h2>
+  <div class="info-box" id="gcInfo" style="display:none"><b>이월과세(소득세법 97조의2)</b> — 배우자·직계존비속(부모·자녀 등)에게 증여받은 자산을 아래 기간 안에 팔면, 양도세를 계산할 때 <b>취득가 = 증여한 사람이 처음 산 값</b>, 보유기간도 그 사람이 산 날부터. 증여로 취득가를 올려 양도세를 줄이는 걸 막는 규정.<br>
+    · <b>주식 등</b>: <span data-tx="giftCarry.stockFrom">2025-01-01</span> 이후 증여받은 것을 <b><span data-tx="giftCarry.stockYears">1</span>년 안에</b> 팔면 (그 전에 증여받은 주식은 이월과세 없음). 양도세가 붙는 주식만 의미 — 해외주식, 국내는 대주주·장외.<br>
+    · <b>부동산</b>(토지·건물·분양권·입주권 등): <span data-tx="giftCarry.reFrom">2023-01-01</span> 이후 증여분 <b><span data-tx="giftCarry.reYears">10</span>년</b>, 그 전 증여분 <span data-tx="giftCarry.reYearsOld">5</span>년.<br>
+    · 이미 낸 증여세는 돌려주지 않고, 그 자산 몫(증여세 산출세액 × 그 자산가액 ÷ 증여세 과세가액)을 양도차익 한도로 필요경비에 넣는다.<br>
+    · <b>적용 안 되는 경우</b>: 증여자인 배우자가 팔 때 이미 사망 / 증여자인 직계존비속이 사망(<span data-tx="giftCarry.lineDeathFrom">2026-01-01</span> 이후 양도분부터) / 1세대1주택 비과세가 되는 주택 / 이월과세로 계산한 세금이 오히려 적을 때(그러면 원래대로).<br>
+    · 이월과세가 안 되는 관계(형제·기타 친족 등 특수관계인)라도 증여 뒤 <span data-tx="giftCarry.unfairYears">10</span>년 안에 팔고 「받은 사람 증여세 + 양도세」가 「증여자가 직접 팔았을 때 양도세」보다 적으면 <b>증여자가 판 것으로</b> 본다(부당행위계산부인, 101조 ②) — 이 칸은 그건 계산 안 함.<br>
+    · 해외주식은 다른 해외주식 손익과 연간 합산·기본공제는 1년에 한 번 — 여기선 이 자산만 있다고 보고 계산.</div>
+  <div class="inputs">
+    <div class="input-row"><label>판 자산</label>
+      <select id="gcType">
+        <option value="us" selected>해외주식</option>
+        <option value="kr">국내주식 (대주주·장외)</option>
+        <option value="re">부동산 (기간만 판정)</option>
+      </select></div>
+    <div class="input-row"><label>증여받은 날</label><input type="date" id="gcGiftDate"></div>
+    <div class="input-row"><label>판 날 (예정)</label><input type="date" id="gcSellDate"></div>
+    <div class="input-row"><label>증여자가 처음 산 날 <span class="info-btn" onclick="toggleInfo('gcBuyInfo')">i</span></label><input type="date" id="gcBuyDate"></div>
+    <div class="info-box" id="gcBuyInfo" style="display:none">국내주식 대주주는 보유 1년 미만이면 세율이 <span data-tx="majorCgtShort">30</span>%라 보유기간이 중요 — 이월과세면 증여자가 산 날부터, 아니면 증여받은 날부터 센다. 해외주식은 보유기간과 상관없이 같은 세율이라 비워도 된다.</div>
+    <div class="input-row"><label>판 금액 (양도가액, 원)</label><input type="number" id="gcSell" data-won value="300000000"></div>
+    <div class="input-row"><label>증여자가 산 값 (원)</label><input type="number" id="gcCost" data-won value="100000000"></div>
+    <div class="input-row"><label>증여받을 때 평가액 (원)</label><input type="number" id="gcAsset" data-won placeholder="비우면 위 증여 재산가액"></div>
+    <div class="input-row"><label>필요경비로 넣을 증여세 (원) <span class="info-btn" onclick="toggleInfo('gcTaxInfo')">i</span></label><input type="number" id="gcTax" data-won placeholder="비우면 위 계산에서 자동"></div>
+    <div class="info-box" id="gcTaxInfo" style="display:none">비우면 위 계산의 「산출세액 + 세대생략 할증」 × 이 자산 평가액 ÷ 증여재산 합계. 신고서의 증여세 산출세액을 알면 그 숫자로 직접 넣는다(신고세액공제 전 금액 기준이라 실제 낸 세금보다 조금 크다 — 정확한 범위는 세무서 확인).</div>
+    <div class="input-row"><label>증여자가 판 날 기준 사망</label><select id="gcDeath"><option value="N" selected>아니오</option><option value="Y">예</option></select></div>
+  </div>
+  <div id="gcJudge" class="gc-judge"></div>
+  <div style="overflow-x:auto"><table class="gc-tbl" id="gcTbl"></table></div>
+</div>
+
 <div class="manual">
   <h3>📘 사용 설명서</h3>
 
@@ -136,7 +183,7 @@
   </div>
 </div>
 
-<script src="/tax-rates.js?v=26"></script>
+<script src="/tax-rates.js?v=27"></script>
 <script>
 // (093) 세율·공제액은 /tax-rates.js(SF_TAX.inhGift·giftDed·inhGiftReport, inhGiftTax)에서 받음 — 상속세(/tax/inheritance/)와 같은 구간 1벌.
 //       (101: 못 읽을 때 쓰던 기본값 사본 지움). 093에 세대생략 할증(30%, 미성년 20억 초과 40%) 계산을 넣음 — 예전엔 0으로 고정
@@ -206,7 +253,90 @@ function calculate() {
   document.getElementById('reportDed').textContent = fmt(reportDed) + ' 원';
   document.getElementById('finalTax').textContent = fmt(finalTax) + ' 원';
   document.getElementById('effectiveRate').textContent = fmtPct(effectiveRate);
+  window._giftLast = { giftValue, totalGift, calcTax, generation, relation };   // (150) 이월과세 칸이 씀
+  if (typeof gcCalc === 'function') gcCalc();
 }
+
+
+// ── (150) 이월과세 (소득세법 97조의2) — 기간·관계·사망은 SF_TAX.giftCarry, 세율은 overseasStock·majorCgt ──
+const GC = _T.giftCarry;
+function gcAddYears(d, n) { const x = new Date(d + 'T00:00:00'); x.setFullYear(x.getFullYear() + n); return sfDate(x); }
+function gcAddDays(d, n) { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return sfDate(x); }
+function gcTaxOf(type, gain, holdUnder1y) {   // 이 자산만 있다고 보고 양도세(지방세 포함)
+  if (type === 'us') { const o = _T.overseasStock, base = Math.max(0, gain - o.deduct); return { base, tax: base * o.rate / 100, rateTxt: o.rate + '% (지방세 포함)' }; }
+  const base = Math.max(0, gain - _T.majorCgtDed);
+  const nat = holdUnder1y ? base * _T.majorCgtShort / 100 : _T.prog(base, _T.majorCgt);
+  return { base, tax: nat * (1 + _T.local), rateTxt: holdUnder1y ? '1년 미만 ' + _T.majorCgtShort + '%' : '누진 ' + _T.majorCgt.map(b => b[1]).join('·') + '%', };
+}
+function gcCalc() {
+  const g = window._giftLast || {}; const $g = id => document.getElementById(id);
+  const type = $g('gcType').value, gd = $g('gcGiftDate').value, sd = $g('gcSellDate').value, bd = $g('gcBuyDate').value;
+  const sell = parseFloat($g('gcSell').value) || 0, cost = parseFloat($g('gcCost').value) || 0;
+  const asset = $g('gcAsset').value === '' ? (g.giftValue || 0) : (parseFloat($g('gcAsset').value) || 0);
+  const autoTax = g.totalGift > 0 ? ((g.calcTax || 0) + (g.generation || 0)) * Math.min(1, asset / g.totalGift) : 0;
+  const giftTax = $g('gcTax').value === '' ? autoTax : (parseFloat($g('gcTax').value) || 0);
+  $g('gcTax').placeholder = '자동 ' + sfNum(autoTax) + '원';
+  const dead = $g('gcDeath').value === 'Y';
+  const rel = g.relation || '';
+  const judge = $g('gcJudge'), tbl = $g('gcTbl');
+  if (!gd || !sd) { judge.className = 'gc-judge'; judge.innerHTML = '증여받은 날·판 날을 넣으면 판정'; tbl.innerHTML = ''; return; }
+  // 기간
+  let years, ruleTxt, inScope = true;
+  if (type === 're') { years = gd >= GC.reFrom ? GC.reYears : GC.reYearsOld; ruleTxt = '부동산 ' + years + '년 (' + (gd >= GC.reFrom ? GC.reFrom + ' 이후 증여분' : GC.reFrom + ' 전 증여분') + ')'; }
+  else if (gd >= GC.stockFrom) { years = GC.stockYears; ruleTxt = '주식 ' + years + '년 (' + GC.stockFrom + ' 이후 증여분)'; }
+  else { years = 0; inScope = false; ruleTxt = '주식은 ' + GC.stockFrom + ' 전 증여분이면 이월과세 없음'; }
+  const endD = years ? gcAddYears(gd, years) : '';   // 이 날까지 팔면 「기간 안」
+  const inPeriod = inScope && sd <= endD;
+  const relOk = ['배우자', '직계비속_성년', '직계비속_미성년', '직계존속'].indexOf(rel) >= 0;
+  const isSpouse = rel === '배우자';
+  const deathOff = dead && (isSpouse || sd >= GC.lineDeathFrom);
+  const why = [];
+  if (!relOk) why.push('관계가 배우자·직계존비속이 아님(위 「증여자와의 관계」)');
+  if (!inScope) why.push(ruleTxt);
+  else if (!inPeriod) why.push('기간(' + ruleTxt + ') 지난 뒤 양도 — ' + endD + '까지가 기간');
+  if (deathOff) why.push('증여자 사망 → 배제');
+  const cond = why.length === 0;
+  // 세금 두 가지
+  const gainN = sell - asset;                                     // 이월과세 아님: 취득가 = 증여 평가액
+  const preC = sell - cost;
+  const taxExp = Math.max(0, Math.min(giftTax, preC));            // 증여세 필요경비(양도차익 한도)
+  const gainC = preC - taxExp;
+  const under = (a, b) => a && b ? b < gcAddYears(a, 1) : false;  // 보유 1년 미만
+  const rN = type === 're' ? null : gcTaxOf(type, gainN, under(gd, sd));
+  const rC = type === 're' ? null : gcTaxOf(type, gainC, bd ? under(bd, sd) : false);
+  let applied = false, msg;
+  if (type === 're') {
+    msg = cond ? '⚠️ <b>이월과세 기간 안</b> — 양도세는 취득가를 증여자 산 값(' + sfKor(cost) + ')으로, 보유기간을 증여자 산 날부터 넣어 <a href="/tax/house/">주택</a>·<a href="/tax/land/">토지</a> 계산기에서. 필요경비 증여세 약 ' + sfKor(taxExp) + '. 1세대1주택 비과세가 되면 이월과세 안 됨.'
+               : '✅ 이월과세 대상 아님 — 취득가 = 증여받을 때 평가액(' + sfKor(asset) + '). ' + why.join(' / ');
+  } else if (!cond) {
+    msg = '✅ 이월과세 대상 아님 — ' + why.join(' / ');
+  } else {
+    applied = rC.tax > rN.tax;
+    msg = applied ? '⚠️ <b>이월과세 적용</b> — 증여자 산 값 기준으로 양도세 (' + ruleTxt + ', ' + endD + '까지가 기간 → <b>' + gcAddDays(endD, 1) + ' 이후</b> 팔면 안 걸림 — 경계 날짜는 하루 여유를 두는 게 안전)'
+                  : '✅ 기간 안이지만 이월과세로 계산한 세금이 더 적어서 <b>적용 안 함</b>(97조의2 ②3) — 원래대로';
+  }
+  judge.className = 'gc-judge' + (cond && (applied || type === 're') ? '' : ' ok');
+  judge.innerHTML = msg;
+  if (type === 're') { tbl.innerHTML = ''; return; }
+  const row = (l, a, b, d, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + l + '</td><td>' + a + '</td><td>' + b + '</td><td>' + (d || '') + '</td></tr>';
+  const w = n => sfNum(n) + ' 원';
+  const fin = cond && applied ? rC.tax : rN.tax;
+  tbl.innerHTML = '<thead><tr><th></th><th>원래대로<br><small>취득가 = 증여 평가액</small></th><th>이월과세<br><small>취득가 = 증여자 산 값</small></th><th>메모</th></tr></thead><tbody>' +
+    row('취득가', w(asset), w(cost)) +
+    row('필요경비 증여세', '-', w(taxExp), '양도차익 한도') +
+    row('양도차익', w(gainN), w(gainC)) +
+    row('과세표준', w(rN.base), w(rC.base), '기본공제 ' + sfKor(type === 'us' ? _T.overseasStock.deduct : _T.majorCgtDed, 'korc') + ' 뺌') +
+    row('양도세 (지방세 포함)', '<b>' + w(rN.tax) + '</b>', '<b>' + w(rC.tax) + '</b>', type === 'us' ? rN.rateTxt : '원래 ' + rN.rateTxt + ' / 이월 ' + rC.rateTxt) +
+    row('내야 할 양도세', cond && applied ? '' : w(fin), cond && applied ? w(fin) : '', cond ? (applied ? '이월과세 적용' : '기간 안이지만 원래대로') : '이월과세 대상 아님', 'fin') +
+    (cond && applied ? row(gcAddDays(endD, 1) + ' 이후 팔면', '', '', '약 ' + w(rC.tax - gcTaxOf(type, gainN, false).tax) + ' 덜 냄 (같은 값에 판다면' + (type === 'kr' ? ', 증여받고 1년 넘게 보유라 누진세율' : '') + ')') : '') +
+    '</tbody>';
+}
+(function gcInit() {
+  const t = sfDate();
+  if (!document.getElementById('gcGiftDate').value) document.getElementById('gcGiftDate').value = gcAddDays(t, -180);
+  if (!document.getElementById('gcSellDate').value) document.getElementById('gcSellDate').value = t;
+  gcCalc();
+})();
 
 
 document.querySelectorAll('input, select').forEach(el => {
@@ -226,6 +356,7 @@ window.slGetState = function(){
     prevGift: document.getElementById('prevGift').value,
     prevTax: document.getElementById('prevTax').value,
     report: document.getElementById('report').value,
+    gc: ['gcType','gcGiftDate','gcSellDate','gcBuyDate','gcSell','gcCost','gcAsset','gcTax','gcDeath'].reduce((o, k) => (o[k] = document.getElementById(k).value, o), {}),   // (150) 이월과세 칸
   };
 };
 window.slSetState = function(d){
@@ -237,6 +368,7 @@ window.slSetState = function(d){
   if(d.prevGift !== undefined) document.getElementById('prevGift').value = d.prevGift;
   if(d.prevTax !== undefined) document.getElementById('prevTax').value = d.prevTax;
   if(d.report !== undefined) document.getElementById('report').value = d.report;
+  if(d.gc) Object.keys(d.gc).forEach(k => { const el = document.getElementById(k); if (el && d.gc[k] != null) el.value = d.gc[k]; });   // (150) 옛 저장분엔 없음 → 기본값 그대로
   if(typeof calculate === 'function') calculate();
 };
 </script>
