@@ -243,6 +243,30 @@ body.sf-dark .acc-more summary { color: #8ab4e8; }
     <div class="hint">추정자산 = 평가금액 + T+2 예수금 − 융자 − 신용이자 − 매도 비용(거래세+수수료) — KB 「추정자산」과 같은 방식(수수료 차이로 수만 원 다를 수 있음). 버튼을 누르면 포트폴리오 빠른 입력에 오늘 날짜·추정자산·융자가 채워지고, [추가]를 눌러야 기록된다.</div>
   </div>
 
+  <!-- (150) 신용 이자 → 본전 필요 수익률 -->
+  <div class="panel" id="bePanel">
+    <h2>💸 신용 이자 → 본전 필요 수익률 <span class="info-btn" onclick="toggleInfo('beInfo')">i</span></h2>
+    <div class="info-box" id="beInfo">신용으로 사서 <b>보유 기간</b> 뒤 팔 때, 이자·매매 수수료·증권거래세를 다 내고 <b>본전</b>이 되려면 주가가 몇 % 올라야 하는지. 위 계좌 칸과 따로 계산(계좌 담보비율에는 영향 없음).<br>
+      <b>계산</b> 이자 = 융자 × 연 이자율 × 보유 일수 ÷ 365 (융자 = 매수금액 × 융자 비율). 본전 매도금액 = (매수금액 × (1 + 수수료) + 이자) ÷ (1 − 수수료 − 거래세). 필요 상승률 = 본전 매도금액 ÷ 매수금액 − 1. 연환산 = 필요 상승률 × 365 ÷ 보유 일수(단리).<br>
+      <b>이자율</b>은 증권사 「신용 이자율」 표에서 <b>보유 기간 구간의 금리</b>를 넣는다(대부분 기간별 차등 — 1~7일·8~15일·…·90일 넘으면 더 높은 구간). 구간마다 따로 쳐 주는 방식(체차)이면 실제 이자는 조금 적다. 일수 세는 법(대출일 포함 여부)도 증권사마다 하루 차이.<br>
+      <b>빠진 것</b>: 대주주 양도세(국내 상장주식 소액주주는 비과세), 배당(받으면 그만큼 본전이 낮아짐).</div>
+    <div class="acc-grid">
+      <div><label>신용 매수금액(원)</label><input type="text" inputmode="numeric" class="num be-in" id="beAmt" placeholder="예: 10,000,000"><div class="kor" id="kBeAmt"></div></div>
+      <div><label>연 이자율(%)</label><input type="text" inputmode="decimal" class="be-in" id="beRate" placeholder="증권사 기간별 금리"></div>
+      <div><label>보유 기간(일)</label><input type="text" inputmode="numeric" class="be-in" id="beDays" placeholder="90"></div>
+      <div><label>융자 비율(%) <span class="info-btn" onclick="toggleInfo('beLoanInfo')">i</span></label><input type="text" inputmode="decimal" class="be-in" id="beLoan"></div>
+    </div>
+    <div class="info-box" id="beLoanInfo">매수금액 중 빌린 돈(융자) 비율. 비우면 위에서 고른 계좌 증권사 값(우리투자 99% = 1%는 현금, 나머지 100%). 이자는 융자에만 붙는다.</div>
+    <div class="acc-grid" style="margin-top:8px">
+      <div><label>매매 수수료(%, 한쪽)</label><input type="text" inputmode="decimal" class="be-in" id="beFee"></div>
+      <div style="display:flex;align-items:flex-end;font-size:12.5px"><label style="cursor:pointer;font-weight:600"><input type="checkbox" id="beEtf"> ETF (거래세 없음)</label></div>
+      <div style="display:flex;align-items:flex-end;grid-column:span 2"><button class="btn sm" id="beFill" type="button">⬇ 이 계좌 신용 매입금액 합계 넣기</button></div>
+    </div>
+    <div class="res-cards" id="beCards"></div>
+    <div class="stk-wrap" style="margin-top:10px"><table class="all-tbl" id="beTbl"></table></div>
+    <div class="hint" id="beNote" style="display:none"></div>
+  </div>
+
   <p class="footer-note">
     ※ KB증권 계산식은 실제 화면 숫자로 원 단위까지 대조함(118). 다른 증권사는 같은 방식으로 계산하되 「미검증」 — 그 증권사 화면을 주면 맞춘다.<br>
     ※ 신규 매수 불가 구간의 기준(매수 가능 담보비율·최소 순자산)은 증권사마다 달라 「미검증」 — 주문 거부 화면이나 안내문을 주면 맞춘다.<br>
@@ -684,7 +708,7 @@ function renderStkAll() {
   });
 }
 
-function renderAll() { renderTabs(); renderAccFields(); renderHolds(); update(); }
+function renderAll() { renderTabs(); renderAccFields(); renderHolds(); update(); beRender(); }
 
 // 계좌 칸 입력
 document.querySelectorAll('.acc-in').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
@@ -703,9 +727,68 @@ $('btnDelAcc').onclick = () => {
 };
 $('btnAddHold').onclick = () => { accs[cur].holds.push(newHold()); renderHolds(); update(); };
 
+// ── (150) 신용 이자 → 본전 필요 수익률 (계좌 계산과 따로, 상태는 be) ──
+const BE_DAYS = [7, 15, 30, 60, 90, 120, 150, 180, 365];
+let be = { amt: '', rate: '', days: '', loan: '', fee: '', etf: false };
+function beCalc(B, ratePct, days, loanPct, feePct, taxPct) {
+  const L = B * loanPct / 100, I = L * ratePct / 100 * days / 365;
+  const f = feePct / 100, t = taxPct / 100;
+  const S = (B * (1 + f) + I) / (1 - f - t);          // 본전 매도금액
+  const S0 = (B * (1 + f)) / (1 - f - t);             // 이자 없을 때(현금 매수) 본전
+  const g = S / B - 1, g0 = S0 / B - 1;
+  return { L, I, S, g, g0, cost: S - B - I, ann: days > 0 ? g * 365 / days : null };
+}
+function beDefaults() {
+  const a = accs[cur] || {}, br = BROKERS[a.broker] || BROKERS.ETC;
+  return { loan: br.loanRate || 100, fee: a.fee === '' || a.fee == null ? br.fee : toNum(a.fee) };
+}
+function beRender() {
+  const d = beDefaults();
+  $('beLoan').placeholder = sfNum(d.loan, '~2') + ' (자동)';
+  $('beFee').placeholder = sfNum(d.fee, '~4') + ' (계좌 값)';
+  const B = toNum(be.amt), rate = toNum(be.rate), days = be.days === '' ? 90 : toNum(be.days);
+  const loanPct = be.loan === '' ? d.loan : toNum(be.loan), feePct = be.fee === '' ? d.fee : toNum(be.fee);
+  const taxPct = be.etf ? 0 : TX;
+  $('kBeAmt').textContent = kor(B);
+  const cards = $('beCards'), tbl = $('beTbl'), note = $('beNote');
+  if (!(B > 0) || !(rate > 0) || !(days > 0)) {
+    cards.innerHTML = '<div class="rc" style="grid-column:1/-1"><div class="d">매수금액·연 이자율을 넣으면 계산 (보유 기간 비우면 90일)</div></div>';
+    tbl.innerHTML = ''; note.style.display = 'none'; return;
+  }
+  const r = beCalc(B, rate, days, loanPct, feePct, taxPct);
+  cards.innerHTML =
+    `<div class="rc"><div class="l">${sfNum(days)}일 이자</div><div class="v">${sfNum(r.I)}원</div><div class="d">융자 ${sfKor(r.L) || '0원'} × 연 ${sfNum(rate, '~2')}%</div></div>` +
+    `<div class="rc"><div class="l">매매 비용</div><div class="v">${sfNum(r.cost)}원</div><div class="d">수수료 ${sfNum(feePct, '~4')}% × 2 + 거래세 ${sfNum(taxPct, '~2')}%</div></div>` +
+    `<div class="rc"><div class="l">본전 필요 상승률</div><div class="v">+${sfNum(r.g * 100, 2)}%</div><div class="d">현금 매수면 +${sfNum(r.g0 * 100, 2)}% (이자 몫 ${sfNum((r.g - r.g0) * 100, 2)}%p)</div></div>` +
+    `<div class="rc"><div class="l">연환산 (단리)</div><div class="v">${sfNum(r.ann * 100, 1)}%</div><div class="d">1년에 이만큼은 올라야 이자·비용 본전</div></div>`;
+  const ds = BE_DAYS.slice(); if (ds.indexOf(days) < 0) { ds.push(days); ds.sort((x, y) => x - y); }
+  tbl.innerHTML = '<tr><th>보유 기간</th><th>이자</th><th>본전 필요 상승률</th><th>그중 이자 몫</th><th>연환산</th></tr>' +
+    ds.map(n => { const x = beCalc(B, rate, n, loanPct, feePct, taxPct);
+      return `<tr${n === days ? ' style="font-weight:800"' : ''}><td>${sfNum(n)}일</td><td>${sfNum(x.I)}원</td><td>+${sfNum(x.g * 100, 2)}%</td><td>${sfNum((x.g - x.g0) * 100, 2)}%p</td><td>${sfNum(x.ann * 100, 1)}%</td></tr>`; }).join('');
+  note.style.display = '';
+  note.innerHTML = `매수가 <b>1만원</b>짜리면 ${sfNum(days)}일 뒤 <b>${sfNum(10000 * (1 + r.g), '~0')}원</b> 넘게 팔아야 남음. 짧게 들수록 매매 비용 때문에 연환산은 높아지고, 길게 들수록 이자 몫이 커진다(같은 이자율 기준 — 실제로는 기간이 길면 구간 금리가 올라감).`;
+}
+function beBind() {
+  const map = { beAmt: 'amt', beRate: 'rate', beDays: 'days', beLoan: 'loan', beFee: 'fee' };
+  Object.keys(map).forEach(id => $(id).addEventListener('input', () => { be[map[id]] = $(id).value.trim() === '' ? '' : String(toNum($(id).value)); beRender(); save(); }));
+  $('beEtf').addEventListener('change', () => { be.etf = $('beEtf').checked; beRender(); save(); });
+  $('beFill').onclick = () => {
+    const a = accs[cur]; let s = 0;
+    a.holds.forEach(h => h.lots.forEach(l => { s += toNum(l.buy) || toNum(l.loan); }));
+    if (!(s > 0)) { alert('이 계좌에 신용 건이 없어요.'); return; }
+    be.amt = String(s); beFillInputs(); beRender(); save();
+  };
+  bindNumFmt($('bePanel'));
+}
+function beFillInputs() {
+  $('beAmt').value = be.amt === '' ? '' : sfNum(toNum(be.amt));
+  $('beRate').value = be.rate; $('beDays').value = be.days; $('beLoan').value = be.loan; $('beFee').value = be.fee;
+  $('beEtf').checked = !!be.etf;
+}
+
 // ── 저장 (브라우저 자동 + sf-slots 계정 저장) ──
 const LS_KEY = 'sf_mr_state_v3';
-function mGetState() { return { v: 3, cur, autoPrice, accs: JSON.parse(JSON.stringify(accs)) }; }
+function mGetState() { return { v: 3, cur, autoPrice, accs: JSON.parse(JSON.stringify(accs)), be: Object.assign({}, be) }; }
 function fromV2(d) {   // 옛 화면(일반/신용 한 칸씩) → 계좌 1개
   return { v: 3, cur: 0, autoPrice: d.autoPrice !== false, accs: [{
     name: '내 계좌', broker: 'ETC', maint: toNum(d.threshold) || 140, buyRatio: 140, minNet: 1000000, depRate: '', depCash: '', subRate: 70, lockSub: true, cash: d.cash || '', interest: '', extra: '', fee: '',
@@ -719,6 +802,7 @@ function mSetState(d) {
   accs = d.accs.map(a => Object.assign(newAcc(), a, { holds: (a.holds && a.holds.length ? a.holds : [newHold()]).map(h => Object.assign(newHold(), h, { lots: Array.isArray(h.lots) ? h.lots.map(l => Object.assign(newLot(), l)) : [] })) }));
   cur = Math.min(Math.max(0, d.cur || 0), accs.length - 1);
   autoPrice = d.autoPrice !== false; $('chkAutoPrice').checked = autoPrice;
+  be = Object.assign({ amt: '', rate: '', days: '', loan: '', fee: '', etf: false }, d.be || {}); beFillInputs();
   renderAll();
 }
 let saveT = null;
@@ -736,7 +820,7 @@ window.mGetState = mGetState; window.mSetState = mSetState;
 window.slReset = () => {
   try { ['sf_mr_state_v3', 'sf_mr_state_v2', 'sf_mr_state_v1', 'sf_mr_loaded_slot'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
   const ls = $('loadedSlot'); if (ls) ls.style.display = 'none';
-  accs = [newAcc('KB 신용')]; cur = 0; autoPrice = true; $('chkAutoPrice').checked = true; renderAll();
+  accs = [newAcc('KB 신용')]; cur = 0; autoPrice = true; $('chkAutoPrice').checked = true; be = { amt: '', rate: '', days: '', loan: '', fee: '', etf: false }; beFillInputs(); renderAll();
 };
 
 // ── 시세 불러오기 ──
@@ -811,6 +895,8 @@ $('btnSendPf').addEventListener('click', () => {
   location.href = '/portfolio/';
 });
 
+beBind();
+document.querySelectorAll('.acc-in').forEach(el => el.addEventListener('change', beRender));
 if (!loadLocal()) renderAll();
 quoteLive.now();
 </script>
