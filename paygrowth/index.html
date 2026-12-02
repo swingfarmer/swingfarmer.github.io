@@ -208,7 +208,7 @@ header .back-link { display: inline-block; margin-bottom: 6px; }
   <div class="panel">
     <h2>📖 계산 방식</h2>
     <ul style="font-size:12.5px; line-height:1.9; padding-left:18px; color:#444">
-      <li><b>4대보험 (<span data-tx="year" data-tx-f="y">2026</span>년 요율)</b>: 국민연금 <span data-tx="social.nps">4.75</span>%(기준소득월액 상한 <span data-tx="social.npsMax" data-tx-f="man">659</span>만원·하한 <span data-tx="social.npsMin" data-tx-f="man">41</span>만원으로 자른 뒤), 건강보험 <span data-tx="=health.rate/2">3.595</span>%, 장기요양 = 건강보험료×<span data-tx="health.ltc">13.14</span>%, 고용보험 <span data-tx="social.emp">0.9</span>%. 보수월액 = 월급여 − 비과세. 국민연금 칸이 기본값이면 2년차부터 그 해 법정 요율(2033년 <span data-tx="socialPlan.-1.nps">6.5</span>%까지 매년 인상)을 씀.</li>
+      <li><b>4대보험 (<span data-tx="year" data-tx-f="y">2026</span>년 요율)</b>: 국민연금 <span data-tx="socialRule.nps">4.75</span>%(기준소득월액 상한 <span data-tx="social.npsMax" data-tx-f="man">659</span>만원·하한 <span data-tx="social.npsMin" data-tx-f="man">41</span>만원으로 자른 뒤), 건강보험 <span data-tx="socialRule.hh">3.595</span>%, 장기요양 = 건강보험료×<span data-tx="socialRule.ltc">13.14</span>%, 고용보험 <span data-tx="social.emp">0.9</span>%. 보수월액 = 월급여 − 비과세. 국민연금·건강보험·장기요양 칸이 기본값이면 2년차부터 그 해 요율(국민연금은 2033년 <span data-tx="socialPlan.-1.nps">6.5</span>%까지 매년 인상)을 씀.</li>
       <li><b>근로소득공제</b>: 총급여 구간별 국세청 공제표 적용 (<span data-tx="earnedDed.br.0.0" data-tx-f="kor">500만</span>원 이하 <span data-tx="earnedDed.br.0.1">70</span>% ~ <span data-tx="earnedDed.br.-2.0" data-tx-f="kor">1억</span>원 초과분 <span data-tx="earnedDed.br.-1.1">2</span>%), 공제 한도 <span data-tx="earnedDed.cap" data-tx-f="man">2,000</span>만원.</li>
       <li><b>인적공제</b>: 부양가족 1인당 연 <span data-tx="personalDed" data-tx-f="kor">150만</span>원.</li>
       <li><b>연금·특별소득공제</b>: 국민연금·건강보험·장기요양·고용보험 근로자부담분 전액을 과세표준에서 추가 공제.</li>
@@ -228,8 +228,10 @@ window.CALC_KEY = 'paygrowth';
 // (092) 4대보험 요율 기본값은 공통 세율 파일에서 채움 — 매년 바뀌어도 이 페이지는 안 고쳐도 됨
 var _T = window.SF_TAX;
 var PG_OLD = { rPension:'4.75', rHealth:'3.595', rLtc:'13.14', rEmp:'0.9', rPensionCap:'6,370,000', rPensionFloor:'400,000' };  // 092 이전 HTML 기본값 (예전 저장분 판별용)
+// (149) 기본값은 그 해 요율 공통 함수 socialRule()(연도 생략 = 올해)에서 — 전에는 social·health를 바로 읽어 1/1이 지나도 2026 값(4.75·13.14)이 남았음
+var PG_SR = _T.socialRule();
 var PG_DEF = {
-  rPension: String(_T.social.nps), rHealth: String(Math.round(_T.health.rate / 2 * 10000) / 10000), rLtc: String(_T.health.ltc),
+  rPension: String(PG_SR.nps), rHealth: String(PG_SR.hh), rLtc: String(PG_SR.ltc),
   rEmp: String(_T.social.emp), rPensionCap: _T.social.npsMax.toLocaleString('ko-KR'), rPensionFloor: _T.social.npsMin.toLocaleString('ko-KR')
 };
 (function(){ for (var k in PG_DEF) document.getElementById(k).value = PG_DEF[k]; })();
@@ -385,9 +387,14 @@ function calculate() {
 
   // (092) 국민연금 요율 칸이 기본값 그대로면 연차마다 그 해 법정 요율(2027 5.0% → 매년 +0.25 → 2033 6.5%)을 씀. 직접 고쳤으면 그 값으로 고정
   const npsAuto = pgSame($('rPension').value, PG_DEF.rPension);
+  // (149) 건보·장기요양도 같은 방식 — 칸이 기본값이면 연차마다 그 해 요율(2027 장기요양 13.90 등), 고쳤으면 그 값으로 고정
+  const hhAuto = pgSame($('rHealth').value, PG_DEF.rHealth), ltcAuto = pgSame($('rLtc').value, PG_DEF.rLtc);
   const Y0 = new Date().getFullYear();
   for (let i = 1; i <= years; i++) {
-    const rr = npsAuto ? Object.assign({}, rates, { pension: _T.socialRule(Y0 + i - 1).nps }) : rates;
+    const SR = _T.socialRule(Y0 + i - 1), rr = Object.assign({}, rates);
+    if (npsAuto) rr.pension = SR.nps;
+    if (hhAuto) rr.health = SR.hh;
+    if (ltcAuto) rr.ltc = SR.ltc;
     const r = annualTaxCalc(currentSalary, nontax, dependents, children, rr);
     cumulative += r.netYearly;
     rows.push({ year: i, salary: currentSalary, ...r, cumulative });
