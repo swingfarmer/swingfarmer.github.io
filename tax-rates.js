@@ -6,7 +6,7 @@
  */
 window.SF_TAX = Object.freeze({
   year: 2026,
-  checked: '2026-11-24',  // 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
+  checked: '2026-12-03',  // 149: 건보 연도별(healthPlan·healthRule — 2027 장기요양 13.90%)·금융소득 1천만 기준(finFloor)·보수외소득 건보료(nhisOther)·개편안 공제 1천만(healthGov, 미확정) / 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
   // 이자·배당 원천징수 (소득세 14% + 지방소득세 1.4%)
   interest: 15.4,
   // 금융소득 종합과세 기준 (이자+배당, 연)
@@ -112,7 +112,14 @@ window.SF_TAX = Object.freeze({
   // 미국 배당 원천징수 (한미 조세조약, 090) — 개인은 2천만 이하면 이걸로 끝, 법인은 외국납부세액공제
   usWithhold: 15,
   // 건강보험료율 (세금은 아니지만 매년 바뀌어 같이 둠) — 2026년 7.19%, 장기요양 = 건보료의 13.14%. 직장가입자 보수 외 소득 연 2천만 초과분에 소득월액보험료(전액 본인) (087 확인)
-  health: {rate: 7.19, ltc: 13.14, otherIncomeFree: 20000000},
+  health: {rate: 7.19, ltc: 13.14, otherIncomeFree: 20000000, finFloor: 10000000},
+  //   (149) 연도별 바뀌는 값 — 그 해부터 health 위에 덮어씀(socialPlan과 같은 방식). 페이지는 SF_TAX.healthRule(연도)로 받는다.
+  //   2027: 건보료율 7.19% 동결(2026.9.8 건정심), 장기요양 = 건보료의 13.90%(2026.10.30 장기요양위원회)
+  healthPlan: {2027: {rate: 7.19, ltc: 13.90}},
+  //   finFloor: 보수외소득(소득월액) 계산 때 이자·배당 합계가 연 1천만 이하이면 아예 안 넣고, 넘으면 전액 넣음(국민건강보험법 시행규칙 44조, 149 확인)
+  //   반영 시기: 매년 11월~다음 해 10월 보험료에 전년도 소득(1~10월은 전전년도) — 올해 소득은 내년 11월부터 1년간
+  // (149) 정부 개편안(미확정) — 2026.7.23 건정심 소위에 보고: 직장가입자 보수외소득 공제 2천만 → 1천만. 시행 시기·확정 전이라 페이지에서 「개편안 적용」 체크로만
+  healthGov: {otherIncomeFree: 10000000, note: '2026.7 건정심 소위 보고 개편안(미확정)'},
   // 4대보험 근로자 부담 (089 확인) — 국민연금 2026년 9.5%(근로자 4.75, 매년 1월 0.5%p씩 2033년 13%까지),
   //   기준소득월액 하한 41만·상한 659만 (2026.7~2027.6, 매년 7월 바뀜), 고용보험 근로자 0.9. 건보는 위 health(근로자 = rate/2)
   social: {nps: 4.75, npsMin: 410000, npsMax: 6590000, emp: 0.9},
@@ -201,10 +208,26 @@ window.SF_TAX = Object.freeze({
   retYearDed: function(y){ var br=window.SF_TAX.retireYear, t=0, lo=0; for(var i=0;i<br.length;i++){ var hi=br[i][0]; if(y>lo){ t += (Math.min(y,hi)-lo)*br[i][1]; } lo=hi; } return t; },
   // socialRule(연도) → 그 해 4대보험 근로자 요율 {nps, npsMin, npsMax, emp, hh(건보 근로자분), hr(건보 전체), ltc}. 연도 생략 = 올해
   socialRule: function(year){ var T=window.SF_TAX, r={}, k, y = year == null ? new Date().getFullYear() : year;
-    for (k in T.social) r[k] = T.social[k]; r.hh = Math.round(T.health.rate / 2 * 10000) / 10000; r.hr = T.health.rate; r.ltc = T.health.ltc;
+    var H = T.healthRule(y);
+    for (k in T.social) r[k] = T.social[k]; r.hh = Math.round(H.rate / 2 * 10000) / 10000; r.hr = H.rate; r.ltc = H.ltc;
     var ys = Object.keys(T.socialPlan).map(Number).sort(function(a,b){return a-b;});
     for (var i = 0; i < ys.length; i++){ if (ys[i] <= y){ var o = T.socialPlan[ys[i]]; for (k in o) r[k] = o[k]; } }
     r.year = y; return r; },
+  // (149) healthRule(연도, 개편안) → 그 해 건보 {rate 건보료율%, ltc 장기요양(건보료 대비 %), otherIncomeFree 보수외소득 공제, finFloor, year}. 연도 생략 = 올해, 개편안 true면 healthGov 덮어씀
+  healthRule: function(year, gov){ var T=window.SF_TAX, r={}, k, y = year == null ? new Date().getFullYear() : year;
+    for (k in T.health) r[k] = T.health[k];
+    var ys = Object.keys(T.healthPlan).map(Number).sort(function(a,b){return a-b;});
+    for (var i = 0; i < ys.length; i++){ if (ys[i] <= y){ var o = T.healthPlan[ys[i]]; for (k in o) r[k] = o[k]; } }
+    if (gov) for (k in T.healthGov) if (k !== 'note') r[k] = T.healthGov[k];
+    r.year = y; return r; },
+  // (149) nhisOther(이자·배당 합계, 그 밖 보수외소득, {year, gov}) → 직장가입자 보수외소득 건보료(연, 원, 전액 본인)
+  //   {finIn 금융소득이 들어갔나, base 반영 소득, excess 공제 넘은 부분, health 건보료, care 장기요양, total, rule}
+  //   이자·배당은 finFloor(1천만) 이하면 0, 넘으면 전액. 소득평가율 100%(이자·배당·사업·임대 기준). 상한(월 450만쯤)은 안 봄
+  nhisOther: function(fin, other, opt){ opt = opt || {}; var H = window.SF_TAX.healthRule(opt.year, opt.gov);
+    fin = Math.max(0, +fin || 0); other = Math.max(0, +other || 0);
+    var finIn = fin > H.finFloor, base = (finIn ? fin : 0) + other, ex = Math.max(0, base - H.otherIncomeFree),
+        h = ex * H.rate / 100, c = h * H.ltc / 100;
+    return {finIn: finIn, base: base, excess: ex, health: h, care: c, total: h + c, rule: H}; },
   // ins4(비과세 뺀 월급, 연도, 요율 덮어쓰기) → 4대보험 근로자분 월액 {base(국민연금 기준소득월액), pension, health, care, employ, total, rate}
   //   국민연금은 상·하한으로 자른 뒤 요율, 급여 0이면 0. 사업주분 국민연금·건보·장기요양은 같은 금액(고용보험만 다름 → socialEmp)
   ins4: function(wage, year, over){ var s = window.SF_TAX.socialRule(year), k; if (over) for (k in over) if (over[k] != null) s[k] = over[k];

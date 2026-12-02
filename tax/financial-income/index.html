@@ -202,6 +202,26 @@ header .back-link{display:inline-block;margin-bottom:6px}
     <div class="dim" style="margin-top:8px" id="bracketNote"></div>
   </div>
 
+  <!-- (149) 건보료 — 직장가입자 보수외소득(소득월액) 보험료 -->
+  <div class="bracket-box" id="nhBox">
+    <div class="bracket-title">🏥 건보료 — 월급 말고 소득에 붙는 보험료 (직장가입자) <span class="info-btn" onclick="toggleInfo('nhInfo')">i</span></div>
+    <div class="info-box" id="nhInfo">
+      직장가입자는 월급 외 소득(이자·배당·사업·임대·연금·기타)이 연 <span data-tx="health.otherIncomeFree" data-tx-f="korc">2천만</span>을 넘으면 <b>넘는 부분</b>에 건보료(전액 본인)가 붙습니다(소득월액보험료).<br>
+      · 이자·배당은 합계가 연 <span data-tx="health.finFloor" data-tx-f="korc">1천만</span> <b>이하면 아예 안 들어가고, 넘으면 전액</b> 들어갑니다 — 1천만 언저리에서 한 번에 뛸 수 있음.<br>
+      · 올해 소득은 <b>내년 11월부터 1년간</b> 보험료에 반영돼서 요율은 내년 것을 씁니다(장기요양은 건보료에 비율을 곱함).<br>
+      · 「개편안」 칸 = 2026.7 정부가 건정심 소위에 보고한 공제 2천만 → 1천만 안(<b>미확정</b>). 확정되면 공통 파일만 고치면 됨.<br>
+      · 고배당 분리과세 배당·ISA 등 분리과세 이자·배당은 금종세 합계처럼 이 계산에서도 빼고 넣으세요. 피부양자는 기준이 다름(합산소득 <span data-tx="health.otherIncomeFree" data-tx-f="korc">2천만</span> 넘으면 자격 상실). 월 보험료 상한(약 450만)은 안 봄.
+    </div>
+    <div class="cond-row2" style="margin:8px 0">
+      <div class="cond-item">
+        <label>그 밖 월급 외 소득 (원)</label>
+        <input type="number" id="nhOther" data-won value="0" inputmode="numeric">
+        <span class="c-note">사업·임대·연금·기타 소득금액(이자·배당 빼고)</span>
+      </div>
+    </div>
+    <div id="nhOut"></div>
+  </div>
+
   <!-- 탭 -->
   <div class="section-tab">
     <div class="stab active" onclick="switchTab('bond')">📄 미국채</div>
@@ -332,7 +352,7 @@ window.CALC_KEY='financial_income_tax';
 <script>window.SF_RESET = ["sf_fi_info", "sf_fi_tab"];</script>  <!-- (085) 저장 관리 창 [↺ 화면 처음으로] -->
 <script src="/sf-slots.js?v=10"></script>
 <script src="/common.js?v=27"></script>
-<script src="/tax-rates.js?v=25"></script>
+<script src="/tax-rates.js?v=26"></script>
 <script>
 const $=id=>document.getElementById(id);
 const fmt=n=>sfNum(n);
@@ -482,6 +502,7 @@ function recalc(){
     if(ob&&nb&&ob!==nb)bn+=' → <b>'+ob.rate+'% → '+nb.rate+'% 점프!</b>';}
   $('bracketNote').innerHTML=bn;
 
+  renderNhis(total);
   renderHalfDetail(fxH1,fxH2);
   renderMaturityDetail(fxMat);
 
@@ -489,6 +510,34 @@ function recalc(){
   if(_canSave){try{localStorage.setItem('sf_'+window.CALC_KEY+'_v2',JSON.stringify(window.slGetState()));}catch(e){}}
 }
 
+// (149) 건보료 — 공통 SF_TAX.nhisOther(이자·배당, 그 밖 소득, {year, gov}). 올해 소득은 내년 11월부터 반영 → 요율은 내년 것
+function renderNhis(fin){
+  var other=parseFloat($('nhOther').value)||0, Y=new Date().getFullYear()+1;
+  var cols=[{name:'지금 기준',gov:false},{name:'개편안(미확정)',gov:true}];
+  var rows={finIn:[],base:[],ded:[],ex:[],yr:[],mo:[],start:[]};
+  cols.forEach(function(c){
+    var r=_T.nhisOther(fin,other,{year:Y,gov:c.gov}), H=r.rule;
+    rows.finIn.push(r.finIn?'<b>전액 들어감</b>':'안 들어감');
+    rows.base.push(fmt(r.base));
+    rows.ded.push(sfKor(H.otherIncomeFree,'korc'));
+    rows.ex.push(fmt(r.excess));
+    rows.yr.push('<b>'+fmt(Math.round(r.total))+'</b><div class="dim">건보 '+fmt(Math.round(r.health))+' + 장기요양 '+fmt(Math.round(r.care))+'</div>');
+    rows.mo.push(fmt(Math.round(r.total/12)));
+    // 건보료가 붙기 시작하는 이자·배당 = 1천만 넘고 + (이자·배당 + 그 밖) > 공제
+    var st;
+    if(other>H.otherIncomeFree) st='이미 붙음 (그 밖 소득만으로 공제 넘음) — 이자·배당은 '+sfKor(H.finFloor,'korc')+' 넘는 순간 전액 더해짐';
+    else{var T0=Math.max(H.finFloor,H.otherIncomeFree-other);
+      st=sfKor(T0,'korc')+' 넘으면'+(fin>T0?' — <b style="color:#dc2626">넘음</b>':' — 여유 <b>'+sfKor(T0-fin,'man')+'</b>');
+      if(T0===H.finFloor&&other+H.finFloor>H.otherIncomeFree){var j=_T.nhisOther(H.finFloor+1,other,{year:Y,gov:c.gov}).total;st+='<div class="dim">1천만 넘는 순간 연 약 '+sfKor(Math.round(j),'man')+' 한 번에 붙음</div>';}}
+    rows.start.push(st);
+  });
+  var H0=_T.healthRule(Y);
+  var lab={finIn:'이자·배당 ('+fmt(fin)+') 반영',base:'반영 소득 합계',ded:'공제',ex:'공제 넘는 부분',yr:'추가 건보료 (연)',mo:'월로 나누면',start:'건보료 붙기 시작하는 이자·배당'};
+  var h='<div class="table-scroll"><table class="item-table"><thead><tr><th></th><th>'+cols[0].name+'</th><th>'+cols[1].name+'</th></tr></thead><tbody>';
+  Object.keys(lab).forEach(function(k){h+='<tr><td>'+lab[k]+'</td><td>'+rows[k][0]+'</td><td>'+rows[k][1]+'</td></tr>';});
+  h+='</tbody></table></div><div class="dim" style="margin-top:6px">'+Y+'년 요율: 건보 '+H0.rate+'% · 장기요양 건보료의 '+H0.ltc+'% (전액 본인). 금종세 합계(위 게이지)를 그대로 이자·배당으로 씀.</div>';
+  $('nhOut').innerHTML=h;
+}
 function renderHalfDetail(fxH1,fxH2){
   var wrap=$('halfDetailWrap');
   if(!bonds.length){wrap.style.display='none';return;}
@@ -553,7 +602,7 @@ document.querySelectorAll('#fxH1,#fxH2,#fxMaturity,#baseTaxable,#buffer').forEac
 function _getState(){
   return{bonds:bonds.slice(),stocks:stocks.slice(),depos:depos.slice(),
     buffer:$('buffer').value,fxH1:$('fxH1').value,fxH2:$('fxH2').value,
-    fxMaturity:$('fxMaturity').value,baseTaxable:$('baseTaxable').value};
+    fxMaturity:$('fxMaturity').value,baseTaxable:$('baseTaxable').value,nhOther:$('nhOther').value};
 }
 function _loadState(d){
   if(!d)return;
@@ -564,6 +613,7 @@ function _loadState(d){
   if(d.fxNow!==undefined&&!d.fxH1)$('fxH1').value=d.fxNow;
   if(d.fxMaturity!==undefined)$('fxMaturity').value=d.fxMaturity;
   if(d.baseTaxable!==undefined)$('baseTaxable').value=d.baseTaxable;
+  $('nhOther').value=d.nhOther!==undefined?d.nhOther:0;
   renderBonds();renderStocks();renderDepos();recalc();
 }
 
@@ -578,6 +628,8 @@ document.addEventListener('DOMContentLoaded',function(){
   // → autoLoad 완료 후 이 리스너 실행 → 저장 활성화
   _canSave=true;
 });
+// (149) 건보 칸 바꾸면 다시 계산
+$('nhOther').addEventListener('input',recalc);
 // 초기 렌더 (_canSave=false라 빈 상태 저장 안 함)
 recalc();
 </script>
