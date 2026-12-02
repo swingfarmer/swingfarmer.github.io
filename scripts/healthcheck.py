@@ -229,6 +229,39 @@ def check_db_freshness():
 MEM_STATE = os.path.expanduser(os.environ.get("SF_MEMWATCH_STATE", "~/.sf_memwatch_state.json"))
 PROC = os.environ.get("SF_PROC_DIR", "/proc")   # 시험 때만 바꿈
 SWAP_WARN_MB = 50
+# (149) 새벽 우분투 자동 업데이트(apt-daily 03:20·03:40 고정, 133)가 거의 매일 swap을 수십 MB 밀어내서
+# 11/26~12/2 경고가 같은 이유로 매일 옴 → mem_watch.log에서 지난 점검 뒤 「03:15~03:59 + 큰 프로세스에
+# unattended-upgrade·dpkg·apt·depmod(03:20~23·03:40~43은 이름 없어도)」 줄의 +MB를 빼고 남은 게 50MB를 넘을 때만 경고. 뺀 양은 정상 문구에 적음.
+MEM_LOG = os.path.expanduser(os.environ.get("SF_MEMWATCH_LOG", "~/logs/mem_watch.log"))
+AUTO_UPD_WORDS = ("unattended-upgrade", "/usr/bin/dpkg", "apt-get", "/usr/lib/apt/", "depmod")
+
+def _auto_update_swap_mb(since):
+    """mem_watch.log에서 since("YYYY-MM-DD HH:MM") 뒤 자동 업데이트 시간대 줄의 swap +MB 합."""
+    import re as _re
+    total, cur_mb, cur_auto = 0.0, None, False
+    def flush():
+        nonlocal total
+        if cur_mb is not None and cur_auto:
+            total += cur_mb
+    try:
+        with open(MEM_LOG, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                m = _re.match(r"── (\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})\s+swap으로 \+(\d+)MB", line)
+                if m:
+                    flush()
+                    stamp = f"{m.group(1)} {m.group(2)}:{m.group(3)}"
+                    hm = int(m.group(2)) * 60 + int(m.group(3))
+                    if since and stamp > since and 3 * 60 + 15 <= hm <= 3 * 60 + 59:
+                        # 타이머 직후 몇 분은 기록 때 이미 끝났을 수 있음(12/1 03:21) → 프로세스 이름 없이도 자동 업데이트 몫
+                        cur_mb, cur_auto = float(m.group(4)), (200 <= hm <= 203 or 220 <= hm <= 223)
+                    else:
+                        cur_mb, cur_auto = None, False
+                elif cur_mb is not None and any(w in line for w in AUTO_UPD_WORDS):
+                    cur_auto = True
+        flush()
+    except Exception:
+        return 0.0
+    return total
 
 def _read_kv(path):
     out = {}
@@ -267,9 +300,14 @@ def check_memory():
             warn.append(f"{since} 메모리 부족으로 프로그램 {d_oom}개 강제 종료됨 — journalctl -k --since '1 day ago' | grep -i 'killed process'")
         if swap_total == 0:
             warn.append("swap 꺼짐(0MB) — free -m 확인, /etc/fstab의 /swapfile 줄")
-        if d_swap_mb > SWAP_WARN_MB:
-            warn.append(f"{since} swap으로 {d_swap_mb:.0f}MB 밀려남 = 1GB를 넘게 쓴 작업이 있었음(시각·작업은 tail -40 ~/logs/mem_watch.log)")
+        auto_mb = min(d_swap_mb, _auto_update_swap_mb(prev.get("at"))) if (prev and not rebooted) else 0.0
+        rest_mb = d_swap_mb - auto_mb
+        if rest_mb > SWAP_WARN_MB:
+            extra = f" (새벽 자동 업데이트 몫 {auto_mb:.0f}MB 빼고 {rest_mb:.0f}MB)" if auto_mb >= 1 else ""
+            warn.append(f"{since} swap으로 {d_swap_mb:.0f}MB 밀려남{extra} = 1GB를 넘게 쓴 작업이 있었음(시각·작업은 tail -40 ~/logs/mem_watch.log)")
         info = f"여유 {avail}MB · swap 사용 {swap_used}/{swap_total}MB" + (" · 재부팅 있었음" if rebooted else "")
+        if auto_mb >= 1 and rest_mb <= SWAP_WARN_MB:
+            info += f" · 새벽 자동 업데이트로 swap +{auto_mb:.0f}MB(경고에서 뺌)"
         e["status"] = "stale" if warn else "ok"
         e["message"] = (" / ".join(warn) + " · " + info) if warn else ("정상 · " + info)
         with open(MEM_STATE, "w") as f:
