@@ -53,6 +53,16 @@ body.sf-dark .example-note{background-color:#373115!important;border-color:#7363
 .disclaimer{background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:12px 14px;font-size:12px;color:#991b1b;line-height:1.7;margin-top:14px}
 /* (098) 다크 글자색 — 라이트 색(빨강·파랑·갈색·초록·남색)이 어두운 배경에서 안 읽히던 것 */
 body.sf-dark .example-note b{color:#f0b060}
+.sc-h{margin:18px 0 6px;font-size:14px;color:#1F4E78;display:flex;align-items:center;gap:6px}
+.scn-tbl{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;margin-top:6px}
+.scn-tbl th{padding:7px 8px;font-size:11.5px;text-align:right;background:#f1f5f9;color:#475569}
+.scn-tbl td small{display:block;font-size:11px;font-weight:700}
+.scn-tbl td.base{background:#eff6ff}
+.scn-tbl .up{color:#dc2626}.scn-tbl .dn{color:#2563eb}
+body.sf-dark .sc-h{color:#8ab4e8}
+body.sf-dark .scn-tbl th{background:#1e2836;color:#94a3b8}
+body.sf-dark .scn-tbl td.base{background:#172a3a}
+body.sf-dark .scn-tbl .up{color:#f87171}body.sf-dark .scn-tbl .dn{color:#60a5fa}
 </style>
 
 <script src="/sf-fmt.js?v=4"></script>
@@ -148,6 +158,13 @@ body.sf-dark .example-note b{color:#f0b060}
     <div class="result" id="resMultiplePer"></div>
     <div style="height:10px"></div>
     <div class="result" id="resMultiplePbr"></div>
+    <!-- (150) PER × 성장률 시나리오 -->
+    <h3 class="sc-h">🧮 PER × 이익 성장률 시나리오 <span class="info-btn" onclick="toggleInfo('mScn')">i</span></h3>
+    <div class="info-box" id="info-mScn">위 <b>예상 EPS</b>가 앞으로 매년 「성장률」만큼 늘고, N년 뒤 시장이 그 EPS에 「PER」을 쳐 준다면 그때 주가(목표가)와 지금 현재가에서 사서 N년 들고 있을 때의 <b>연환산 수익률</b>(배당 제외). PER 칸은 위 목표 PER의 60~140%. 빨강 = 연 10% 넘음, 파랑 = 손실.</div>
+    <div class="grid2" style="margin-top:8px">
+      <div class="field"><label>보유 기간 (년)</label><input type="number" id="mYears" value="3" step="1" min="1" oninput="calcAll()"></div>
+    </div>
+    <div style="overflow-x:auto"><table class="method-table scn-tbl" id="scnTbl"></table></div>
   </div>
 </div>
 
@@ -182,6 +199,10 @@ body.sf-dark .example-note b{color:#f0b060}
       </div>
     </div>
     <div class="result" id="resDcf"></div>
+    <!-- (150) 역DCF -->
+    <h3 class="sc-h">🔄 역DCF — 지금 주가가 반영한 성장률 <span class="info-btn" onclick="toggleInfo('dRev')">i</span></h3>
+    <div class="info-box" id="info-dRev">위 DCF를 거꾸로 푼다: 주당 FCF·WACC·영구성장률은 그대로 두고, <b>현재가 = DCF 값</b>이 되는 「향후 5년 FCF 성장률」을 찾는다. 시장이 이미 그만큼의 성장을 가격에 넣었다는 뜻 — 내 성장률 가정이 이보다 높아야 저평가. 같은 식으로 성장률을 위 입력값에 둔 채 현재가가 맞으려면 할인율(WACC)이 얼마여야 하는지도 같이(시장이 요구하는 수익률 감각).</div>
+    <div class="result" id="resRevDcf" style="margin-top:8px"></div>
   </div>
 </div>
 
@@ -254,7 +275,7 @@ const $=id=>document.getElementById(id);
 const AUTO_KEY='sf_valuation_autosave';
 const fmt=n=>{ if(!isFinite(n)||isNaN(n)) return '계산 불가'; return sfNum(n)+'원'; };
 
-const INPUTS=['curPrice','gDps','gReq','gGrow','mEps','mPer','mBps','mPbr','dFcf','dGrow','dWacc','dTerm','rBps','rRoe','rReq','rYears'];
+const INPUTS=['curPrice','gDps','gReq','gGrow','mEps','mPer','mBps','mPbr','dFcf','dGrow','dWacc','dTerm','rBps','rRoe','rReq','rYears','mYears'];   // (150) mYears 시나리오 보유 기간
 
 function toggleInfo(id){
   const el=$('info-'+id);
@@ -334,6 +355,36 @@ function calcAll(){
   $('resDcf').innerHTML=resultHtml(dcf,cur,
     '5년간 할인 FCF 합 + 영구가치 할인 = 주당 '+fmt(dcf)+
     (wacc<=term?'<br><b style="color:#fecaca">⚠ WACC가 영구성장률보다 작거나 같아 계산 불가</b>':''));
+
+  // (150) PER × 성장률 시나리오
+  const nY=Math.max(1,parseInt($('mYears').value)||3);
+  const gs=[-10,0,5,10,15,20,30], ms=[0.6,0.8,1,1.2,1.4].map(m=>Math.round(per*m*10)/10);
+  if(eps>0 && per>0 && cur>0){
+    let h='<tr><th style="text-align:left">EPS 성장률 ↓ · PER →</th>'+ms.map(m=>'<th>'+m+'배</th>').join('')+'</tr>';
+    gs.forEach(g=>{
+      const e=eps*Math.pow(1+g/100,nY);
+      h+='<tr><td>연 '+(g>0?'+':'')+g+'% <small style="font-weight:400;color:#888">EPS '+sfNum(e)+'</small></td>'+ms.map((m,i)=>{
+        const t=e*m, r=(Math.pow(t/cur,1/nY)-1)*100;
+        return '<td class="'+(i===2?'base':'')+'">'+sfNum(t)+'<small class="'+(r>10?'up':r<0?'dn':'')+'">'+sfPct(r,1,1)+'</small></td>';
+      }).join('')+'</tr>';
+    });
+    $('scnTbl').innerHTML=h;
+  } else $('scnTbl').innerHTML='<tr><td>EPS·목표 PER·현재가를 넣으면 계산</td></tr>';
+
+  // (150) 역DCF — 현재가 = DCF 가 되는 5년 FCF 성장률 (이분법)
+  const dcfAt=(g,w)=>{ if(!(w>term)) return NaN; let pv=0,f=fcf; for(let t=1;t<=5;t++){ f=f*(1+g); pv+=f/Math.pow(1+w,t); } return pv+(f*(1+term))/(w-term)/Math.pow(1+w,5); };
+  const solve=(fn,lo,hi)=>{ let a=lo,b=hi,fa=fn(a),fb=fn(b); if(!(isFinite(fa)&&isFinite(fb))||fa*fb>0) return NaN; for(let i=0;i<100;i++){ const m=(a+b)/2, fm=fn(m); if(fa*fm<=0){ b=m; fb=fm; } else { a=m; fa=fm; } } return (a+b)/2; };
+  let rev='';
+  if(fcf>0 && cur>0 && wacc>term){
+    const gImp=solve(g=>dcfAt(g,wacc)-cur,-0.9,3);
+    const wImp=solve(w=>dcfAt(dGrow,w)-cur,term+0.0001,1);
+    rev='<div class="lbl">지금 주가('+fmt(cur)+')가 반영한 5년 FCF 성장률</div><div class="val">'+(isFinite(gImp)?'연 '+sfPct(gImp*100,1,1):'범위 밖')+'</div>'+
+      (isFinite(gImp)?'<div class="verdict '+(dGrow>gImp+0.02?'under':dGrow<gImp-0.02?'over':'fair')+'">내 가정 '+sfPct(dGrow*100,1,1)+' '+(dGrow>gImp+0.02?'> 시장 반영 → 내 가정이 맞으면 저평가':dGrow<gImp-0.02?'< 시장 반영 → 시장이 더 큰 성장을 기대':'≈ 시장 반영')+'</div>':'')+
+      '<div class="calc-detail">주당 FCF '+fmt(fcf)+' · WACC '+$('dWacc').value+'% · 영구 '+$('dTerm').value+'% 고정'+
+      (isFinite(wImp)?'<br>성장률을 내 가정('+sfPct(dGrow*100,1,1)+')으로 두면 현재가가 맞는 할인율 = <b>'+sfPct(wImp*100,1)+'</b> — 내 가정이 맞을 때 지금 사서 기대할 연 수익률. 입력 WACC '+$('dWacc').value+'%보다 '+(wImp*100>(parseFloat($('dWacc').value)||0)?'높음(싸다)':'낮음(비싸다)'):'')+
+      (!isFinite(gImp)?'<br>성장률 −90%~+300% 안에서 현재가와 맞는 값이 없음':'')+'</div>';
+  } else rev='<div class="lbl">역DCF</div><div class="calc-detail">주당 FCF > 0, 현재가 > 0, WACC > 영구성장률이어야 계산</div>';
+  $('resRevDcf').innerHTML=rev;
 
   // RIM
   const rBps=parseFloat($('rBps').value)||0;
@@ -429,6 +480,7 @@ window.slGetState = function(){
     rRoe: document.getElementById('rRoe').value,
     rReq: document.getElementById('rReq').value,
     rYears: document.getElementById('rYears').value,
+    mYears: document.getElementById('mYears').value,   // (150)
   };
 };
 window.slSetState = function(d){
@@ -449,6 +501,7 @@ window.slSetState = function(d){
   if(d.rRoe !== undefined) document.getElementById('rRoe').value = d.rRoe;
   if(d.rReq !== undefined) document.getElementById('rReq').value = d.rReq;
   if(d.rYears !== undefined) document.getElementById('rYears').value = d.rYears;
+  if(d.mYears !== undefined) document.getElementById('mYears').value = d.mYears;   // (150) 옛 저장분엔 없음 → 3
   if(typeof calcAll === 'function') calcAll();
 };
 </script>
