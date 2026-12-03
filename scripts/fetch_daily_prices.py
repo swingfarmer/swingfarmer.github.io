@@ -5,8 +5,8 @@ DAILY_PRICES 일일 수집 — KIS API 일봉(FHKST01010900)
 당일 포함 최근 5거래일 종가를 Oracle에 MERGE (upsert).
 기존 데이터가 있으면 덮어쓰므로 중복 걱정 없음.
 
-cron 예시 (평일 18:40, fetch_prices 이후):
-  40 18 * * 1-5 cd ~/swingfarmer.github.io && . ~/.env_secrets && python3 scripts/fetch_daily_prices.py >> logs/fetch_daily_prices.log 2>&1
+cron (150~): 평일 15:42 — vm/crontab.txt. 16시 뒤엔 오늘 봉이 애프터마켓 가격이라 빼고 저장
+  42 15 * * 1-5 cd ~/swingfarmer.github.io && . ~/.env_secrets && python3 scripts/fetch_daily_prices.py >> logs/fetch_daily_prices.log 2>&1
 
 사용법:
   python3 scripts/fetch_daily_prices.py            # 최근 5거래일
@@ -221,6 +221,7 @@ def main():
     parser.add_argument('--days', type=int, default=5, help='최근 N 거래일 (기본: 5)')
     parser.add_argument('--backfill', type=int, default=0,
                         help='(145) 종목마다 최근 N거래일까지 과거치 채우기(100개씩 나눠 받음) — 예: --backfill 750 (약 3년)')
+    parser.add_argument('--force-today', action='store_true', help='(150) 16시 뒤에도 오늘 봉 저장(애프터마켓 가격일 수 있음)')
     args = parser.parse_args()
     if args.backfill:
         args.days = max(args.days, args.backfill)
@@ -243,6 +244,12 @@ def main():
     print(f'   기간: {start_date} ~ {end_date} (최근 {args.days}거래일)')
     print(f'   종목: {len(all_stocks)}개')
 
+    # (150) 16:00~20:00(+여유) 사이 KIS J 일봉의 오늘 종가는 KRX 애프터마켓 가격(공식 종가 = 15:30 아님).
+    #   그 시간에 돌리면 오늘 봉은 빼고 지난 날만 고침(지난 날은 공식 종가로 나옴 — 150 close_probe로 확인). --force-today로 무시
+    now = datetime.now()
+    skip_today = (16 <= now.hour or now.hour < 8) and not args.force_today and today.weekday() < 5
+    if skip_today:
+        print('   ⚠ 16시 뒤 실행 — 오늘 봉은 애프터마켓 가격이라 빼고 저장(다음 15:42 실행이 채움)')
     token = get_access_token()
     print(f'🔑 토큰 발급 완료')
 
@@ -264,6 +271,8 @@ def main():
             errors.append(s['name'])
             time.sleep(CALL_DELAY)
             continue
+        if rows and skip_today:
+            rows = [r for r in rows if r['date'] != today]   # (150) 애프터마켓 시간엔 오늘 봉 안 넣음
         if rows:
             saved = save_to_oracle(conn, code, rows)
             total_saved += saved

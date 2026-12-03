@@ -95,6 +95,8 @@
 
 # ── 장 마감 직후 (15:50) ──
 # 종가 수집 (KIS 현재가) → data/kr/prices.json — 평일 15:50 (146: 18:30에서 옮김 — 9/14부터 KRX 애프터마켓 16:00~20:00이 생겨 18:30 「현재가」는 애프터마켓 가격이었음. 15:40~16:00 사이 = 15:30 정규장 종가. 장중 1분 수집은 15:40에 끝나 토큰·호출 안 겹침)
+# 일봉(DAILY_PRICES)+지수 일일수집 — 평일 15:42 (150: 20:10에서 옮김 — 16시 뒤 KIS J 일봉의 「오늘」 종가는 KRX 애프터마켓 가격이라 그날 밤 DB가 하루씩 틀렸음. 지난 날 봉은 공식 종가, 최근 5거래일을 매번 덮어써서 오늘 거래량은 다음 날 채워짐. 장중 시세 크론이 15:40에 끝난 뒤, 15:50 fetch_prices 전에 끝남)
+42 15 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_daily_prices.py >> ~/cron.log 2>&1
 50 15 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_prices.py >> ~/cron.log 2>&1
 
 # ── 장 마감 후 (16:50~19:30, 버핏지수 18:35는 15:50 종가를 씀) ──
@@ -120,8 +122,6 @@
 25 19 * * * . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/news_alert.py --cats 정치 --hours 12 >> ~/cron.log 2>&1
 
 # ── 저녁 배치 (20:00~21:30) ──
-# 종가+지수 일일수집 — 평일 20:10
-10 20 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_daily_prices.py >> ~/cron.log 2>&1
 # 업종지수 일일수집 — 평일 20:15
 15 20 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_sector_prices.py >> ~/cron.log 2>&1
 # [봇1] 업종 시그널 텔레그램 — 평일 20:20
