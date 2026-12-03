@@ -94,6 +94,15 @@ input.auto { background: #f0f9ff; color: #0369a1; }
 .all-tbl th { font-size: 11px; color: #888; font-weight: 600; text-align: right; padding: 5px 8px; border-bottom: 1px solid #e5e7eb; }
 .all-tbl td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #f0f2f5; }
 .all-tbl th:first-child, .all-tbl td:first-child { text-align: left; }
+.be-h { font-size: 13.5px; margin: 14px 0 4px; color: #1F4E78; }
+.be-sim { margin-top: 16px; border-top: 1px dashed #d6dde6; padding-top: 10px; }
+.be-sim summary { cursor: pointer; font-weight: 700; font-size: 13px; color: #1F4E78; }
+.all-tbl tr.be-tot td { font-weight: 800; border-top: 2px solid #c9d3df; }
+.all-tbl .be-up { color: #dc2626; } .all-tbl .be-dn { color: #2563eb; }
+body.sf-dark .be-h, body.sf-dark .be-sim summary { color: #8ab4e8; }
+body.sf-dark .be-sim { border-color: #334155; }
+body.sf-dark .all-tbl tr.be-tot td { border-color: #475569; }
+body.sf-dark .all-tbl .be-up { color: #f87171; } body.sf-dark .all-tbl .be-dn { color: #60a5fa; }
 .all-tbl tr.tot td { font-weight: 800; background: #f0fdf4; }
 .stk-h { font-size: 14px; margin: 16px 0 6px; }
 .stk-wrap { overflow-x: auto; }
@@ -243,28 +252,41 @@ body.sf-dark .acc-more summary { color: #8ab4e8; }
     <div class="hint">추정자산 = 평가금액 + T+2 예수금 − 융자 − 신용이자 − 매도 비용(거래세+수수료) — KB 「추정자산」과 같은 방식(수수료 차이로 수만 원 다를 수 있음). 버튼을 누르면 포트폴리오 빠른 입력에 오늘 날짜·추정자산·융자가 채워지고, [추가]를 눌러야 기록된다.</div>
   </div>
 
-  <!-- (150) 신용 이자 → 본전 필요 수익률 -->
+  <!-- (150) 신용 이자 → 본전 — 계좌별(지금 탭) + 통합 -->
   <div class="panel" id="bePanel">
-    <h2>💸 신용 이자 → 본전 필요 수익률 <span class="info-btn" onclick="toggleInfo('beInfo')">i</span></h2>
-    <div class="info-box" id="beInfo">신용으로 사서 <b>보유 기간</b> 뒤 팔 때, 이자·매매 수수료·증권거래세를 다 내고 <b>본전</b>이 되려면 주가가 몇 % 올라야 하는지. 위 계좌 칸과 따로 계산(계좌 담보비율에는 영향 없음).<br>
-      <b>계산</b> 이자 = 융자 × 연 이자율 × 보유 일수 ÷ 365 (융자 = 매수금액 × 융자 비율). 본전 매도금액 = (매수금액 × (1 + 수수료) + 이자) ÷ (1 − 수수료 − 거래세). 필요 상승률 = 본전 매도금액 ÷ 매수금액 − 1. 연환산 = 필요 상승률 × 365 ÷ 보유 일수(단리).<br>
-      <b>이자율</b>은 증권사 「신용 이자율」 표에서 <b>보유 기간 구간의 금리</b>를 넣는다(대부분 기간별 차등 — 1~7일·8~15일·…·90일 넘으면 더 높은 구간). 구간마다 따로 쳐 주는 방식(체차)이면 실제 이자는 조금 적다. 일수 세는 법(대출일 포함 여부)도 증권사마다 하루 차이.<br>
-      <b>빠진 것</b>: 대주주 양도세(국내 상장주식 소액주주는 비과세), 배당(받으면 그만큼 본전이 낮아짐).</div>
+    <h2>💸 신용 이자 → 본전가 <span class="info-btn" onclick="toggleInfo('beInfo')">i</span></h2>
+    <div class="info-box" id="beInfo">위 계좌에 넣은 <b>신용 건(융자금·매입금액·대출일)</b>으로, 이자·매매 수수료·증권거래세를 다 내고 <b>본전</b>이 되는 주가를 종목마다 계산. 위 계좌 탭을 바꾸면 「이 계좌」가 그 계좌로 바뀌고, 「통합」은 모든 계좌를 각 계좌 이자율로 합친 것.<br>
+      <b>이자</b> = 융자 × 그 계좌 연 이자율 × (대출일부터 오늘까지 일수 + 「앞으로 보유」 일수) ÷ 365. 대출일이 빈 건은 오늘 빌린 것으로 셈(이자 0일). 일수 세는 법(대출일 포함 여부)·기간별 차등 금리는 증권사마다 달라 실제와 조금 다를 수 있음 — 계좌 칸 「미수 이자」에 증권사 화면 값을 넣었으면 그 값과 나란히 보여 줌.<br>
+      <b>본전가</b> = (매입금액 × (1 + 수수료) + 이자) ÷ (신용 수량 × (1 − 수수료 − 거래세)). ETF는 거래세 0. 현금 보유분은 빼고 신용 건만. 「본전까지」 = 지금 주가에서 본전가까지 몇 %.</div>
     <div class="acc-grid">
-      <div><label>신용 매수금액(원)</label><input type="text" inputmode="numeric" class="num be-in" id="beAmt" placeholder="예: 10,000,000"><div class="kor" id="kBeAmt"></div></div>
-      <div><label>연 이자율(%)</label><input type="text" inputmode="decimal" class="be-in" id="beRate" placeholder="증권사 기간별 금리"></div>
-      <div><label>보유 기간(일)</label><input type="text" inputmode="numeric" class="be-in" id="beDays" placeholder="90"></div>
-      <div><label>융자 비율(%) <span class="info-btn" onclick="toggleInfo('beLoanInfo')">i</span></label><input type="text" inputmode="decimal" class="be-in" id="beLoan"></div>
+      <div><label>이 계좌 연 이자율(%) <span class="info-btn" onclick="toggleInfo('beRateInfo')">i</span></label><input type="text" inputmode="decimal" class="be-in" id="beIRate" placeholder="예: 9.5"></div>
+      <div><label>앞으로 보유(일)</label><input type="text" inputmode="numeric" class="be-in" id="beHold" placeholder="0 = 오늘 판다면"></div>
     </div>
-    <div class="info-box" id="beLoanInfo">매수금액 중 빌린 돈(융자) 비율. 비우면 위에서 고른 계좌 증권사 값(우리투자 99% = 1%는 현금, 나머지 100%). 이자는 융자에만 붙는다.</div>
-    <div class="acc-grid" style="margin-top:8px">
-      <div><label>매매 수수료(%, 한쪽)</label><input type="text" inputmode="decimal" class="be-in" id="beFee"></div>
-      <div style="display:flex;align-items:flex-end;font-size:12.5px"><label style="cursor:pointer;font-weight:600"><input type="checkbox" id="beEtf"> ETF (거래세 없음)</label></div>
-      <div style="display:flex;align-items:flex-end;grid-column:span 2"><button class="btn sm" id="beFill" type="button">⬇ 이 계좌 신용 매입금액 합계 넣기</button></div>
-    </div>
-    <div class="res-cards" id="beCards"></div>
-    <div class="stk-wrap" style="margin-top:10px"><table class="all-tbl" id="beTbl"></table></div>
-    <div class="hint" id="beNote" style="display:none"></div>
+    <div class="info-box" id="beRateInfo">증권사 신용 이자율 표에서 <b>지금 보유 기간 구간의 금리</b>(대부분 기간별 차등, 오래 들수록 높음). 계좌마다 따로 저장돼서 KB·우투 탭을 바꾸면 그 계좌 값이 나옴. 「앞으로 보유」는 모든 계좌에 같이 적용.</div>
+    <h3 class="be-h" id="beAccTitle">🏦 이 계좌</h3>
+    <div class="stk-wrap"><table class="all-tbl" id="beAccTbl"></table></div>
+    <h3 class="be-h">🧮 통합 (전체 계좌)</h3>
+    <div class="stk-wrap"><table class="all-tbl" id="beAllTbl"></table></div>
+    <div class="hint" id="beAllNote"></div>
+
+    <details class="be-sim" id="beSim">
+      <summary>🔮 새로 신용 매수할 때 미리 보기 (가정 계산)</summary>
+      <div class="acc-grid" style="margin-top:8px">
+        <div><label>신용 매수금액(원)</label><input type="text" inputmode="numeric" class="num be-in" id="beAmt" placeholder="예: 10,000,000"><div class="kor" id="kBeAmt"></div></div>
+        <div><label>연 이자율(%)</label><input type="text" inputmode="decimal" class="be-in" id="beRate"></div>
+        <div><label>보유 기간(일)</label><input type="text" inputmode="numeric" class="be-in" id="beDays" placeholder="90"></div>
+        <div><label>융자 비율(%)</label><input type="text" inputmode="decimal" class="be-in" id="beLoan"></div>
+      </div>
+      <div class="acc-grid" style="margin-top:8px">
+        <div><label>매매 수수료(%, 한쪽)</label><input type="text" inputmode="decimal" class="be-in" id="beFee"></div>
+        <div style="display:flex;align-items:flex-end;font-size:12.5px"><label style="cursor:pointer;font-weight:600"><input type="checkbox" id="beEtf"> ETF (거래세 없음)</label></div>
+        <div style="display:flex;align-items:flex-end;grid-column:span 2"><button class="btn sm" id="beFill" type="button">⬇ 이 계좌 신용 매입금액 합계 넣기</button></div>
+      </div>
+      <div class="hint" style="margin-top:6px">빈칸이면 위에서 고른 계좌 값(이자율·융자 비율·수수료)을 씀.</div>
+      <div class="res-cards" id="beCards"></div>
+      <div class="stk-wrap" style="margin-top:10px"><table class="all-tbl" id="beTbl"></table></div>
+      <div class="hint" id="beNote" style="display:none"></div>
+    </details>
   </div>
 
   <p class="footer-note">
@@ -538,6 +560,7 @@ function update() {
   { const d0 = depAuto(BROKERS[a.broker] || BROKERS.ETC); $('kDep').textContent = (a.depRate === '' || a.depRate == null) ? '자동: ' + d0.src : '직접 입력값 사용 (비우면 자동 ' + d0.rate + '%)'; }
   renderResult(a, r);
   renderAll2();
+  if ($('beAccTbl')) beRenderReal();   // (150) 신용 본전 표도 같이
   save();
 }
 
@@ -727,9 +750,9 @@ $('btnDelAcc').onclick = () => {
 };
 $('btnAddHold').onclick = () => { accs[cur].holds.push(newHold()); renderHolds(); update(); };
 
-// ── (150) 신용 이자 → 본전 필요 수익률 (계좌 계산과 따로, 상태는 be) ──
+// ── (150) 신용 이자 → 본전 — 계좌별 실제 신용 건(a.irate 계좌마다) + 통합 + 가정 계산(be) ──
 const BE_DAYS = [7, 15, 30, 60, 90, 120, 150, 180, 365];
-let be = { amt: '', rate: '', days: '', loan: '', fee: '', etf: false };
+let be = { amt: '', rate: '', days: '', loan: '', fee: '', etf: false, hold: '' };
 function beCalc(B, ratePct, days, loanPct, feePct, taxPct) {
   const L = B * loanPct / 100, I = L * ratePct / 100 * days / 365;
   const f = feePct / 100, t = taxPct / 100;
@@ -738,15 +761,70 @@ function beCalc(B, ratePct, days, loanPct, feePct, taxPct) {
   const g = S / B - 1, g0 = S0 / B - 1;
   return { L, I, S, g, g0, cost: S - B - I, ann: days > 0 ? g * 365 / days : null };
 }
+function lotDayN(d) {   // 대출일부터 오늘까지 일수(빈칸·오류면 0)
+  const m = /^(\d{4})[-./]?(\d{2})[-./]?(\d{2})$/.exec((d || '').trim());
+  if (!m) return 0;
+  const n = Math.floor((new Date(sfDate() + 'T00:00:00') - new Date(+m[1], +m[2] - 1, +m[3])) / 864e5);
+  return n > 0 ? n : 0;
+}
+function beAcc(a) {   // 계좌 하나의 종목별 신용 본전
+  const br = BROKERS[a.broker] || BROKERS.ETC;
+  const lr = br.loanRate && a.buyIn !== false ? br.loanRate / 100 : 1;
+  const feePct = a.fee === '' || a.fee == null ? br.fee : toNum(a.fee);
+  const rate = a.irate === '' || a.irate == null ? null : toNum(a.irate);
+  const H = toNum(be.hold) || 0;
+  const rows = []; let T = { loan: 0, buy: 0, I: 0, need: 0, val: 0, noDate: 0 };
+  a.holds.forEach(h => {
+    let cq = 0, ln = 0, buy = 0, I = 0, dMax = 0, noDate = 0;
+    h.lots.forEach(l => {
+      const q = toNum(l.q), ln0 = toNum(l.loan); if (!(q > 0)) return;
+      const L = lr === 1 ? ln0 : Math.floor(ln0 * lr + 1e-7), dn = lotDayN(l.d);
+      if (!lotDayN(l.d) && !(l.d || '').trim()) noDate++;
+      cq += q; ln += L; buy += toNum(l.buy) || ln0;
+      I += rate == null ? 0 : L * rate / 100 * (dn + H) / 365; dMax = Math.max(dMax, dn);
+    });
+    if (!(cq > 0)) return;
+    const t = (isEtf(h) ? 0 : TX) / 100, f = feePct / 100, p = priceOf(h);
+    const need = (buy * (1 + f) + I) / (1 - f - t);
+    rows.push({ name: h.name || '(이름 없음)', cq, ln, buy, I, dMax, noDate, be: need / cq, p, gap: p > 0 ? (need / cq / p - 1) * 100 : null });
+    T.loan += ln; T.buy += buy; T.I += I; T.need += need; T.val += p > 0 ? cq * p : 0; T.noDate += noDate;
+  });
+  T.gap = T.val > 0 ? (T.need / T.val - 1) * 100 : null;
+  return { rows, T, rate, feePct, br };
+}
+const beGapTd = g => g == null ? '<td>-</td>' : `<td class="${g > 0 ? 'be-up' : 'be-dn'}">${g > 0 ? '+' : ''}${sfNum(g, 2)}%</td>`;
+function beRenderReal() {
+  const H = toNum(be.hold) || 0, a = accs[cur];
+  if (document.activeElement !== $('beIRate')) $('beIRate').value = a.irate == null ? '' : a.irate;
+  const r = beAcc(a);
+  $('beAccTitle').textContent = '🏦 이 계좌 — ' + (a.name || '') + (r.rate == null ? ' (이자율을 넣으면 이자 반영)' : ' · 연 ' + sfNum(r.rate, '~2') + '%');
+  const head = '<tr><th>종목</th><th>신용 수량</th><th>매입금액</th><th>보유</th><th>이자' + (H ? ' (+' + H + '일)' : '') + '</th><th>본전가</th><th>현재가</th><th>본전까지</th></tr>';
+  $('beAccTbl').innerHTML = r.rows.length ? head + r.rows.map(x =>
+    `<tr><td>${esc(x.name)}</td><td>${sfNum(x.cq)}</td><td>${sfNum(x.buy)}</td><td>${x.dMax ? '최장 ' + sfNum(x.dMax) + '일' : ''}${x.noDate ? (x.dMax ? ' · ' : '') + '대출일 빈 건 ' + x.noDate : ''}</td><td>${sfNum(x.I)}</td><td><b>${sfNum(x.be)}</b></td><td>${x.p > 0 ? sfNum(x.p) : '-'}</td>${beGapTd(x.gap)}</tr>`).join('') +
+    `<tr class="be-tot"><td>합계</td><td></td><td>${sfNum(r.T.buy)}</td><td></td><td>${sfNum(r.T.I)}</td><td></td><td></td>${beGapTd(r.T.gap)}</tr>` +
+    (toNum(a.interest) > 0 ? `<tr><td colspan="8" style="text-align:left;font-size:11.5px;color:#888">증권사 화면 「미수 이자」(계좌 칸): ${sfNum(toNum(a.interest))}원 — 위 이자 합계(앞으로 보유 0일일 때)와 견줘 보기</td></tr>` : '')
+    : '<tr><td>이 계좌에 신용 건이 없음 (종목 카드의 「＋ 신용 건」)</td></tr>';
+  // 통합
+  let G = { buy: 0, I: 0, need: 0, val: 0 }, miss = [];
+  const ar = accs.map(x => { const q = beAcc(x); if (q.rows.length && q.rate == null) miss.push(x.name); G.buy += q.T.buy; G.I += q.T.I; G.need += q.T.need; G.val += q.T.val; return { x, q }; }).filter(o => o.q.rows.length);
+  G.gap = G.val > 0 ? (G.need / G.val - 1) * 100 : null;
+  $('beAllTbl').innerHTML = ar.length ? '<tr><th>계좌</th><th>연 이자율</th><th>매입금액</th><th>이자</th><th>본전 매도금액</th><th>지금 평가</th><th>본전까지</th></tr>' +
+    ar.map(o => `<tr${accs.indexOf(o.x) === cur ? ' style="background:rgba(31,78,120,.06)"' : ''}><td>${esc(o.x.name)}</td><td>${o.q.rate == null ? '없음' : sfNum(o.q.rate, '~2') + '%'}</td><td>${sfNum(o.q.T.buy)}</td><td>${sfNum(o.q.T.I)}</td><td>${sfNum(o.q.T.need)}</td><td>${sfNum(o.q.T.val)}</td>${beGapTd(o.q.T.gap)}</tr>`).join('') +
+    `<tr class="be-tot"><td>전체</td><td></td><td>${sfNum(G.buy)}</td><td>${sfNum(G.I)}</td><td>${sfNum(G.need)}</td><td>${sfNum(G.val)}</td>${beGapTd(G.gap)}</tr>`
+    : '<tr><td>신용 건이 있는 계좌가 없음</td></tr>';
+  $('beAllNote').textContent = (miss.length ? '⚠ 이자율 없는 계좌(이자 0으로 셈): ' + miss.join(', ') + ' — 그 계좌 탭에서 이자율을 넣으면 반영. ' : '') + '본전까지 = 신용 건 전체를 지금 다 판다고 볼 때 평가금액 대비 몇 % 더 올라야(−면 이미 넘음) 이자·비용까지 본전인지.';
+}
 function beDefaults() {
   const a = accs[cur] || {}, br = BROKERS[a.broker] || BROKERS.ETC;
-  return { loan: br.loanRate || 100, fee: a.fee === '' || a.fee == null ? br.fee : toNum(a.fee) };
+  return { loan: br.loanRate || 100, fee: a.fee === '' || a.fee == null ? br.fee : toNum(a.fee), rate: a.irate === '' || a.irate == null ? null : toNum(a.irate) };
 }
 function beRender() {
+  beRenderReal();
   const d = beDefaults();
   $('beLoan').placeholder = sfNum(d.loan, '~2') + ' (자동)';
   $('beFee').placeholder = sfNum(d.fee, '~4') + ' (계좌 값)';
-  const B = toNum(be.amt), rate = toNum(be.rate), days = be.days === '' ? 90 : toNum(be.days);
+  $('beRate').placeholder = d.rate == null ? '이 계좌 이자율 없음' : sfNum(d.rate, '~2') + ' (계좌 값)';
+  const B = toNum(be.amt), rate = be.rate === '' ? (d.rate || 0) : toNum(be.rate), days = be.days === '' ? 90 : toNum(be.days);
   const loanPct = be.loan === '' ? d.loan : toNum(be.loan), feePct = be.fee === '' ? d.fee : toNum(be.fee);
   const taxPct = be.etf ? 0 : TX;
   $('kBeAmt').textContent = kor(B);
@@ -769,8 +847,9 @@ function beRender() {
   note.innerHTML = `매수가 <b>1만원</b>짜리면 ${sfNum(days)}일 뒤 <b>${sfNum(10000 * (1 + r.g), '~0')}원</b> 넘게 팔아야 남음. 짧게 들수록 매매 비용 때문에 연환산은 높아지고, 길게 들수록 이자 몫이 커진다(같은 이자율 기준 — 실제로는 기간이 길면 구간 금리가 올라감).`;
 }
 function beBind() {
-  const map = { beAmt: 'amt', beRate: 'rate', beDays: 'days', beLoan: 'loan', beFee: 'fee' };
+  const map = { beAmt: 'amt', beRate: 'rate', beDays: 'days', beLoan: 'loan', beFee: 'fee', beHold: 'hold' };
   Object.keys(map).forEach(id => $(id).addEventListener('input', () => { be[map[id]] = $(id).value.trim() === '' ? '' : String(toNum($(id).value)); beRender(); save(); }));
+  $('beIRate').addEventListener('input', () => { accs[cur].irate = $('beIRate').value.trim() === '' ? '' : String(toNum($('beIRate').value)); beRender(); save(); });
   $('beEtf').addEventListener('change', () => { be.etf = $('beEtf').checked; beRender(); save(); });
   $('beFill').onclick = () => {
     const a = accs[cur]; let s = 0;
@@ -782,8 +861,9 @@ function beBind() {
 }
 function beFillInputs() {
   $('beAmt').value = be.amt === '' ? '' : sfNum(toNum(be.amt));
-  $('beRate').value = be.rate; $('beDays').value = be.days; $('beLoan').value = be.loan; $('beFee').value = be.fee;
+  $('beRate').value = be.rate; $('beDays').value = be.days; $('beLoan').value = be.loan; $('beFee').value = be.fee; $('beHold').value = be.hold || '';
   $('beEtf').checked = !!be.etf;
+  if (be.amt !== '') $('beSim').open = true;
 }
 
 // ── 저장 (브라우저 자동 + sf-slots 계정 저장) ──
@@ -802,7 +882,7 @@ function mSetState(d) {
   accs = d.accs.map(a => Object.assign(newAcc(), a, { holds: (a.holds && a.holds.length ? a.holds : [newHold()]).map(h => Object.assign(newHold(), h, { lots: Array.isArray(h.lots) ? h.lots.map(l => Object.assign(newLot(), l)) : [] })) }));
   cur = Math.min(Math.max(0, d.cur || 0), accs.length - 1);
   autoPrice = d.autoPrice !== false; $('chkAutoPrice').checked = autoPrice;
-  be = Object.assign({ amt: '', rate: '', days: '', loan: '', fee: '', etf: false }, d.be || {}); beFillInputs();
+  be = Object.assign({ amt: '', rate: '', days: '', loan: '', fee: '', etf: false, hold: '' }, d.be || {}); beFillInputs();
   renderAll();
 }
 let saveT = null;
@@ -820,7 +900,7 @@ window.mGetState = mGetState; window.mSetState = mSetState;
 window.slReset = () => {
   try { ['sf_mr_state_v3', 'sf_mr_state_v2', 'sf_mr_state_v1', 'sf_mr_loaded_slot'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
   const ls = $('loadedSlot'); if (ls) ls.style.display = 'none';
-  accs = [newAcc('KB 신용')]; cur = 0; autoPrice = true; $('chkAutoPrice').checked = true; be = { amt: '', rate: '', days: '', loan: '', fee: '', etf: false }; beFillInputs(); renderAll();
+  accs = [newAcc('KB 신용')]; cur = 0; autoPrice = true; $('chkAutoPrice').checked = true; be = { amt: '', rate: '', days: '', loan: '', fee: '', etf: false, hold: '' }; beFillInputs(); renderAll();
 };
 
 // ── 시세 불러오기 ──
