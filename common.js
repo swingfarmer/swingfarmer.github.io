@@ -858,14 +858,22 @@ window.sfApiFetch = function(url, opts) {
 
   // select 드롭다운 상태 저장·복원 (id가 있는 select만)
   var SF_SEL = 'sf-sel-';
+  // (151) 페이지가 자기 저장(sf-slots slGetState·margin-ratio mGetState)을 하면 드롭다운도 그 저장에 들어 있다 →
+  //   여기서 따로 기억·복원하면 계좌·슬롯을 바꾼 뒤 새로고침 때 「마지막으로 손으로 고른 값」이 덮어씀
+  //   (151: /margin-ratio/ 한 계좌 증권사를 우투로 바꾸면 새로고침마다 보던 계좌까지 우투로 바뀜).
+  //   그런 페이지에선 data-sf-sel 붙은 드롭다운(저장에 안 들어가는 필터)만 여기서 기억한다.
+  function selOwned(el) {
+    return !!(window.slGetState || window.mGetState) && !el.hasAttribute('data-sf-sel');
+  }
   function selSave(el) {
-    if (!el.id) return;
+    if (!el.id || selOwned(el)) return;
     try { localStorage.setItem(SF_SEL + tpPath + ':' + el.id, el.value); } catch(e){}
   }
   function selRestore() {
     document.querySelectorAll('select[id]').forEach(function(sel) {
       // 모달/숨김 영역 안의 select 제외
       if (sel.closest('.modal, .modal-overlay, [style*="display:none"], [style*="display: none"]')) return;
+      if (selOwned(sel)) return;
       try {
         var saved = localStorage.getItem(SF_SEL + tpPath + ':' + sel.id);
         if (saved && sel.querySelector('option[value="' + CSS.escape(saved) + '"]')) {
