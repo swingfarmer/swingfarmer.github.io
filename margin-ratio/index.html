@@ -419,7 +419,7 @@ function calcAcc(a, priceFn) {
   const subFree = Math.max(0, subVal - subLock);
   const capDep = dep > 0 ? Math.min((subFree + cash) / (dep / 100), cF > 0 ? cash / cF : Infinity) : Infinity;
   const canMore = buyLim >= 0 ? Math.max(0, Math.floor(Math.min(capRatio, capDep))) : 0;
-  return { br, maint, buyR, minNet, dep, depC, depSrc: (a.depRate === '' || a.depRate == null) ? dA.src : '직접 입력', subR, subVal, subLock, subFree, capRatio, capDep, canMore, needBuy, net, buyRoom, netRoom, buyLim, buyBy, canBuy: buyLim >= 0,
+  return { br, maint, buyR, minNet, dep, depC, depSrc: (a.depRate === '' || a.depRate == null) ? dA.src : '직접 입력', subR, subVal, subLock, subFree, capRatio, capDep, canMore, needBuy, net, buyRoom, netRoom, buyLim, buyBy, canBuy: buyLim >= 0, ordZero: buyLim >= 0 && canMore < BUY_MIN_ORDER,   // (150) 비율은 되는데 보증금이 없어 주문가능 ≈ 0
            dropBuy: stockColl > 0 && buyLim > 0 ? buyLim / stockColl * 100 : null, crdVal, ordVal, ordColl, cash, extra, sub, total, loan, need, ratio,
            ratioDisp: ratio == null ? null : Math.floor(ratio + 1e-9), short: Math.max(0, need - total), room,
            dropAll: stockColl > 0 ? room / stockColl * 100 : null, evalT, buy, pl: evalT - buy, interest, cost, est, per };
@@ -564,9 +564,11 @@ function update() {
   save();
 }
 
+const BUY_MIN_ORDER = 100000;   // (150) 이보다 적게 살 수 있으면 「주문가능 ≈ 0」으로 봄(증권사 주문창 0원)
 function buyText(r) {   // (139) 히어로 아래 한 줄
   if (!(r.total > 0) || !(r.loan > 0 || r.minNet > 0)) return '';
   if (r.short > 0) return '🚨 반대매매 구간 — 신규 매수도 불가';
+  if (r.canBuy && r.ordZero) return '🟡 담보비율은 매수 가능 구간 — 하지만 보증금(대용·예수금)이 모자라 주문가능 ≈ 0원' + (r.capDep <= r.capRatio ? '' : ' (담보비율 ' + sfNum(r.buyR, '~2') + '% 유지 한도)');
   if (r.canBuy) return '🟢 신규 신용 매수 가능';
   return '⛔ 신규 매수 불가 구간 (반대매매는 아님) — ' + (r.buyBy === 'ratio' ? '담보비율 ' + sfNum(r.buyR, '~2') + '% 아래' : '순자산 ' + sfKor(r.minNet) + ' 아래');
 }
@@ -582,7 +584,7 @@ function renderResult(a, r) {
     $('hStatus').textContent = r.evalT > 0 ? '신용 없음 — 담보비율 해당 없음' : '신용 건을 넣으면 계산';
   } else {
     const gap = r.ratioDisp - r.maint;
-    hero.className = 'hero ' + (r.short > 0 ? 'danger' : (gap < 15 || !r.canBuy) ? 'warn' : 'safe');
+    hero.className = 'hero ' + (r.short > 0 ? 'danger' : (gap < 15 || !r.canBuy || r.ordZero) ? 'warn' : 'safe');
     $('hRatio').textContent = r.ratioDisp + '%';
     $('hStatus').textContent = (r.short > 0 ? '🚨 담보부족 ' + sfKor(r.short) : gap < 15 ? '⚠️ 유지비율까지 ' + sfNum(gap, '~1') + '%p' : '✅ 유지비율보다 ' + sfNum(gap, '~1') + '%p 위') + ' · 정확히 ' + sfNum(r.ratio, 2) + '%';
   }
@@ -613,7 +615,7 @@ function renderResult(a, r) {
   }
   if (r.total > 0 && (r.loan > 0 || r.minNet > 0) && r.canBuy) {   // 매수 불가 구간이면 금액 카드는 안 보임(풀리려면 카드만)
     const lim = r.capRatio <= r.capDep ? '① 담보비율 ' + sfNum(r.buyR, '~2') + '% 유지' : '② 보증금 ' + sfNum(r.dep, '~2') + '%';
-    cards.push(`<div class="rc"><div class="l">신용으로 더 살 수 있는 금액 <span class="rule-tag no">추정</span></div><div class="v">${r.canMore > 0 ? sfKor(r.canMore) : '0원'}</div><div class="d">먼저 걸리는 쪽: ${lim}<br>① ${isFinite(r.capRatio) ? sfKor(Math.floor(r.capRatio)) || '0원' : '-'} · ② ${isFinite(r.capDep) ? sfKor(Math.floor(r.capDep)) || '0원' : '-'} (쓸 대용 ${sfKor(r.subFree) || '0원'}${r.subLock ? ', 묶임 ' + sfKor(r.subLock) : ''})<br>보증금률 ${sfNum(r.dep, '~2')}%(현금 ${sfNum(r.depC, '~2')}%) · ${esc(r.depSrc)}</div></div>`);
+    cards.push(`<div class="rc"><div class="l">신용으로 더 살 수 있는 금액 <span class="rule-tag no">추정</span></div><div class="v">${r.canMore > 0 ? sfKor(r.canMore) : '0원'}</div><div class="d">먼저 걸리는 쪽: ${lim}<br>① ${isFinite(r.capRatio) ? sfKor(Math.floor(r.capRatio)) || '0원' : '-'} · ② ${isFinite(r.capDep) ? sfKor(Math.floor(r.capDep)) || '0원' : '-'} (쓸 대용 ${sfKor(r.subFree) || '0원'}${r.subLock ? ', 묶임 ' + sfKor(r.subLock) : ''})<br>보증금률 ${sfNum(r.dep, '~2')}%(현금 ${sfNum(r.depC, '~2')}%) · ${esc(r.depSrc)}${r.ordZero && r.capDep <= r.capRatio && r.dep > 0 ? `<br><b>풀려면</b>: 예수금 100만원 넣을 때마다 약 ${sfKor(Math.floor(1e6 / (r.dep / 100)))}어치(담보비율 한도 안에서), 또는 현금 주식(대용)을 늘림. 대용은 기존 신용 매수금액 × 보증금률만큼 묶여 있음${r.subLock ? '(지금 묶인 대용 ' + sfKor(r.subLock) + ')' : ''}` : ''}</div></div>`);
   }
   cards.push(`<div class="rc"><div class="l">추정자산</div><div class="v">${sfKor(r.est)}</div><div class="d">평가 ${sfKor(r.evalT)} + 예수금 − 융자 − 이자 ${r.interest ? sfKor(r.interest) : '0'} − 매도비용 ${sfKor(r.cost)}</div></div>`);
   $('resCards').innerHTML = cards.join('');
@@ -650,7 +652,7 @@ function renderWeekend(a, r) {
   const w = calcAcc(a, pf);
   if (!nEst && !nK) { box.style.display = 'none'; return; }
   box.style.display = 'block';
-  box.innerHTML = `🌙 <b>장 마감 뒤 해외 추정 반영 시 담보비율 ${w.ratioDisp}%</b> (지금 ${r.ratioDisp}%)` + (w.short > 0 ? ` · <b>담보부족 ${sfKor(w.short)}</b>` : ` · 여유 ${sfKor(w.room)}`) + (w.short > 0 ? '' : w.canBuy ? ' · 신규 매수 가능' : ' · <b>신규 매수 불가</b>') +
+  box.innerHTML = `🌙 <b>장 마감 뒤 해외 추정 반영 시 담보비율 ${w.ratioDisp}%</b> (지금 ${r.ratioDisp}%)` + (w.short > 0 ? ` · <b>담보부족 ${sfKor(w.short)}</b>` : ` · 여유 ${sfKor(w.room)}`) + (w.short > 0 ? '' : w.canBuy ? (w.ordZero ? ' · 담보비율은 매수 가능(주문가능 ≈ 0)' : ' · 신규 매수 가능') : ' · <b>신규 매수 불가</b>') +
     `<br><span style="font-size:11.5px">${sfDate(perp.base_date, 'md')} 종가 기준 · 해외 추정가가 있는 종목은 그 값` + (k200 ? `, 없는 종목은 코스피200 ${sfPct(k200.pct, 2, 1)}만큼 움직였다고 가정(ETF는 그대로)` : '') + ` · <a href="/today/">해외 추정가 보기</a> (참고용)</span>`;
 }
 
@@ -659,7 +661,7 @@ function renderAll2() {   // 전체 계좌 표 + 탭 비율
   const rows = accs.map((a, i) => {
     const r = calcAcc(a);
     T.loan += r.loan; T.evalT += r.evalT; T.est += r.est; T.cash += r.cash;
-    return `<tr><td>${esc(a.name || '계좌 ' + (i + 1))} <small style="color:#888">${r.br.n}</small></td><td>${r.ratioDisp != null ? r.ratioDisp + '%' : '-'}</td><td>${r.total > 0 ? (r.short > 0 ? '🚨' : r.canBuy ? '✅' : '⛔') : '-'}</td><td>${sfKor(r.evalT) || 0}</td><td>${sfKor(r.loan) || 0}</td><td>${sfKor(r.est) || 0}</td></tr>`;
+    return `<tr><td>${esc(a.name || '계좌 ' + (i + 1))} <small style="color:#888">${r.br.n}</small></td><td>${r.ratioDisp != null ? r.ratioDisp + '%' : '-'}</td><td>${r.total > 0 ? (r.short > 0 ? '🚨' : r.canBuy ? (r.ordZero ? '🟡' : '✅') : '⛔') : '-'}</td><td>${sfKor(r.evalT) || 0}</td><td>${sfKor(r.loan) || 0}</td><td>${sfKor(r.est) || 0}</td></tr>`;
   });
   $('allTbl').innerHTML = '<tr><th>계좌</th><th>담보비율</th><th>신규 매수</th><th>평가금액</th><th>융자</th><th>추정자산</th></tr>' + rows.join('') +
     (accs.length > 1 ? `<tr class="tot"><td>합계</td><td></td><td></td><td>${sfKor(T.evalT) || 0}</td><td>${sfKor(T.loan) || 0}</td><td>${sfKor(T.est) || 0}</td></tr>` : '');
