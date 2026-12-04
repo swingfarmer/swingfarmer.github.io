@@ -49,17 +49,20 @@ footer{text-align:center;margin-top:40px;color:#999;font-size:12px}
 .person-links{font-size:13px;margin:-8px 0 18px;display:flex;gap:8px;flex-wrap:wrap}
 .person-links a{cursor:pointer;color:#1F4E78;background:#eef2f7;padding:5px 12px;border-radius:14px;text-decoration:none;font-weight:600}
 .person-links a:hover{background:#dde6f0}
-.tribute-head{background:#2b3440;color:#f1f3f6;border-radius:12px;padding:20px 22px;margin:18px 0 6px}
-.tribute-head .th-title{font-size:18px;font-weight:800;margin-bottom:8px}
-.tribute-head .th-years{font-size:13.5px;line-height:1.8;color:#d6dbe2}
-.tribute-head .th-desc{font-size:13px;line-height:1.7;color:#c2c9d2;margin-top:10px}
+.person-head{background:#eef2f7;border:1px solid #d0d9e4;border-radius:12px;padding:18px 20px;margin:18px 0 6px}
+.person-head .ph-name{font-size:19px;font-weight:800;color:#1F4E78;margin-bottom:6px}
+.person-head .ph-life{font-size:13.5px;color:#44546a;line-height:1.7}
+.person-head .ph-desc{font-size:13px;line-height:1.7;color:#5a6676;margin-top:8px}
 .unsure-head{background:#fffaf0;border:1px dashed #e0c98c;color:#5d5030;border-radius:12px;padding:16px 18px;margin:18px 0 6px;font-size:13.5px;line-height:1.7}
 .unsure-head b{color:#7a5a00}
 body.sf-dark .quote-src{color:#9fb0c4!important}
 body.sf-dark .quote-unsure{color:#f0c060!important;background:#3a3020!important}
 body.sf-dark .quote-why{color:#d8c79a!important;background:#2a2618!important;border-color:#5a4d2a!important}
 body.sf-dark .person-links a{color:#85b5e0!important;background:#1e2a38!important}
-body.sf-dark .tribute-head{background:#11161d!important;border:1px solid #2c3644}
+body.sf-dark .person-head{background:#182534!important;border-color:#2c3e52!important}
+body.sf-dark .person-head .ph-name{color:#85b5e0!important}
+body.sf-dark .person-head .ph-life{color:#c4cfdb!important}
+body.sf-dark .person-head .ph-desc{color:#a9b5c3!important}
 body.sf-dark .unsure-head{background:#2a2618!important;color:#d8c79a!important;border-color:#5a4d2a!important}
 body.sf-dark .unsure-head b{color:#f0c060!important}
 </style>
@@ -74,7 +77,7 @@ body.sf-dark .unsure-head b{color:#f0c060!important}
 <h1>💬 오늘의 투자 명언</h1>
 <p class="desc">매일 3개씩 자동으로 바뀝니다. 위대한 투자자들의 지혜와 증시 격언, 그리고 그 해석.</p>
 <p class="today" id="todayInfo"></p>
-<p class="person-links"><a onclick="openTab(TRIBUTE)">🕯 버핏·멍거 추모편</a><a onclick="openTab(UNSURE)">🤔 출처 불확실한 명언</a></p>
+<p class="person-links" id="personLinks"></p>
 
 <div id="quoteContainer"></div>
 
@@ -137,7 +140,7 @@ const quotes = [
   { text:"시장의 바닥과 꼭지를 잡으려는 사람은 거짓말쟁이거나 바보다.", author:"증시 격언", cat:"시장 예측의 함정", meaning:"정확한 고점·저점은 아무도 맞힐 수 없다. 타이밍을 노리기보다 분할 매매와 장기 관점이 현실적이다." },
   { text:"주가가 어디로 갈지는 모르지만, 좋은 기업인지는 알 수 있다.", author:"증시 격언", cat:"시장 예측의 함정", meaning:"단기 주가 방향은 예측 불가지만, 기업의 본질적 경쟁력은 분석으로 판단 가능하다. 후자에 집중하라." },
   { text:"위험은 자신이 무엇을 하는지 모르는 데서 온다.", author:"워런 버핏", cat:"공부·이해의 중요성", meaning:"진짜 위험은 시장 변동이 아니라 투자 대상을 이해하지 못하는 것. 잘 아는 분야에 투자하라.", p:"buffett", src:"1994년 언론 인터뷰" },
-  { text:"당신이 이해하지 못하는 사업에는 투자하지 마라.", author:"워런 버핏", cat:"공부·이해의 중요성", meaning:"비즈니스 모델·수익 구조를 이해하지 못하면 가치 판단도 못 한다. 자신의 '능력범위' 안에서 투자하라.", p:"buffett", unsure:"능력 범위 이야기(1996 주주서한, 추모편)와 뜻은 같지만 이 문장 그대로의 원문은 못 찾음" },
+  { text:"당신이 이해하지 못하는 사업에는 투자하지 마라.", author:"워런 버핏", cat:"공부·이해의 중요성", meaning:"비즈니스 모델·수익 구조를 이해하지 못하면 가치 판단도 못 한다. 자신의 '능력범위' 안에서 투자하라.", p:"buffett", unsure:"능력 범위 이야기(1996 주주서한, 버핏 탭)와 뜻은 같지만 이 문장 그대로의 원문은 못 찾음" },
   { text:"투자하기 전에 최소한 그 기업을 설명할 수 있어야 한다.", author:"피터 린치", cat:"공부·이해의 중요성", meaning:"어린아이에게도 설명할 만큼 그 기업을 이해해야 한다. 모르고 사는 것은 투자가 아니라 도박." },
   { text:"아는 것에 투자하라.", author:"피터 린치", cat:"공부·이해의 중요성", meaning:"자신이 잘 아는 산업·생활 속에서 발견한 기업이 좋은 투자처가 될 수 있다. 일상의 관찰이 투자 아이디어." },
   { text:"공부 없는 투자는 패를 보지 않고 포커를 치는 것과 같다.", author:"피터 린치", cat:"공부·이해의 중요성", meaning:"기업 분석·재무 공부 없이 투자하는 것은 운에 맡기는 도박이다. 준비된 자가 이긴다." },
@@ -218,8 +221,8 @@ const quotes = [
   // ── 찰리 멍거 ──
   { text:"거꾸로 생각하라. 항상 거꾸로 생각하라.", author:"찰리 멍거", cat:"심리·감정 통제", meaning:"'어떻게 성공할까'보다 '어떻게 실패할까'를 먼저 생각하고 그것을 피하라. 역방향 사고가 실수를 줄인다.", p:"munger", src:"여러 강연 — 원래 수학자 야코비의 말을 즐겨 인용" },
   { text:"내가 죽을 곳을 알고 싶다. 그래야 거기 가지 않을 테니.", author:"찰리 멍거", cat:"리스크 관리·손절", meaning:"실패하는 경로를 미리 파악해 피하라는 뜻. 무엇을 하지 말아야 할지 아는 것이 성공의 절반.", p:"munger", src:"1986 하버드스쿨 졸업 연설 등 — 「어느 시골 사람의 말」이라며 즐겨 인용" },
-  { text:"인내심을 갖고 아무것도 하지 않는 능력이 큰 돈을 벌어준다.", author:"찰리 멍거", cat:"기다림·기회 포착", meaning:"잦은 매매가 아니라, 좋은 종목을 사서 오래 가만히 두는 것이 큰 수익을 만든다.", p:"munger", unsure:"멍거 원문을 못 찾음 — 확인된 말은 2004년 「투자자를 돕는 건 기다림이다」(추모편)" },
-  { text:"큰돈은 사고파는 데 있지 않고 기다리는 데 있다.", author:"찰리 멍거", cat:"인내·장기투자", meaning:"매매 빈도가 아니라 좋은 자산을 오래 보유하는 인내가 부를 만든다.", p:"munger", unsure:"멍거 말로 널리 퍼졌지만 원문 자리를 못 찾음 — 확인된 원문은 2004년 「투자자를 돕는 건 기다림이다…」(추모편). 제시 리버모어의 비슷한 말(「큰돈은 앉아 있는 데서」)이 더 오래됨" },
+  { text:"인내심을 갖고 아무것도 하지 않는 능력이 큰 돈을 벌어준다.", author:"찰리 멍거", cat:"기다림·기회 포착", meaning:"잦은 매매가 아니라, 좋은 종목을 사서 오래 가만히 두는 것이 큰 수익을 만든다.", p:"munger", unsure:"멍거 원문을 못 찾음 — 확인된 말은 2004년 「투자자를 돕는 건 기다림이다」(멍거 탭)" },
+  { text:"큰돈은 사고파는 데 있지 않고 기다리는 데 있다.", author:"찰리 멍거", cat:"인내·장기투자", meaning:"매매 빈도가 아니라 좋은 자산을 오래 보유하는 인내가 부를 만든다.", p:"munger", unsure:"멍거 말로 널리 퍼졌지만 원문 자리를 못 찾음 — 확인된 원문은 2004년 「투자자를 돕는 건 기다림이다…」(멍거 탭). 제시 리버모어의 비슷한 말(「큰돈은 앉아 있는 데서」)이 더 오래됨" },
   { text:"아침에 일어났을 때보다 조금 더 현명해져서 잠자리에 들도록 매일 애써라.", author:"찰리 멍거", cat:"성공 투자자의 습관", meaning:"꾸준한 학습과 자기 개선이 복리처럼 쌓여 투자 실력을 만든다. 매일의 성장이 핵심.", p:"munger", src:"2007 USC 로스쿨 졸업 연설" },
 
   // ── 피터 린치 ──
@@ -373,7 +376,7 @@ const quotes = [
   { text:"포커판에 30분 앉아 있었는데도 누가 호구인지 모르겠다면, 바로 당신이 호구다.", author:"워런 버핏", cat:"심리·감정 통제", meaning:"시장에서 내가 어떤 우위를 가졌는지 설명할 수 없다면, 남이 나를 이용하고 있는 것일 수 있다.", p:"buffett", src:"1987 주주서한" },
   { text:"회사 돈을 잃는 것은 이해하겠다. 회사 평판을 조금이라도 잃으면 가차 없을 것이다.", author:"워런 버핏", cat:"기업·경영 보는 눈", meaning:"돈은 되찾을 수 있지만 <b>신뢰</b>는 한번 잃으면 되찾기 어렵다. 살로먼 사태 때 임시 회장으로서 한 말.", p:"buffett", src:"1991 미국 의회 증언(살로먼 브러더스 사태)" },
   { text:"오늘 누군가 그늘에 앉아 쉴 수 있는 건, 오래전 누군가 나무를 심었기 때문이다.", author:"워런 버핏", cat:"복리·시간의 힘", meaning:"오늘의 결과는 오래전 뿌린 씨앗 덕분. 장기 투자는 미래의 나를 위해 나무를 심는 일.", p:"buffett", unsure:"버핏 말로 널리 퍼졌지만 언제·어디서 한 말인지 원문을 못 찾음. 비슷한 속담(남이 쉴 그늘을 위해 나무를 심는 사람)은 1800년대부터 있음" },
-  { text:"평판을 쌓는 데는 20년이 걸리지만 무너뜨리는 데는 5분이면 충분하다. 이걸 생각하면 행동이 달라질 것이다.", author:"워런 버핏", cat:"성공 투자자의 습관", meaning:"신뢰는 천천히 쌓이고 한순간에 무너진다.", p:"buffett", unsure:"아들 하워드 버핏이 「어릴 때 아버지에게 들었다」고 회고한 말. 버핏 본인의 원문은 못 찾았고 비슷한 격언은 그 전부터 있었음 (평판 이야기로 확인된 말은 추모편의 1991 살로먼 증언)" },
+  { text:"평판을 쌓는 데는 20년이 걸리지만 무너뜨리는 데는 5분이면 충분하다. 이걸 생각하면 행동이 달라질 것이다.", author:"워런 버핏", cat:"성공 투자자의 습관", meaning:"신뢰는 천천히 쌓이고 한순간에 무너진다.", p:"buffett", unsure:"아들 하워드 버핏이 「어릴 때 아버지에게 들었다」고 회고한 말. 버핏 본인의 원문은 못 찾았고 비슷한 격언은 그 전부터 있었음 (평판 이야기로 확인된 말은 버핏 탭의 1991 살로먼 증언)" },
   { text:"성공한 사람과 정말 성공한 사람의 차이는, 정말 성공한 사람은 거의 모든 것에 「아니오」라고 말한다는 점이다.", author:"워런 버핏", cat:"성공 투자자의 습관", meaning:"시간과 집중력은 한정돼 있다. 중요한 몇 가지를 위해 나머지를 거절하는 힘.", p:"buffett", unsure:"버핏 말로 널리 인용되지만 서한·주총·인터뷰 원문을 못 찾음" },
   // ── 찰리 멍거 ──
   { text:"똑똑해지려고 애쓰기보다 꾸준히 멍청한 짓을 하지 않으려고 노력하는 것만으로도, 우리 같은 사람들은 놀랄 만큼 큰 장기 우위를 얻었다.", author:"찰리 멍거", cat:"리스크 관리·손절", meaning:"큰 실수만 피해도 복리는 굴러간다. <b>잘하기보다 망하지 않기</b>가 먼저.", p:"munger", src:"『가난한 찰리의 연감』 수록" },
@@ -402,7 +405,7 @@ const quotes = [
   { text:"가장 똑똑하지도, 가장 부지런하지도 않은 사람들이 출세하는 걸 늘 본다. 그들은 배우는 기계다.", author:"찰리 멍거", cat:"성공 투자자의 습관", meaning:"멍거는 버핏도 그런 사람이라고 했다. 꾸준히 배우는 사람이 결국 앞선다.", p:"munger", src:"2007 USC 로스쿨 졸업 연설" },
   { text:"투자자를 돕는 건 기다림이다. 그런데 많은 사람이 기다리는 걸 견디지 못한다.", author:"찰리 멍거", cat:"인내·장기투자", meaning:"「큰돈은 기다림에 있다」로 널리 퍼진 말의 확인된 원문. 기다릴 줄 아는 것 자체가 경쟁력.", p:"munger", src:"2004 UC 샌타바버라 강연" },
   { text:"더 보탤 말이 없습니다. (I have nothing to add.)", author:"찰리 멍거", cat:"단순함·상식의 힘", meaning:"수십 년 주총의 상징이 된 한마디. 필요 없는 말은 하지 않는 멍거다운 짧음.", p:"munger", src:"버크셔 주총 — 버핏의 긴 답변 뒤 늘 하던 말" },
-  { text:"「나는 모른다」라고 말할 줄 아는 것이 지혜의 시작이다.", author:"찰리 멍거", cat:"공부·이해의 중요성", meaning:"모르는 걸 인정해야 배울 수 있고, 모르는 데 돈을 걸지 않게 된다.", p:"munger", unsure:"멍거 말로 돌지만 원문을 못 찾음. 비슷한 말은 소크라테스 이래 여러 사람이 했음 (멍거가 실제로 한 말은 추모편의 「서류함 세 개 — 너무 어려움」)" },
+  { text:"「나는 모른다」라고 말할 줄 아는 것이 지혜의 시작이다.", author:"찰리 멍거", cat:"공부·이해의 중요성", meaning:"모르는 걸 인정해야 배울 수 있고, 모르는 데 돈을 걸지 않게 된다.", p:"munger", unsure:"멍거 말로 돌지만 원문을 못 찾음. 비슷한 말은 소크라테스 이래 여러 사람이 했음 (멍거가 실제로 한 말은 멍거 탭의 「서류함 세 개 — 너무 어려움」)" },
   { text:"실수를 했으면 변명하지 말고 바로 인정하고, 배우고, 넘어가라.", author:"찰리 멍거", cat:"성공 투자자의 습관", meaning:"실수를 숨기면 같은 실수를 반복한다.", p:"munger", unsure:"멍거의 생각을 요약한 말로 보이며 이 문장 그대로의 원문은 못 찾음" },
   // ── 맺음말: 버핏의 마지막 주주 편지 ──
   { text:"위대함은 큰돈이나 큰 명성, 정부의 큰 권력을 쌓는 데서 오지 않는다. 누군가를 도울 때 당신은 세상을 돕는 것이다. 친절은 돈이 들지 않지만, 값을 매길 수 없다.", author:"워런 버핏", cat:"삶의 태도", meaning:"60년 동안 주주에게 편지를 써 온 버핏이 CEO에서 물러나며 남긴 맺음말.", p:"buffett", src:"2025.11 추수감사절 편지(CEO로서 마지막 주주 편지)", end:true }
@@ -433,42 +436,57 @@ function render(){
 function changeDay(delta){ viewOffset+=delta; render(); }
 
 let currentCat='전체';
-// 153: 인물편 탭 두 개(주제 탭 앞). 추모편 = 버핏·멍거 중 출처 확인된 것만, 불확실 = unsure 달린 것만
-const TRIBUTE='🕯 버핏·멍거 추모편', UNSURE='🤔 출처 불확실';
-function getCategories(){ const cats=['전체',TRIBUTE,UNSURE]; quotes.forEach(q=>{if(q.cat&&!cats.includes(q.cat))cats.push(q.cat);}); return cats; }
-function tributeHtml(){
-  const ok=q=>q.p&&!q.unsure;
-  const b=quotes.filter(q=>ok(q)&&q.p==='buffett'&&!q.end), m=quotes.filter(q=>ok(q)&&q.p==='munger'), end=quotes.filter(q=>ok(q)&&q.end);
-  return '<div class="tribute-head"><div class="th-title">🕯 워런 버핏 · 찰리 멍거를 기리며</div>'
-    +'<div class="th-years">워런 버핏 1930.8.30 – 2026.12.1 (96세) · 버크셔 해서웨이 60년<br>찰리 멍거 1924.1.1 – 2023.11.28 (99세) · 버크셔 부회장</div>'
-    +'<div class="th-desc">두 사람이 실제로 쓰고 말한 것만 모았습니다 — 주주서한·주총·강연·인터뷰로 출처가 확인된 말이고, 카드마다 출처를 적었습니다. 그 사람 말로 알려졌지만 원문을 못 찾은 것은 「'+UNSURE+'」 탭에 따로 두었고, 다른 사람 말로 확인된 것(피터 린치·속담 등)은 뺐습니다.</div></div>'
-    +'<div class="section-head">워런 버핏 ('+(b.length+end.length)+'개)</div>'+b.map(cardHtml).join('')
-    +'<div class="section-head">찰리 멍거 ('+m.length+'개)</div>'+m.map(cardHtml).join('')
-    +(end.length?'<div class="section-head">✉️ 맺음말 — 버핏의 마지막 주주 편지</div>'+end.map(cardHtml).join(''):'');
+// 153: 인물별 탭(주제 탭 앞). 인물을 늘릴 땐 PEOPLE에 한 줄 + quotes 줄에 p:'id'·src(출처) 또는 unsure(왜 불확실)
+// 인물 탭 = 그 인물 중 출처 확인된 것만(src), 「출처 불확실」 탭 = unsure 달린 것만(인물별로 묶음). 다른 사람 말로 확인된 건 넣지 않음
+const PEOPLE=[
+  {id:'buffett', name:'워런 버핏', life:'1930.8.30 – 2026.12.1', role:'버크셔 해서웨이 회장 · 1965년부터 60년 경영', endHead:'✉️ 마지막 주주 편지에서 (2025.11)'},
+  {id:'munger',  name:'찰리 멍거', life:'1924.1.1 – 2023.11.28', role:'버크셔 해서웨이 부회장 · 버핏의 동업자'},
+];
+const UNSURE='🤔 출처 불확실';
+const personTab=pp=>'👤 '+pp.name;
+function getCategories(){ const cats=['전체'].concat(PEOPLE.map(personTab),[UNSURE]); quotes.forEach(q=>{if(q.cat&&!cats.includes(q.cat))cats.push(q.cat);}); return cats; }
+function personHtml(pp){
+  const mine=quotes.filter(q=>q.p===pp.id&&!q.unsure), main=mine.filter(q=>!q.end), end=mine.filter(q=>q.end);
+  const nu=quotes.filter(q=>q.p===pp.id&&q.unsure).length;
+  return '<div class="person-head"><div class="ph-name">'+pp.name+'</div>'
+    +'<div class="ph-life">'+pp.life+' · '+pp.role+'</div>'
+    +'<div class="ph-desc">주주서한·주총·강연·인터뷰로 출처가 확인된 말만 모았습니다. 카드마다 출처를 적었습니다.'
+    +(nu?' '+pp.name+' 말로 알려졌지만 원문을 못 찾은 '+nu+'개는 「'+UNSURE+'」 탭에 있습니다.':'')+'</div></div>'
+    +'<div class="section-head">'+pp.name+' ('+mine.length+'개)</div>'+main.map(cardHtml).join('')
+    +(end.length?'<div class="section-head">'+(pp.endHead||'맺음말')+'</div>'+end.map(cardHtml).join(''):'');
 }
 function unsureHtml(){
   const u=quotes.filter(q=>q.unsure);
-  return '<div class="unsure-head"><b>유명하지만 원문을 못 찾은 말</b> — 그 사람 말로 널리 알려졌지만 주주서한·주총·강연·인터뷰 원문을 찾지 못한 것만 모았습니다. 틀린 말이라는 뜻이 아니라 「그 사람이 이렇게 말했다」고 확인할 수 없다는 뜻입니다. 카드 아래에 왜 불확실한지 적었습니다.</div>'
-    +'<div class="section-head">'+UNSURE+' ('+u.length+'개)</div>'+u.map(cardHtml).join('');
+  let html='<div class="unsure-head"><b>유명하지만 원문을 못 찾은 말</b> — 그 사람 말로 널리 알려졌지만 주주서한·주총·강연·인터뷰 원문을 찾지 못한 것만 모았습니다. 틀린 말이라는 뜻이 아니라 「그 사람이 이렇게 말했다」고 확인할 수 없다는 뜻입니다. 카드 아래에 왜 불확실한지 적었습니다. 다른 사람 말로 확인된 것은 아예 넣지 않았습니다.</div>';
+  PEOPLE.forEach(pp=>{ const x=u.filter(q=>q.p===pp.id); if(x.length) html+='<div class="section-head">'+pp.name+' ('+x.length+'개)</div>'+x.map(cardHtml).join(''); });
+  const etc=u.filter(q=>!PEOPLE.some(pp=>pp.id===q.p)); if(etc.length) html+='<div class="section-head">그 밖 ('+etc.length+'개)</div>'+etc.map(cardHtml).join('');
+  return html;
 }
 function renderAll(){
   document.getElementById('catTabs').innerHTML=getCategories().map(c=>'<div class="tab '+(c===currentCat?'active':'')+'" onclick="selectCat(\''+c+'\')">'+c+'</div>').join('');
-  let html;
-  if(currentCat===TRIBUTE) html=tributeHtml();
+  let html; const pp=PEOPLE.find(x=>personTab(x)===currentCat);
+  if(pp) html=personHtml(pp);
   else if(currentCat===UNSURE) html=unsureHtml();
   else { const filtered=currentCat==='전체'?quotes:quotes.filter(q=>q.cat===currentCat);
     html='<div class="section-head">'+currentCat+' ('+filtered.length+'개)</div>'+filtered.map(cardHtml).join(''); }
   document.getElementById('allQuotes').innerHTML=html;
 }
 function selectCat(c){ currentCat=c; renderAll(); }
-// 위 바로가기·주소 #tribute / #unsure 로 그 탭 열기
+// 위 바로가기·주소 #buffett·#munger(인물 id)·#unsure 로 그 탭 열기
 function openTab(c){
   currentCat=c; renderAll();
   const el=document.getElementById('allSection'); el.style.display='block';
   document.getElementById('allToggle').textContent='🔼 접기';
   document.getElementById('catTabs').scrollIntoView({behavior:'smooth',block:'start'});
 }
-function openFromHash(){ if(location.hash==='#tribute') openTab(TRIBUTE); else if(location.hash==='#unsure') openTab(UNSURE); }
+function openFromHash(){
+  const id=location.hash.slice(1), pp=PEOPLE.find(x=>x.id===id);
+  if(pp) openTab(personTab(pp)); else if(id==='unsure') openTab(UNSURE);
+}
+(function(){ const box=document.getElementById('personLinks');
+  box.innerHTML=PEOPLE.map(pp=>'<a href="#'+pp.id+'">👤 '+pp.name+'</a>').join('')+'<a href="#unsure">🤔 출처 불확실한 명언</a>';
+  box.addEventListener('click',e=>{ const a=e.target.closest('a'); if(a&&a.getAttribute('href')===location.hash){ e.preventDefault(); openFromHash(); } });
+})();
 window.addEventListener('hashchange',openFromHash);
 function toggleAll(){
   const el=document.getElementById('allSection'), toggle=document.getElementById('allToggle');
