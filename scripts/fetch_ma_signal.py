@@ -102,23 +102,9 @@ def load_stock_list():
 
 # ── KIS API ──
 def get_access_token():
-    url = f'{KIS_BASE}/oauth2/tokenP'
-    body = json.dumps({
-        'grant_type': 'client_credentials',
-        'appkey': KIS_APP_KEY,
-        'appsecret': KIS_APP_SECRET,
-    }).encode('utf-8')
-    req = urllib.request.Request(url, data=body, headers={
-        'Content-Type': 'application/json; charset=UTF-8',
-    })
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode('utf-8'))
-    token = data.get('access_token', '')
-    if not token:
-        print(f'❌ 토큰 발급 실패: {data}')
-        sys.exit(1)
-    print('🔑 토큰 발급 완료')
-    return token
+    """(153) 토큰 발급 — scripts/kis_token.py 공통(실패하면 65초 쉬고 최대 3번)."""
+    import kis_token
+    return kis_token.issue_token(KIS_BASE, KIS_APP_KEY, KIS_APP_SECRET)
 
 
 def fetch_weekly_bars(token, code):

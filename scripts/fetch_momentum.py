@@ -67,36 +67,9 @@ def safe_float(v):
 
 # ── KIS API ──
 def get_access_token():
-    url = f'{KIS_BASE}/oauth2/tokenP'
-    body = json.dumps({
-        'grant_type': 'client_credentials',
-        'appkey':     KIS_APP_KEY,
-        'appsecret':  KIS_APP_SECRET,
-    }).encode('utf-8')
-    req = urllib.request.Request(url, data=body, headers={
-        'Content-Type': 'application/json; charset=UTF-8',
-    })
-    # 096: 금요일 21:00에 --monthly·--weekly 두 줄이 같이 돌아 KIS 토큰 발급(1분 1회 제한)이 부딪힘
-    #      → 실패하면 65초 쉬고 최대 3번 (11/13 주간 누락)
-    for i in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                data = json.loads(resp.read().decode('utf-8'))
-            token = data.get('access_token', '')
-            if token:
-                print('🔑 토큰 발급 완료')
-                return token
-            err = data
-        except Exception as e:
-            err = e
-            if hasattr(e, 'read'):
-                try: err = f'{e} {e.read().decode("utf-8")[:200]}'
-                except Exception: pass
-        print(f'⚠ 토큰 발급 실패 {i+1}/3: {err}')
-        if i < 2:
-            time.sleep(65)
-    print('❌ 토큰 발급 실패 (3번)')
-    sys.exit(1)
+    """(153) 토큰 발급 — scripts/kis_token.py 공통(실패하면 65초 쉬고 최대 3번)."""
+    import kis_token
+    return kis_token.issue_token(KIS_BASE, KIS_APP_KEY, KIS_APP_SECRET)
 
 
 def fetch_daily_prices(token, code, days=50):
