@@ -120,6 +120,7 @@ body.sf-dark .hh-share div.top{border-color:#f87171!important}body.sf-dark .hh-s
 .hh-bar{height:8px;background:#10b981;border-radius:4px;min-width:2px}
 .hh-tbl td.bar{width:20%;min-width:80px}
 .hh-tbl tr.tot td{background:#eef2f7;font-weight:700}
+.hh-tbl tr.subr td{color:#6b7280;font-size:12px}.hh-tbl tr.subr td:first-child{padding-left:22px}
 .hh-tbl th.sort{cursor:pointer}.hh-tbl th.sort:hover{text-decoration:underline}
 .hh-stack{display:flex;height:22px;border-radius:5px;overflow:hidden;margin:6px 0 4px;font-size:11px;color:#fff;font-weight:700}
 .hh-stack div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
@@ -133,6 +134,7 @@ body.sf-dark .hh-plain h3{color:#85b5e0!important}
 body.sf-dark .hh-ctl{color:#c4cfdb!important}
 body.sf-dark .hh-ctl select{background:#1e242e!important;color:#e5e7eb!important;border-color:#2c333f!important}
 body.sf-dark .hh-tbl tr.tot td{background:#1e2a38!important}
+body.sf-dark .hh-tbl tr.subr td{color:#9aa6b4!important}
 body.sf-dark .hh-legend{color:#a9b5c3!important}
 body.sf-dark .yr-btn{background:#1e2a38!important;color:#85b5e0!important;border-color:#2c3e52!important}
 body.sf-dark .yr-btn.active{background:#1F4E78!important;color:#fff!important;border-color:#1F4E78!important}
@@ -660,6 +662,8 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
     gs.addEventListener('change', groupView); ms.addEventListener('change', groupView);
     groupView(); regionView(); incomeView();
   }
+  // (154) 공식 통계표에서 「 · 」로 들여쓴 세부 줄 — 위 칸에 포함된 부분(39세이하 = 29세이하 + 30~39세, 65세이상 ⊂ 60세이상)
+  const HH_SUB = { '가구주연령대별|29세이하': 1, '가구주연령대별|30~39세': 1, '가구주연령대별|65세이상': 1 };
   function groupView(){
     const X = D.detail, g = document.getElementById('hhGSel').value, k = document.getElementById('hhMSel').value;
     const m = X.metrics.find(x => x[0] === k), t = m[2], ys = Object.keys(X.gvals).sort(), yl = ys[ys.length - 1], yp = ys[ys.length - 2];
@@ -674,13 +678,13 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
     items.forEach((key, i) => {
       const cur = get(yl, key) || {}, prv = get(yp, key) || {}, base = X.gvals[yl][key] || {};
       const nm = key.split('|')[1];
-      h += '<tr' + (i === 0 ? ' class="tot"' : '') + '><td>' + nm + '</td><td>' + (base.hh_pct != null ? base.hh_pct.toFixed(1) + '%' : '') + '</td>'
+      h += '<tr' + (i === 0 ? ' class="tot"' : HH_SUB[key] ? ' class="subr"' : '') + '><td>' + (HH_SUB[key] ? '└ ' : '') + nm + '</td><td>' + (base.hh_pct != null ? base.hh_pct.toFixed(1) + '%' : '') + '</td>'
         + ys.map(y => '<td>' + fmt((get(y, key) || {}).avg) + '</td>').join('')
         + '<td>' + (cur.avg != null && prv.avg != null ? (isR ? chg(cur.avg, prv.avg, 'p') : chg(cur.avg, prv.avg)) : '') + '</td>'
         + '<td class="bar">' + (i ? '<div class="hh-bar" style="width:' + Math.max(1, Math.abs(cur.avg || 0) / maxv * 100).toFixed(0) + '%"></div>' : '') + '</td>'
         + (t === 'a' ? '<td>' + (cur.rate != null ? cur.rate.toFixed(1) + '%' : '-') + '</td>' : '') + (t !== 'r' ? '<td>' + fmt(cur.med) + '</td>' : '') + '</tr>';
     });
-    h += '</tbody></table></div><div class="hh-note">※ 단위: 억·만원. ' + (isI ? '소득류 열의 연도는 <b>소득 연도</b>(조사 전 해). ' : '연도는 조사 연도(3월 말 기준). ') + (t === 'a' ? '평균은 전체 가구(없는 가구 0 포함), 중앙값은 보유 가구 기준. ' : '') + (k === 'net' ? '순자산 중앙값은 전체 가구 기준. ' : '') + '막대는 ' + (isI ? yl - 1 : yl) + ' 평균 크기. 표본이 적은 칸(예: 29세 이하 일부 항목)은 해마다 흔들릴 수 있습니다.</div>';
+    h += '</tbody></table></div><div class="hh-note">※ 단위: 억·만원. ' + (isI ? '소득류 열의 연도는 <b>소득 연도</b>(조사 전 해). ' : '연도는 조사 연도(3월 말 기준). ') + (t === 'a' ? '평균은 전체 가구(없는 가구 0 포함), 중앙값은 보유 가구 기준. ' : '') + (k === 'net' ? '순자산 중앙값은 전체 가구 기준. ' : '') + (X.groups[g].some(i => HH_SUB[g + '|' + i]) ? '<b>└ 줄은 바로 위 칸에 들어 있는 세부</b>(공식 통계표 그대로 — 39세 이하 = 29세 이하 + 30~39세, 65세 이상은 60세 이상의 일부)라 가구 비율을 더하면 100%를 넘습니다. ' : '') + '막대는 ' + (isI ? yl - 1 : yl) + ' 평균 크기. 표본이 적은 칸(예: 29세 이하 일부 항목)은 해마다 흔들릴 수 있습니다.</div>';
     document.getElementById('hhGOut').innerHTML = h;
   }
   function stack(vals, labels, colors){
