@@ -16,6 +16,7 @@
  *   sfFxUsd(cb, days)    원달러 매매기준율(수출입은행, 공개 API /api/rates/exchange) 일별 → cb(rows) / 못 읽으면 cb(null)
  *                        rows = 날짜 오름차순 [{price_date, usd}] — /stock-tools/kal/ 월·분기 평균 표 환율 칸 (155)
  *   쓰는 곳 더: /rates/ 환율 표 월평균·분기평균 (sfPeriodAvg, 155)
+ *   <div data-sf-oil-timing></div>  두면 「두바이·항공유 값은 언제 나오나」 접힌 설명을 채움(155 — /dashboard/#oil, 🔒 /kal/). 글은 아래 TIMING 한 곳
  */
 (function () {
   var API = 'https://swingfarmer.duckdns.org/api/oil-intl';
@@ -81,6 +82,24 @@
     return out;
   };
   window.sfOilAvg = function (rows, mode, keys) { return window.sfPeriodAvg(rows, mode, keys, 'price_date'); };
+
+  // (155) 두바이·항공유 값이 나오는 시각 — Platts 마감 시각은 S&P Global 기사로 확인, 오피넷 게시 시각은 우리 VM 감시 로그(11/25~28)
+  var TIMING =
+    '<details style="margin-top:10px;font-size:12px;line-height:1.7"><summary style="cursor:pointer;font-weight:600">🕔 두바이·항공유 값은 언제 나오나 (한국 시간)</summary>' +
+    '<table style="border-collapse:collapse;width:100%;margin-top:6px">' +
+    '<tr><th style="text-align:left;padding:4px 6px;border-bottom:1px solid rgba(128,128,128,.35)">단계</th><th style="text-align:left;padding:4px 6px;border-bottom:1px solid rgba(128,128,128,.35)">한국 시간</th><th style="text-align:left;padding:4px 6px;border-bottom:1px solid rgba(128,128,128,.35)">내용</th></tr>' +
+    [['① 그날 값 확정', '당일 <b>17:30</b><br>(싱가포르 16:30)', '플래츠(Platts) 싱가포르 장 마감 평가(MOC) 시각 기준으로 그날 두바이·항공유(등유) 값이 정해짐. 새 호가 마감은 17:15(싱가포르 16:15)'],
+     ['② 유료 단말기', '당일 저녁 (18:30~19:00쯤 — 미확인)', '블룸버그·플래츠 구독 기관(정유사·증권사·언론)'],
+     ['③ 무료 공개 (오피넷)', '다음 날 <b>08:45~09:00</b>쯤', '한국석유공사 오피넷에 전날 값으로 올라옴(화~토). 우리 감시 기록: 11/25·26 08:46~09:00, 11/27·28 08:49'],
+     ['④ 이 사이트', '③ 뒤 1분 안쪽', 'VM이 화~토 08:45~09:10 1분마다 오피넷을 보고(뒤로는 15분마다) 받자마자 DB → /today/·/dashboard/#oil·🔒 /kal/ (로그인일 때만) + 텔레그램 봇1']]
+      .map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="padding:4px 6px;border-bottom:1px solid rgba(128,128,128,.2);vertical-align:top;text-align:left;white-space:normal">' + c + '</td>'; }).join('') + '</tr>'; }).join('') +
+    '</table><div style="margin-top:6px;opacity:.8">→ 국내 장중(09:00~15:30)에 무료로 볼 수 있는 건 <b>전날</b> 값까지. 그날 값은 17:30에 정해지지만 유료로만 보이고, 무료로는 다음 날 아침. ' +
+    '싱가포르 공휴일(평일)엔 평가가 없어 값이 비어 있음(「-」). 금요일 값은 토요일 아침에 올라오고, 월요일 아침엔 새 값이 없음(월요일 값은 화요일 아침).</div></details>';
+  function fillTiming() {
+    var els = document.querySelectorAll('[data-sf-oil-timing]');
+    for (var i = 0; i < els.length; i++) if (!els[i].innerHTML) els[i].innerHTML = TIMING;
+  }
+  if (typeof document === 'undefined') {} else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fillTiming); else fillTiming();
 
   var fxCache = {};
   window.sfFxUsd = function (cb, days) {
