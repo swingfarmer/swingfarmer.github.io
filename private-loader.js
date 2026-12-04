@@ -22,8 +22,12 @@ const auth = getAuth(app);
 window.sfPrivateFetch = async function (path) {
   const u = auth.currentUser;
   if (!u) throw new Error('로그인 필요');
-  const t = await u.getIdToken();
-  return fetch(API + encodeURIComponent(path), { headers: { Authorization: 'Bearer ' + t }, cache: 'no-store' });
+  const get = async (force) => fetch(API + encodeURIComponent(path), {
+    headers: { Authorization: 'Bearer ' + await u.getIdToken(force) }, cache: 'no-store' });
+  let r = await get(false);
+  // (152) 401 = 서버가 토큰 확인 실패(만료 직전·서버 시계 등) → 새 토큰으로 한 번만 다시
+  if (r.status === 401) r = await get(true);
+  return r;
 };
 
 function pagePath() {
@@ -47,7 +51,9 @@ onAuthStateChanged(auth, async (user) => {
   msg('불러오는 중…');
   try {
     const r = await window.sfPrivateFetch(pagePath());
-    if (r.status === 401 || r.status === 403) { msg('관리자 계정이 아닙니다. (' + (user.email || '') + ')', true); return; }
+    // (152) 401 = 로그인 확인(토큰) 실패, 403 = 로그인은 됐지만 관리자 목록에 없는 계정 — 글을 나눔
+    if (r.status === 401) { msg('로그인 확인에 실패했습니다 (401). F5로 새로고침해 보세요.<br><small>계속되면 서버의 토큰 확인 문제입니다 — 계정 문제가 아닙니다.</small>', true); return; }
+    if (r.status === 403) { msg('관리자 계정이 아닙니다 (403). (' + (user.email || '') + ')', true); return; }
     if (r.status === 404) { msg('문서를 찾을 수 없습니다: ' + pagePath()); return; }
     if (!r.ok) { msg('서버 오류 (' + r.status + ') — VM이 꺼져 있을 수 있습니다.'); return; }
     const html = await r.text();

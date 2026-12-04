@@ -100,7 +100,7 @@ def _fetch_google_certs():
         _certs_cache['expires'] = now + 3600
         return data
     except Exception as e:
-        print(f'⚠ Google certs fetch 실패: {e}')
+        print(f'⚠ Google certs fetch 실패: {e}', flush=True)
         return _certs_cache['certs']  # 기존 캐시 반환
 
 def verify_firebase_token(id_token):
@@ -112,7 +112,7 @@ def verify_firebase_token(id_token):
             id_token, google_requests.Request(), audience=FIREBASE_PROJECT_ID)
         return claims.get('sub')
     except Exception as e:
-        print(f'⚠ 토큰 검증 실패: {e}')
+        print(f'⚠ 토큰 검증 실패: {e}', flush=True)
         return None
 
 def require_auth(f):
