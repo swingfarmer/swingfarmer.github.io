@@ -121,6 +121,11 @@ body.sf-dark .hh-share div.top{border-color:#f87171!important}body.sf-dark .hh-s
 .hh-tbl td.bar{width:20%;min-width:80px}
 .hh-tbl tr.tot td{background:#eef2f7;font-weight:700}
 .hh-tbl tr.subr td{color:#6b7280;font-size:12px}.hh-tbl tr.subr td:first-child{padding-left:22px}
+.nb-pane{display:none}.nb-pane.active{display:block}
+.nb-why{margin-top:12px;font-size:12.5px;line-height:1.75;background:#f5f3ff;border:1px solid #c7d2fe;border-radius:8px;padding:10px 14px}
+.nb-why b.v{color:#4f46e5}
+body.sf-dark .nb-why{background:#1d1b33!important;border-color:#3a3870!important;color:#d6dbe2!important}
+body.sf-dark .nb-why b.v{color:#a5b4fc!important}
 .hh-tbl th.sort{cursor:pointer}.hh-tbl th.sort:hover{text-decoration:underline}
 .hh-stack{display:flex;height:22px;border-radius:5px;overflow:hidden;margin:6px 0 4px;font-size:11px;color:#fff;font-weight:700}
 .hh-stack div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
@@ -487,6 +492,25 @@ footer{text-align:center;margin-top:40px;color:#999;font-size:12px}
     <div class="hh-subpane" id="hhS-income"><div id="hhIOut"></div></div>
   </div>
 
+  <!-- 154: 국민대차대조표 (가계 및 비영리단체) — /data/wealth/nbs.json (sf-private handoff/src/154_nbs/build_json.py) -->
+  <div class="report-block" style="border-left:4px solid #6366f1">
+    <h2>🏦 국민대차대조표 — 가계 순자산 총량 (한국은행·국가데이터처)</h2>
+    <div class="publisher">국가데이터처·한국은행 공동 · 매년 7월 하순 발표 (전년 말 기준, 최근 2년은 잠정)</div>
+    <div class="brief">
+      📌 가계금융복지조사가 <b>「가구끼리 어떻게 나뉘어 있나(분포)」</b>라면, 이건 <b>「나라 전체 가계가 가진 재산이 얼마인가(총량)」</b>. 1인당·가구당 숫자는 총량을 인구·가구 수로 나눈 평균이라 분포(중앙값·상위 몇 %)는 안 보임.
+    </div>
+    <a class="main-link" href="https://mods.go.kr/board.es?mid=a10301010000&bid=a103010100" target="_blank">🏠 국가데이터처 보도자료</a>
+    <a class="main-link" href="https://ecos.bok.or.kr/" target="_blank">📈 한국은행 ECOS (시계열)</a>
+    <div class="sub-switch" id="nbSubs">
+      <button class="sub-btn active" data-nb="sum">📊 요약·구성</button>
+      <button class="sub-btn" data-nb="bs">📋 대차대조표</button>
+      <button class="sub-btn" data-nb="house">🗺 시도별 주택 시가총액</button>
+    </div>
+    <div class="nb-pane active" id="nbP-sum"><div class="hh-wait">불러오는 중…</div></div>
+    <div class="nb-pane" id="nbP-bs"></div>
+    <div class="nb-pane" id="nbP-house"></div>
+  </div>
+
 </div>
 
 <!-- ====== 국외 ====== -->
@@ -760,6 +784,69 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
     render(ys[0]); trend(); initDetail();
   }).catch(e => { document.getElementById('hhPane').innerHTML = '<div class="hh-wait">⚠ 자료를 못 읽었습니다 — 새로고침해 보세요.</div>'; });
   document.getElementById('hhMine').addEventListener('input', mine);
+})();
+// 154: 국민대차대조표 — 가계 및 비영리단체 (/data/wealth/nbs.json, 조원 · 시도별 주택 10억원 · 1인당·가구당 만원)
+(function(){
+  const jo = v => { const a = Math.abs(v), s = v < 0 ? '-' : ''; if (a >= 1e4) { const k = Math.floor(a / 1e4), r = Math.round((a - k * 1e4) * 10) / 10; return s + k + '경' + (r ? ' ' + sfNum(r, '~1') + '조' : ''); } return s + sfNum(a, a < 100 ? '~1' : 0) + '조'; };
+  const man = m => sfKor(m * 1e4, 'man');
+  const pc = (a, b) => (a / b - 1) * 100;
+  const cg = (d, u) => '<span class="' + (d > 0 ? 'up' : d < 0 ? 'dn' : '') + '">' + (d > 0 ? '+' : '') + d.toFixed(1) + (u || '%') + '</span>';
+  const sg = v => '<span class="' + (v > 0 ? 'up' : v < 0 ? 'dn' : '') + '">' + (v > 0 ? '+' : '') + jo(v) + '</span>';
+  document.querySelectorAll('#nbSubs .sub-btn').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#nbSubs .sub-btn').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.nb-pane').forEach(p => p.classList.toggle('active', p.id === 'nbP-' + b.dataset.nb));
+  }));
+  const v = '?v=' + Date.now().toString().slice(0, -5);
+  Promise.all([fetch('/data/wealth/nbs.json' + v).then(r => r.json()), fetch('/data/wealth/hh_survey.json' + v).then(r => r.json()).catch(() => null)]).then(([N, H]) => {
+    const L = N.last, Y = N.years, c = Y[L], p = Y[L - 1], P = N.per, pz = y => N.prelim.indexOf(+y) >= 0 ? 'p' : '';
+    const nf = o => o.fin - o.debt;
+    const card = (k, val, d, cls, sub) => '<div class="hh-card' + (cls === 'net' ? ' net' : '') + '"><div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + val + '</div><div class="d">' + d + (sub ? '<br>' + sub : '') + '</div></div>';
+    let h = '<div class="hh-box" style="background:#eef2ff;border-color:#6366f1"><h3 style="color:#4f46e5">💰 ' + L + '년 말 가계 및 비영리단체 (' + N.release + ' 발표, 잠정)</h3>'
+      + '<p class="hh-sub">가계 = 가계 + 개인사업자(민간 비법인기업) + 가계에 봉사하는 비영리단체(종교·학교·복지단체 등) · 자산은 시가 추정</p><div class="hh-cards">'
+      + card('가계 순자산 총액', jo(c.net), '전년 ' + jo(p.net) + ' → <b>' + cg(pc(c.net, p.net)) + '</b>', 'net')
+      + card('1인당 가계 순자산', man(P.capita[L]), '전년 ' + man(P.capita[L - 1]) + ' → <b>' + cg(pc(P.capita[L], P.capita[L - 1])) + '</b>', '', '약 ' + P.capita_usd[L] + '만 달러 (' + L + '년 평균 ' + sfNum(P.fx) + '원)')
+      + card('가구당 가계 순자산', man(P.hh[L]), '전년비 <b>' + cg(P.hh_rate[L]) + '</b> (전년 ' + cg(P.hh_rate[L - 1]) + ')')
+      + card('순금융자산 (금융자산 − 부채)', jo(nf(c)), '전년 ' + jo(nf(p)) + ' → <b>' + cg(pc(nf(c), nf(p))) + '</b>')
+      + '</div>';
+    const C = N.comp, CL = ['#6366f1', '#a5b4fc', '#0ea5e9', '#10b981', '#f59e0b'], CN = ['주택', '주택 외 비금융(토지·건물 등)', '현금·예금', '보험·연금 등 기타 금융', '주식·펀드'];
+    const cv = [C.house, C.nonfin_other, C.cash, C.ins_other, C.equity], tot = cv.reduce((a, b) => a + b, 0);
+    h += '<div class="hh-sec"><h4>🧱 순자산 구성 (' + L + '년 말, 순자산 = 100)</h4><div class="hh-stack">' + cv.map((x, i) => '<div style="width:' + (x / tot * 100) + '%;background:' + CL[i] + '" title="' + CN[i] + ' ' + x + '%">' + (x >= 9 ? x + '%' : '') + '</div>').join('') + '</div>'
+      + '<div class="hh-legend">' + CN.map((n, i) => '<span><i style="background:' + CL[i] + '"></i>' + n + ' ' + cv[i] + '%</span>').join('') + '<span>부채 <b class="dn">' + C.debt + '%</b></span></div>'
+      + '<div class="hh-note">※ 보도자료 참고 3 구성비(순자산 대비). 자산 비중 합 ' + tot.toFixed(1) + '% − 부채 ' + (-C.debt) + '% = 100%. 부채 비중은 표의 부채 ÷ 순자산으로 계산. 주택 ' + C.house + '% ≈ 통계표 3 주거용 건물 + 부속토지 ' + jo(N.hh_house) + ' (대조함).</div></div>';
+    const F = N.flows, fy = [L - 1, L];
+    const FR = [['equity', '주식·펀드'], ['cash', '현금·예금'], ['ins', '보험·연금 준비금'], ['land', '토지(주택 부속토지 포함)'], ['build', '건물 등 건설자산'], ['debt', '부채 (늘면 순자산 −)'], ['net', '순자산']];
+    h += '<div class="hh-sec"><h4>📈 1년 동안 얼마나 늘었나 (조원)</h4><div class="table-scroll"><table class="hh-tbl"><thead><tr><th>항목</th>' + fy.map(y => '<th>' + y + '년 중</th>').join('') + '</tr></thead><tbody>'
+      + FR.map(([k, n]) => '<tr' + (k === 'net' ? ' class="tot"' : '') + '><td>' + n + '</td>' + fy.map(y => '<td>' + sg(F[y][k]) + '</td>').join('') + '</tr>').join('')
+      + '</tbody></table></div><div class="hh-note">※ 보도자료: 주택(건물+부속토지)은 ' + (L - 1) + '년 +246조 → ' + L + '년 +534조. ' + L + '년 증가 ' + jo(F[L].net) + ' 중 거래(새로 사고판 것) ' + jo(F[L].flow.tx) + ' · 가격 변동 등 ' + jo(F[L].flow.ntx) + '.</div></div>';
+    if (H && H.series) {
+      const s = H.series[H.series.length - 1];
+      h += '<div class="nb-why"><b>🤔 가계금융복지조사 가구 평균 순자산(' + s.y + '.3월 말 <b class="v">' + man(s.net) + '</b>)과 왜 다른가 — 가구당 <b class="v">' + man(P.hh[L]) + '</b>(' + L + '년 말)</b><br>'
+        + '① <b>대상</b>: 국민대차대조표는 가계에 <b>비영리단체</b>(종교·학교·복지단체 등) 재산까지 합친 값 — 데이터처도 이 때문에 조사상 평균과 차이가 난다고 밝힘<br>'
+        + '② <b>방식</b>: 가계금융복지조사는 가구가 답한 조사, 국민대차대조표는 여러 통계로 시가를 추정한 <b>나라 전체 총액</b>을 인구·가구 수로 나눈 값<br>'
+        + '③ <b>시점</b>: ' + L + '년 12월 말 vs ' + s.y + '년 3월 말<br>'
+        + '→ 두 숫자를 바로 견주지 말고 각자 추세로 볼 것. 「내가 상위 몇 %?」는 위 가계금융복지조사 칸에서.</div>';
+    }
+    h += '</div>';
+    document.getElementById('nbP-sum').innerHTML = h;
+    // 대차대조표 표
+    const ys = Object.keys(Y).sort();
+    const BR = [['nonfin', '비금융자산', 0], ['land', '토지', 1], ['build', '건물 등 건설자산', 1], ['fin', '금융자산', 0], ['cash', '현금·예금', 1], ['ins', '보험·연금 준비금', 1], ['equity', '주식·펀드', 1], ['bond', '채권', 1], ['debt', '부채', 0], ['loan', '대출금', 1], ['net', '순자산', 0], ['nf', '순금융자산 (금융자산 − 부채)', 0]];
+    const gv = (o, k) => k === 'nf' ? nf(o) : o[k];
+    let b = '<div class="hh-box hh-plain"><h3>📋 가계 및 비영리단체 대차대조표 — 각 해 말 (조원)</h3><p class="hh-sub">통계표 2 「제도부문별 대차대조표」 · p = 잠정 · └ 줄은 바로 위 칸에 들어 있는 세부(전부는 아님)</p>'
+      + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>항목</th>' + ys.map(y => '<th>' + y + pz(y) + '</th>').join('') + '<th>' + L + ' 전년비</th></tr></thead><tbody>'
+      + BR.map(([k, n, sub]) => '<tr' + (k === 'net' ? ' class="tot"' : sub ? ' class="subr"' : '') + '><td>' + (sub ? '└ ' : '') + n + '</td>' + ys.map(y => '<td>' + jo(gv(Y[y], k)) + '</td>').join('') + '<td>' + cg(pc(gv(c, k), gv(p, k))) + '</td></tr>').join('')
+      + '</tbody></table></div><div class="hh-note">※ 순자산 = 비금융자산 + 금융자산 − 부채 (엑셀 숫자로 맞는지 확인함). 가장 오래된 해(' + ys[0] + ')는 ' + ys[1] + '년 표의 기초 값. 2008년쯤부터 긴 추이는 한국은행 ECOS에서 받아 덧붙일 예정.</div></div>';
+    document.getElementById('nbP-bs').innerHTML = b;
+    // 시도별 주택 시가총액
+    const HS = N.housing, hy = HS.years, rows = HS.rows.slice(1).sort((a, b) => b.v[2] - a.v[2]), all = HS.rows[0];
+    const t1 = x => jo(Math.round(x / 1e3));
+    let s2 = '<div class="hh-box hh-plain"><h3>🗺 시도별 주택 시가총액 — 각 해 말</h3><p class="hh-sub">통계표 1.4 · 모든 주체(가계·법인·정부)가 가진 주택 · 건물 + 부속토지 시가 · ' + hy[2] + '년 금액 순 · 증가율이 전국보다 높으면 굵게</p>'
+      + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>시도</th>' + hy.map((y, i) => '<th>' + y + (i ? 'p' : '') + '</th>').join('') + '<th>비중 ' + hy[2] + '</th><th>' + hy[1] + ' 증가율</th><th>' + hy[2] + ' 증가율</th></tr></thead><tbody>'
+      + [all].concat(rows).map((r, i) => '<tr' + (i === 0 ? ' class="tot"' : '') + '><td>' + r.name + '</td>' + r.v.map(x => '<td>' + t1(x) + '</td>').join('') + '<td>' + r.share[2].toFixed(1) + '%</td>'
+        + [1, 2].map(j => { const z = cg(r.g[j]); return '<td>' + (i && r.g[j] > all.g[j] ? '<b>' + z + '</b>' : z) + '</td>'; }).join('') + '</tr>').join('')
+      + '</tbody></table></div><div class="hh-note">※ 수도권(서울·경기·인천) 비중 ' + hy[2] + '년 ' + (rows.filter(r => /서울|경기|인천/.test(r.name)).reduce((a, r) => a + r.share[2], 0)).toFixed(1) + '% (표 비중 합). 위 「가계 순자산」의 주택과 달리 법인·정부 보유분까지 포함.</div></div>';
+    document.getElementById('nbP-house').innerHTML = s2;
+  }).catch(e => { document.getElementById('nbP-sum').innerHTML = '<div class="hh-wait">⚠ 자료를 못 읽었습니다 — 새로고침해 보세요.</div>'; console.error(e); });
 })();
 </script>
 <script src="/common.js?v=28"></script>
