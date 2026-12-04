@@ -835,7 +835,15 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
     let b = '<div class="hh-box hh-plain"><h3>📋 가계 및 비영리단체 대차대조표 — 각 해 말 (조원)</h3><p class="hh-sub">통계표 2 「제도부문별 대차대조표」 · p = 잠정 · └ 줄은 바로 위 칸에 들어 있는 세부(전부는 아님)</p>'
       + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>항목</th>' + ys.map(y => '<th>' + y + pz(y) + '</th>').join('') + '<th>' + L + ' 전년비</th></tr></thead><tbody>'
       + BR.map(([k, n, sub]) => '<tr' + (k === 'net' ? ' class="tot"' : sub ? ' class="subr"' : '') + '><td>' + (sub ? '└ ' : '') + n + '</td>' + ys.map(y => '<td>' + jo(gv(Y[y], k)) + '</td>').join('') + '<td>' + cg(pc(gv(c, k), gv(p, k))) + '</td></tr>').join('')
-      + '</tbody></table></div><div class="hh-note">※ 순자산 = 비금융자산 + 금융자산 − 부채 (엑셀 숫자로 맞는지 확인함). 가장 오래된 해(' + ys[0] + ')는 ' + ys[1] + '년 표의 기초 값. 2008년쯤부터 긴 추이는 한국은행 ECOS에서 받아 덧붙일 예정.</div></div>';
+      + '</tbody></table></div><div class="hh-note">※ 순자산 = 비금융자산 + 금융자산 − 부채 (엑셀 숫자로 맞는지 확인함). 가장 오래된 해(' + ys[0] + ')는 ' + ys[1] + '년 표의 기초 값. </div></div>';
+    const S = N.series || {}, sy = Object.keys(S).sort().reverse();
+    if (sy.length) {
+      const sh = (a, o) => (a / (o.nonfin + o.fin) * 100).toFixed(1) + '%';
+      b += '<div class="hh-box hh-plain" style="margin-top:12px"><h3>📈 ' + sy[sy.length - 1] + '~' + sy[0] + ' 추이 — 각 해 말 (조원)</h3><p class="hh-sub">한국은행 ECOS 「제도부문별 대차대조표」 가계 및 비영리단체 · 겹치는 해는 위 표(통계편 엑셀)와 같은 숫자인지 확인함 · 비중 = 총자산(비금융 + 금융) 대비</p>'
+        + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>연말</th><th>순자산</th><th>전년비</th><th>비금융자산</th><th>금융자산</th><th>부채</th><th>주식·펀드</th><th>현금·예금</th><th>금융자산 비중</th><th>주식·펀드 비중</th><th>부채 ÷ 순자산</th></tr></thead><tbody>'
+        + sy.map((y, i) => { const o = S[y], q = S[sy[i + 1]]; return '<tr' + (i === 0 ? ' class="tot"' : '') + '><td>' + y + pz(y) + '</td><td>' + jo(o.net) + '</td><td>' + (q ? cg(pc(o.net, q.net)) : '') + '</td><td>' + jo(o.nonfin) + '</td><td>' + jo(o.fin) + '</td><td>' + jo(o.debt) + '</td><td>' + jo(o.equity) + '</td><td>' + jo(o.cash) + '</td><td>' + sh(o.fin, o) + '</td><td>' + sh(o.equity, o) + '</td><td>' + (o.debt / o.net * 100).toFixed(1) + '%</td></tr>'; }).join('')
+        + '</tbody></table></div><div class="hh-note">※ ' + sy[sy.length - 1] + '→' + sy[0] + ' 순자산 ' + (S[sy[0]].net / S[sy[sy.length - 1]].net).toFixed(2) + '배 (연평균 ' + ((Math.pow(S[sy[0]].net / S[sy[sy.length - 1]].net, 1 / (sy.length - 1)) - 1) * 100).toFixed(1) + '%, 명목). 1인당·가구당 추이는 인구·가구 수가 필요해 아직 안 넣음.</div></div>';
+    }
     document.getElementById('nbP-bs').innerHTML = b;
     // 시도별 주택 시가총액
     const HS = N.housing, hy = HS.years, rows = HS.rows.slice(1).sort((a, b) => b.v[2] - a.v[2]), all = HS.rows[0];
