@@ -2,7 +2,7 @@
 
 1단계 (표 찾기):     python3 scripts/nbs_probe.py
    → 이름에 「대차대조표」·「순자산」이 든 ECOS 통계표와, 그 표 안 「가계」 항목 코드를 출력
-2단계 (받아 저장):   python3 scripts/nbs_probe.py --save 통계표코드 항목코드1[/항목코드2] ...
+2단계 (받아 저장):   python3 scripts/nbs_probe.py --save 통계표코드 항목코드1[/항목코드2] ...   (154: 291Y505 'SEC04/*' = 가계 및 비영리단체 × 계정항목 전부)
    → ~/sf-private/data/raw/nbs/ecos_series.csv (연간 전 기간) — 비공개 레포에만. 출력은 개수·첫/끝 해만
 API 키: ~/.env_secrets ECOS_API_KEY (주소에 키가 들어가므로 주소는 출력하지 않음)
 """
@@ -50,6 +50,19 @@ def save(stat, items):
     out = os.path.expanduser('~/sf-private/data/raw/nbs/ecos_series.csv')
     os.makedirs(os.path.dirname(out), exist_ok=True)
     rows = []
+    # (154) 「SEC04/*」 = 앞 코드(제도부문) × 다른 분류(계정항목) 전부
+    full = []
+    for it in items:
+        if it.endswith('/*'):
+            first = it[:-2]
+            allit = call('StatisticItemList', 1, 2000, stat)
+            g1 = [i.get('GRP_NAME') for i in allit if i.get('ITEM_CODE') == first][:1]
+            others = [i.get('ITEM_CODE') for i in allit if g1 and i.get('GRP_NAME') != g1[0]]
+            print(' ', it, '→ 다른 분류 항목', len(others), '개')
+            full += [first + '/' + c for c in others]
+        else:
+            full.append(it)
+    items = full
     for it in items:
         codes = it.split('/')
         got = call('StatisticSearch', 1, 1000, stat, 'A', 1970, 2100, *codes)
