@@ -87,7 +87,7 @@ body.sf-dark .year-card.backup:hover{border-color:#d97706!important}
 .hh-me-row input{width:200px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px}
 .hh-me-out{margin-top:10px;font-size:14px;line-height:1.7}
 .hh-me-out b{color:#dc2626;font-size:17px}
-#hhMeInfo{display:none}
+#hhMeInfo,#hhGInfo{display:none}
 .hh-more{margin-top:12px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:8px 12px}
 .hh-more summary{cursor:pointer;font-weight:600;color:#1F4E78;font-size:13.5px}
 .hh-oldnote{font-size:12.5px;line-height:1.7;background:#fff7ed;border:1px dashed #f59e0b;border-radius:8px;padding:10px 12px;margin:10px 0;color:#7c2d12}
@@ -109,6 +109,31 @@ body.sf-dark .hh-oldnote{background:#2a2016!important;border-color:#7a5a20!impor
 body.sf-dark .hh-share div{background:#1e242e!important;border-color:#2c333f!important;color:#c4cfdb!important}
 body.sf-dark .hh-share div b{color:#85b5e0!important}
 body.sf-dark .hh-share div.top{border-color:#f87171!important}body.sf-dark .hh-share div.top b{color:#f87171!important}
+.sub-switch{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;padding-bottom:10px;border-bottom:1px dashed #cbd5e1}
+.sub-btn{border:1px solid #d1d5db;background:#fff;color:#374151;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.sub-btn.active{background:#059669;color:#fff;border-color:#059669}
+.hh-subpane{display:none}.hh-subpane.active{display:block}
+.hh-plain{background:#fff;border-color:#d1d5db}
+.hh-plain h3{color:#1F4E78}
+.hh-ctl{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:4px 0 12px}
+.hh-ctl select{padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;margin-left:4px;font-family:inherit}
+.hh-bar{height:8px;background:#10b981;border-radius:4px;min-width:2px}
+.hh-tbl td.bar{width:20%;min-width:80px}
+.hh-tbl tr.tot td{background:#eef2f7;font-weight:700}
+.hh-tbl th.sort{cursor:pointer}.hh-tbl th.sort:hover{text-decoration:underline}
+.hh-stack{display:flex;height:22px;border-radius:5px;overflow:hidden;margin:6px 0 4px;font-size:11px;color:#fff;font-weight:700}
+.hh-stack div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.hh-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#555}
+.hh-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+body.sf-dark .sub-switch{border-color:#2c333f!important}
+body.sf-dark .sub-btn{background:#1e242e!important;color:#c4cfdb!important;border-color:#2c333f!important}
+body.sf-dark .sub-btn.active{background:#047857!important;color:#fff!important;border-color:#047857!important}
+body.sf-dark .hh-plain{background:#1a2028!important;border-color:#2c333f!important}
+body.sf-dark .hh-plain h3{color:#85b5e0!important}
+body.sf-dark .hh-ctl{color:#c4cfdb!important}
+body.sf-dark .hh-ctl select{background:#1e242e!important;color:#e5e7eb!important;border-color:#2c333f!important}
+body.sf-dark .hh-tbl tr.tot td{background:#1e2a38!important}
+body.sf-dark .hh-legend{color:#a9b5c3!important}
 body.sf-dark .yr-btn{background:#1e2a38!important;color:#85b5e0!important;border-color:#2c3e52!important}
 body.sf-dark .yr-btn.active{background:#1F4E78!important;color:#fff!important;border-color:#1F4E78!important}
 body.sf-dark .hh-box{background:#132a22!important;border-color:#1f7a5a!important}
@@ -324,6 +349,14 @@ footer{text-align:center;margin-top:40px;color:#999;font-size:12px}
 
     <!-- 153: 연도 버튼·칸은 /data/wealth/hh_survey.json 으로 그림(새 해는 sf-private handoff/src/153_hh_survey/build_json.py로 json만 갱신) -->
     <div class="yr-switch" id="hhYears"></div>
+    <div class="sub-switch" id="hhSubs">
+      <button class="sub-btn active" data-sub="dist">📊 순자산 분포</button>
+      <button class="sub-btn" data-sub="group">🔎 가구 특성별</button>
+      <button class="sub-btn" data-sub="retire">🧓 노후 생활</button>
+      <button class="sub-btn" data-sub="region">🗺 시도별</button>
+      <button class="sub-btn" data-sub="income">💵 소득·분배</button>
+    </div>
+    <div class="hh-subpane active" id="hhS-dist">
     <div id="hhPane"><div class="hh-wait">불러오는 중…</div></div>
 
     <div class="hh-box hh-me">
@@ -433,7 +466,23 @@ footer{text-align:center;margin-top:40px;color:#999;font-size:12px}
       </p>
     </div>
     </details>
+    </div><!-- /hhS-dist -->
+
+    <div class="hh-subpane" id="hhS-group">
+      <div class="hh-box hh-plain">
+        <h3>🔎 가구 특성별로 나눠 보기 <span class="info-btn" onclick="toggleInfo('hhGInfo')">i</span></h3>
+        <div class="info-box" id="hhGInfo">통계표 1~10(가구 특성별 자산·부채·소득) 그대로입니다. <b>평균</b>은 전체 가구 기준(그 항목이 없는 가구는 0으로 셈), <b>보유율</b>은 그 항목을 가진 가구 비율, <b>중앙값</b>은 가진 가구만 놓고 본 가운데 값입니다. 소득·비소비지출·처분가능소득·원리금상환액은 <b>조사 전 해 1년치</b>(2026 조사 = 2025년 소득)입니다. 연령대·직업 등은 <b>가구주</b> 기준입니다.</div>
+        <div class="hh-ctl">
+          <label>나눌 기준 <select id="hhGSel"></select></label>
+          <label>볼 항목 <select id="hhMSel"></select></label>
+        </div>
+        <div id="hhGOut"></div>
+      </div>
     </div>
+
+    <div class="hh-subpane" id="hhS-retire"><div id="hhROut"></div></div>
+    <div class="hh-subpane" id="hhS-region"><div id="hhRgOut"></div></div>
+    <div class="hh-subpane" id="hhS-income"><div id="hhIOut"></div></div>
   </div>
 
 </div>
@@ -578,7 +627,7 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
     h += '</div><div class="hh-note">※ 10분위 = 순자산 상위 10% 가구가 전체 순자산에서 차지하는 몫. 지니계수는 0이면 완전 평등, 1이면 완전 불평등.</div></div></div>';
     document.getElementById('hhPane').innerHTML = h;
     document.getElementById('hhOld').style.display = y === '2025' ? '' : 'none';
-    mine();
+    mine(); if (D.detail) retireView();
   }
   function mine(){
     const out = document.getElementById('hhMeOut'), v = parseFloat(document.getElementById('hhMine').value);
@@ -598,11 +647,113 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
     S.forEach((s, i) => { const pr = S[i + 1]; h += '<tr><td>' + s.y + '</td><td>' + won(s.asset) + '</td><td>' + won(s.debt) + '</td><td>' + won(s.net) + '</td><td>' + (pr ? chg(s.net, pr.net) : '') + '</td><td>' + (s.income ? won(s.income) : '-') + '</td></tr>'; });
     document.getElementById('hhTrend').innerHTML = h + '</tbody></table></div><div class="hh-note">※ 자산·부채는 조사 연도 3월 말, 소득은 그 전 해(2016년부터 행정자료 보완 기준). 출처: 부록 통계표 14·15.</div>';
   }
+  // ===== 153 세부: 가구 특성별·노후·시도별·소득·분배 (D.detail) =====
+  const sh = m => m == null ? '-' : sfKor(Math.round(m) * 1e4, 'short');   // 만원 → 5.95억 / 9,679만
+  const GL = { '소득5분위별': '소득 5분위 (가구소득)', '가구주연령대별': '가구주 연령대', '가구주교육수준별': '가구주 교육', '가구주종사상지위별': '가구주 직업(종사상 지위)', '가구주성별': '가구주 성별', '가구원수별': '가구원 수', '입주형태별': '사는 집 (자가·전세·월세)', '순자산5분위별': '순자산 5분위', '권역별': '수도권·비수도권' };
+  const MG = [['자산', ['asset', 'fin', 'sav', 'sav_dep', 'jeonse', 'real', 're', 'home', 're_other', 'real_etc']], ['부채', ['debt', 'fdebt', 'mortgage', 'credit', 'card', 'etcloan', 'lease']], ['순자산', ['net']], ['소득·지출 (전 해 1년)', ['income', 'nonc', 'disp', 'repay']], ['재무건전성', ['da', 'fs']]];
+  function initDetail(){
+    const X = D.detail; if (!X) return;
+    const gs = document.getElementById('hhGSel'), ms = document.getElementById('hhMSel');
+    gs.innerHTML = X.group_order.filter(g => g !== '전체').map(g => '<option value="' + g + '"' + (g === '가구주연령대별' ? ' selected' : '') + '>' + (GL[g] || g) + '</option>').join('');
+    const MN = {}; X.metrics.forEach(m => MN[m[0]] = m);
+    ms.innerHTML = MG.map(([lab, ks]) => '<optgroup label="' + lab + '">' + ks.filter(k => MN[k]).map(k => '<option value="' + k + '"' + (k === 'net' ? ' selected' : '') + '>' + MN[k][1] + '</option>').join('') + '</optgroup>').join('');
+    gs.addEventListener('change', groupView); ms.addEventListener('change', groupView);
+    groupView(); regionView(); incomeView();
+  }
+  function groupView(){
+    const X = D.detail, g = document.getElementById('hhGSel').value, k = document.getElementById('hhMSel').value;
+    const m = X.metrics.find(x => x[0] === k), t = m[2], ys = Object.keys(X.gvals).sort(), yl = ys[ys.length - 1], yp = ys[ys.length - 2];
+    const items = ['전체|전체'].concat(X.groups[g].map(i => g + '|' + i));
+    const get = (y, key) => { const v = (X.gvals[y][key] || {})[k]; return v == null ? null : (typeof v === 'object' ? v : { avg: v }); };
+    const isR = t === 'r', isI = t === 'i';
+    const fmt = v => v == null ? '-' : isR ? v.toFixed(1) + '%' : sh(v);
+    const maxv = Math.max(...items.slice(1).map(key => Math.abs((get(yl, key) || {}).avg || 0)), 1);
+    let h = '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>' + (GL[g] || g) + '</th><th>가구 비율</th>'
+      + ys.map(y => '<th>' + (isI ? (y - 1) + '년' : y) + '</th>').join('') + '<th>전년비</th><th></th>'
+      + (t === 'a' ? '<th>보유율 ' + yl + '</th>' : '') + (t !== 'r' ? '<th>중앙값 ' + (isI ? yl - 1 + '년' : yl) + '</th>' : '') + '</tr></thead><tbody>';
+    items.forEach((key, i) => {
+      const cur = get(yl, key) || {}, prv = get(yp, key) || {}, base = X.gvals[yl][key] || {};
+      const nm = key.split('|')[1];
+      h += '<tr' + (i === 0 ? ' class="tot"' : '') + '><td>' + nm + '</td><td>' + (base.hh_pct != null ? base.hh_pct.toFixed(1) + '%' : '') + '</td>'
+        + ys.map(y => '<td>' + fmt((get(y, key) || {}).avg) + '</td>').join('')
+        + '<td>' + (cur.avg != null && prv.avg != null ? (isR ? chg(cur.avg, prv.avg, 'p') : chg(cur.avg, prv.avg)) : '') + '</td>'
+        + '<td class="bar">' + (i ? '<div class="hh-bar" style="width:' + Math.max(1, Math.abs(cur.avg || 0) / maxv * 100).toFixed(0) + '%"></div>' : '') + '</td>'
+        + (t === 'a' ? '<td>' + (cur.rate != null ? cur.rate.toFixed(1) + '%' : '-') + '</td>' : '') + (t !== 'r' ? '<td>' + fmt(cur.med) + '</td>' : '') + '</tr>';
+    });
+    h += '</tbody></table></div><div class="hh-note">※ 단위: 억·만원. ' + (isI ? '소득류 열의 연도는 <b>소득 연도</b>(조사 전 해). ' : '연도는 조사 연도(3월 말 기준). ') + (t === 'a' ? '평균은 전체 가구(없는 가구 0 포함), 중앙값은 보유 가구 기준. ' : '') + (k === 'net' ? '순자산 중앙값은 전체 가구 기준. ' : '') + '막대는 ' + (isI ? yl - 1 : yl) + ' 평균 크기. 표본이 적은 칸(예: 29세 이하 일부 항목)은 해마다 흔들릴 수 있습니다.</div>';
+    document.getElementById('hhGOut').innerHTML = h;
+  }
+  function stack(vals, labels, colors){
+    const tot = vals.reduce((a, b) => a + b, 0) || 1;
+    return '<div class="hh-stack">' + vals.map((v, i) => '<div style="width:' + (v / tot * 100) + '%;background:' + colors[i] + '" title="' + labels[i] + ' ' + v + '%">' + (v >= 7 ? v.toFixed(1) + '%' : '') + '</div>').join('') + '</div>'
+      + '<div class="hh-legend">' + labels.map((l, i) => '<span><i style="background:' + colors[i] + '"></i>' + l + ' ' + vals[i].toFixed(1) + '%</span>').join('') + '</div>';
+  }
+  function retireView(){
+    const R = (D.detail || {}).retire; const el = document.getElementById('hhROut'); if (!R) return;
+    const y = R[cur] ? cur : Object.keys(R).sort().pop(), d = R[y], p = R[String(+y - 1)];
+    const c = (k, v, pv, unit) => '<div class="hh-card"><div class="k">' + k + '</div><div class="v">' + v + unit + '</div><div class="d">' + (pv != null ? '전년 ' + pv + unit + ' → <b>' + ((v - pv) > 0 ? '+' : '') + (Math.round((v - pv) * 10) / 10) + unit + '</b>' : '&nbsp;') + '</div></div>';
+    const C5 = ['#059669', '#34d399', '#9ca3af', '#f59e0b', '#dc2626'];
+    let h = '<div class="hh-box hh-plain"><h3>🧓 노후 생활 — ' + y + '년 3월 말 (보도자료 표 4-10·4-11)</h3>'
+      + '<p class="hh-sub">가구주·배우자 기준. 생활비는 <b>월</b> 금액(만원). 은퇴하지 않은 가구 ' + d.not_retired + '% / 은퇴한 가구 ' + d.retired + '%</p>'
+      + '<div class="hh-cards">' + c('가구주 예상 은퇴 연령 (은퇴 전 가구)', d.exp_age, p && p.exp_age, '세') + c('실제 은퇴 연령 (은퇴한 가구)', d.real_age, p && p.real_age, '세')
+      + c('노후 최소 생활비 (월)', d.min_cost, p && p.min_cost, '만원') + c('노후 적정 생활비 (월)', d.ok_cost, p && p.ok_cost, '만원') + '</div>'
+      + '<div class="hh-note">※ 예상보다 실제로 <b>' + (d.exp_age - d.real_age).toFixed(1) + '년 일찍</b> 은퇴 — 은퇴 전 가구가 생각하는 나이와 은퇴한 가구의 실제 나이 차이(같은 가구를 따라간 값은 아님).</div>'
+      + '<div class="hh-sec"><h4>은퇴 전 가구 — 노후 준비 상황</h4>' + stack(d.prep, ['아주 잘 됨', '잘 됨', '보통', '잘 안 됨', '전혀 안 됨'], C5) + '</div>'
+      + '<div class="hh-sec"><h4>은퇴한 가구 — 생활비 충당 정도</h4>' + stack(d.enough, ['충분히 여유', '여유', '보통', '부족', '매우 부족'], C5) + '</div>'
+      + '<div class="hh-sec"><h4>은퇴한 가구 — 생활비를 어디서 마련하나</h4>' + stack(d.source, ['가족 수입·자녀 용돈', '공적연금', '개인 저축·사적연금', '공적 수혜금(기초연금 등)', '기타'], ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#9ca3af']) + '</div>'
+      + (p ? '<div class="hh-note">전년(' + (y - 1) + ') — 준비 잘 됨(아주+잘) ' + (p.prep[0] + p.prep[1]).toFixed(1) + '% → ' + (d.prep[0] + d.prep[1]).toFixed(1) + '% · 생활비 부족(부족+매우) ' + (p.enough[3] + p.enough[4]).toFixed(1) + '% → ' + (d.enough[3] + d.enough[4]).toFixed(1) + '% · 개인 저축·사적연금으로 마련 ' + p.source[2] + '% → ' + d.source[2] + '%</div>' : '')
+      + '</div>';
+    el.innerHTML = h;
+  }
+  let rgSort = 'net';
+  function regionView(){
+    const X = D.detail; if (!X || !X.region) return;
+    const COLS = [['net', '순자산 평균'], ['net_med', '순자산 중앙값'], ['asset', '자산 평균'], ['re', '부동산'], ['fin', '금융자산'], ['debt', '부채 평균'], ['debt_rate', '부채 보유율'], ['income', '소득 평균'], ['income_med', '소득 중앙값']];
+    const rows = Object.entries(X.region), fixed = rows.filter(r => ['전국', '수도권', '비수도권'].includes(r[0])), sido = rows.filter(r => !['전국', '수도권', '비수도권'].includes(r[0]));
+    sido.sort((a, b) => b[1][rgSort] - a[1][rgSort]);
+    const all = X.region['전국'];
+    let h = '<div class="hh-box hh-plain"><h3>🗺 시도별 자산·부채·순자산·소득 — ' + X.region_year + '년 3월 말</h3><p class="hh-sub">보도자료 표 5-1~5-3 · 소득은 ' + (X.region_year - 1) + '년 · 중앙값은 보유 가구 기준(순자산은 전체) · 열 제목을 누르면 그 순서로 정렬 · 전국 평균보다 높으면 굵게</p>'
+      + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>지역</th>' + COLS.map(c => '<th class="sort" data-k="' + c[0] + '">' + c[1] + (rgSort === c[0] ? ' ▼' : '') + '</th>').join('') + '</tr></thead><tbody>';
+    fixed.concat(sido).forEach(([nm, v], i) => {
+      h += '<tr' + (i < 3 ? ' class="tot"' : '') + '><td>' + nm + '</td>' + COLS.map(([k]) => { const s = k === 'debt_rate' ? v[k].toFixed(1) + '%' : sh(v[k]); return '<td>' + (i >= 3 && v[k] > all[k] ? '<b>' + s + '</b>' : s) + '</td>'; }).join('') + '</tr>';
+    });
+    h += '</tbody></table></div><div class="hh-note">※ 시도별은 표본이 작아 일부 값(경북 전·월세보증금, 광주·충남·경남·제주 임대보증금 등)은 보도자료에 「이용 시 유의」 표시가 있습니다. 시도별 표는 ' + X.region_year + '년 보도자료에서만 뽑아 전년 비교는 없습니다.</div></div>';
+    const el = document.getElementById('hhRgOut'); el.innerHTML = h;
+    el.querySelectorAll('th.sort').forEach(th => th.addEventListener('click', () => { rgSort = th.dataset.k; regionView(); }));
+  }
+  function incomeView(){
+    const X = D.detail; if (!X) return;
+    const ys = Object.keys(X.gvals).sort(), yl = ys[ys.length - 1];
+    const g = '소득5분위별', items = ['전체|전체'].concat(X.groups[g].map(i => g + '|' + i)).concat(['가구주연령대별|39세이하', '가구주연령대별|40~49세', '가구주연령대별|50~59세', '가구주연령대별|60세이상']);
+    const L = ['근로', '사업', '재산', '공적이전', '사적이전'], K = ['work', 'biz', 'prop', 'pub', 'priv'], CL = ['#0ea5e9', '#6366f1', '#f59e0b', '#10b981', '#9ca3af'];
+    let h = '<div class="hh-box hh-plain"><h3>💵 소득은 어디서 나오나 — ' + (yl - 1) + '년 (통계표 11)</h3><p class="hh-sub">가구 평균 연소득과 원천별 구성 · 재산소득 = 이자·배당·임대 · 공적이전 = 연금·기초연금·수당 등</p>'
+      + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>구분</th><th>연소득</th>' + L.map(l => '<th>' + l + '</th>').join('') + '<th style="min-width:180px">구성</th></tr></thead><tbody>';
+    items.forEach((key, i) => {
+      const v = X.gvals[yl][key]; if (!v || !v.src) return;
+      const tot = v.income.avg, s = K.map(k => v.src[k] || 0), ss = s.reduce((a, b) => a + b, 0) || 1;
+      const nm = key.startsWith('가구주연령대별') ? '가구주 ' + key.split('|')[1] : key.split('|')[1] === '전체' ? '전체' : '소득 ' + key.split('|')[1];
+      h += '<tr' + (i === 0 ? ' class="tot"' : '') + '><td>' + nm + '</td><td>' + sh(tot) + '</td>' + s.map(x => '<td>' + sh(x) + '</td>').join('')
+        + '<td><div class="hh-stack" style="height:12px;margin:0">' + s.map((x, j) => '<div style="width:' + (x / ss * 100) + '%;background:' + CL[j] + '"></div>').join('') + '</div></td></tr>';
+    });
+    h += '</tbody></table></div><div class="hh-legend" style="margin-top:6px">' + L.map((l, j) => '<span><i style="background:' + CL[j] + '"></i>' + l + '</span>').join('') + '</div></div>';
+    const T = X.dist, y0 = X.dist_years[0], y1 = X.dist_years[1];
+    const NAME = { gini: ['지니계수', 3, ''], q5: ['소득 5분위 배율 (상위 20% ÷ 하위 20%)', 2, '배'], pov: ['상대적 빈곤율 (중위소득 50% 이하)', 1, '%'], mid: ['중산층 비율 (중위소득 50~150%)', 1, '%'], medinc: ['중위소득 (균등화, 만원)', 0, ''] };
+    h += '<div class="hh-box hh-plain" style="margin-top:12px"><h3>⚖️ 소득 분배 지표 — ' + y0 + '년 → ' + y1 + '년 (통계표 13)</h3><p class="hh-sub">균등화 <b>처분가능소득</b>(세금·사회보험료를 내고, 연금·수당을 받은 뒤) 기준이 공식 대표값. 괄호는 시장소득(정부 이전 전) — 둘 차이가 정부 재분배 효과</p>'
+      + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>지표</th><th>전체 ' + y0 + '</th><th>전체 ' + y1 + '</th><th>근로연령(18~65세) ' + y1 + '</th><th>은퇴연령(66세+) ' + y1 + '</th></tr></thead><tbody>';
+    Object.keys(NAME).forEach(k => { const n = NAME[k], a = T[k]; if (!a) return; const f = v => v.toFixed(n[1]).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + n[2];
+      h += '<tr><td>' + n[0] + '</td><td>' + f(a.all[2]) + ' <span class="hh-note">(' + f(a.all[0]) + ')</span></td><td><b>' + f(a.all[3]) + '</b> <span class="hh-note">(' + f(a.all[1]) + ')</span></td><td>' + f(a.work[3]) + '</td><td>' + f(a.old[3]) + '</td></tr>'; });
+    h += '</tbody></table></div><div class="hh-note">※ 지니계수는 0이면 완전 평등, 1이면 완전 불평등. 은퇴연령층은 처분가능소득 기준으로도 빈곤율이 ' + T.pov.old[3] + '%로 높습니다.</div></div>';
+    document.getElementById('hhIOut').innerHTML = h;
+  }
+  document.querySelectorAll('#hhSubs .sub-btn').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#hhSubs .sub-btn').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.hh-subpane').forEach(p => p.classList.toggle('active', p.id === 'hhS-' + b.dataset.sub));
+  }));
   fetch('/data/wealth/hh_survey.json?v=' + Date.now().toString().slice(0, -5)).then(r => r.json()).then(j => {
     D = j; const ys = Object.keys(D.years).sort().reverse();
     document.getElementById('hhYears').innerHTML = ys.map(y => '<button class="yr-btn" data-yr="' + y + '">' + y + '년 (' + D.years[y].base.slice(0, 6).replace(/\.$/, '') + ' 기준)</button>').join('');
     document.querySelectorAll('#hhYears .yr-btn').forEach(b => b.addEventListener('click', () => render(b.dataset.yr)));
-    render(ys[0]); trend();
+    render(ys[0]); trend(); initDetail();
   }).catch(e => { document.getElementById('hhPane').innerHTML = '<div class="hh-wait">⚠ 자료를 못 읽었습니다 — 새로고침해 보세요.</div>'; });
   document.getElementById('hhMine').addEventListener('input', mine);
 })();
