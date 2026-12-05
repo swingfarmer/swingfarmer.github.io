@@ -630,8 +630,8 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
       + card('가구당 평균 부채', d.debt, p && p.debt, 'debt')
       + card('가구당 평균 순자산', d.net, p && p.net, 'net')
       + card('순자산 중앙값', d.median, p && p.median, 'net', ' <span class="calc">가운데 가구</span>')
-      + card('가구 평균 소득 (' + d.income_year + '년)', d.income, p && p.income)
-      + card('처분가능소득 (' + d.income_year + '년)', d.disp, p && p.disp, '', ' <span class="calc">소득 − 세금·이자 등</span>')
+      + card('가구 평균 소득 (' + d.income_year + '년)', d.income, p && p.income, '', ' <span class="calc">세전 · 세금·보험료 빼기 전</span>')
+      + card('처분가능소득 (' + d.income_year + '년)', d.disp, p && p.disp, '', ' <span class="calc">세후 · 소득 − 세금·보험료·이자 등</span>')
       + '</div>';
     // 상위 몇 % 경계값
     h += '<div class="hh-sec"><h4>🎯 순자산 상위 몇 % 기준 (공식 분위 경계값)</h4><div class="table-scroll"><table class="hh-tbl"><thead><tr><th>위치</th><th>이 금액 이상</th>' + (p ? '<th>전년</th><th>증감</th>' : '') + '</tr></thead><tbody>';
@@ -675,7 +675,7 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
   }
   // ===== 153 세부: 가구 특성별·노후·시도별·소득·분배 (D.detail) =====
   const sh = m => m == null ? '-' : sfKor(Math.round(m) * 1e4, 'short');   // 만원 → 5.95억 / 9,679만
-  const GL = { '소득5분위별': '소득 5분위 (가구소득)', '가구주연령대별': '가구주 연령대', '가구주교육수준별': '가구주 교육', '가구주종사상지위별': '가구주 직업(종사상 지위)', '가구주성별': '가구주 성별', '가구원수별': '가구원 수', '입주형태별': '사는 집 (자가·전세·월세)', '순자산5분위별': '순자산 5분위', '권역별': '수도권·비수도권' };
+  const GL = { '소득5분위별': '소득 5분위 (가구소득·세전)', '가구주연령대별': '가구주 연령대', '가구주교육수준별': '가구주 교육', '가구주종사상지위별': '가구주 직업(종사상 지위)', '가구주성별': '가구주 성별', '가구원수별': '가구원 수', '입주형태별': '사는 집 (자가·전세·월세)', '순자산5분위별': '순자산 5분위', '권역별': '수도권·비수도권' };
   const MG = [['자산', ['asset', 'fin', 'sav', 'sav_dep', 'jeonse', 'real', 're', 'home', 're_other', 'real_etc']], ['부채', ['debt', 'fdebt', 'mortgage', 'credit', 'card', 'etcloan', 'lease']], ['순자산', ['net']], ['소득·지출 (전 해 1년)', ['income', 'nonc', 'disp', 'repay']], ['재무건전성', ['da', 'fs']]];
   function initDetail(){
     const X = D.detail; if (!X) return;
@@ -736,7 +736,7 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
   let rgSort = 'net';
   function regionView(){
     const X = D.detail; if (!X || !X.region) return;
-    const COLS = [['net', '순자산 평균'], ['net_med', '순자산 중앙값'], ['asset', '자산 평균'], ['re', '부동산'], ['fin', '금융자산'], ['debt', '부채 평균'], ['debt_rate', '부채 보유율'], ['income', '소득 평균'], ['income_med', '소득 중앙값']];
+    const COLS = [['net', '순자산 평균'], ['net_med', '순자산 중앙값'], ['asset', '자산 평균'], ['re', '부동산'], ['fin', '금융자산'], ['debt', '부채 평균'], ['debt_rate', '부채 보유율'], ['income', '소득 평균 (세전)'], ['income_med', '소득 중앙값']];
     const rows = Object.entries(X.region), fixed = rows.filter(r => ['전국', '수도권', '비수도권'].includes(r[0])), sido = rows.filter(r => !['전국', '수도권', '비수도권'].includes(r[0]));
     sido.sort((a, b) => b[1][rgSort] - a[1][rgSort]);
     const all = X.region['전국'];
@@ -754,8 +754,8 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
     const ys = Object.keys(X.gvals).sort(), yl = ys[ys.length - 1];
     const g = '소득5분위별', items = ['전체|전체'].concat(X.groups[g].map(i => g + '|' + i)).concat(['가구주연령대별|39세이하', '가구주연령대별|40~49세', '가구주연령대별|50~59세', '가구주연령대별|60세이상']);
     const L = ['근로', '사업', '재산', '공적이전', '사적이전'], K = ['work', 'biz', 'prop', 'pub', 'priv'], CL = ['#0ea5e9', '#6366f1', '#f59e0b', '#10b981', '#9ca3af'];
-    let h = '<div class="hh-box hh-plain"><h3>💵 소득은 어디서 나오나 — ' + (yl - 1) + '년 (통계표 11)</h3><p class="hh-sub">가구 평균 연소득과 원천별 구성 · 재산소득 = 이자·배당·임대 · 공적이전 = 연금·기초연금·수당 등</p>'
-      + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>구분</th><th>연소득</th>' + L.map(l => '<th>' + l + '</th>').join('') + '<th style="min-width:180px">구성</th></tr></thead><tbody>';
+    let h = '<div class="hh-box hh-plain"><h3>💵 소득은 어디서 나오나 — ' + (yl - 1) + '년 (통계표 11)</h3><p class="hh-sub">가구 평균 연소득과 원천별 구성 · <b>모두 세전</b>(세금·사회보험료·이자를 내기 전, 통계표 이름 「가구소득」) · 재산소득 = 이자·배당·임대 · 공적이전 = 연금·기초연금·수당 등</p>'
+      + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>구분</th><th>연소득 (세전)</th>' + L.map(l => '<th>' + l + '</th>').join('') + '<th style="min-width:180px">구성</th></tr></thead><tbody>';
     items.forEach((key, i) => {
       const v = X.gvals[yl][key]; if (!v || !v.src) return;
       const tot = v.income.avg, s = K.map(k => v.src[k] || 0), ss = s.reduce((a, b) => a + b, 0) || 1;
@@ -763,10 +763,14 @@ wrOpenHash(); window.addEventListener('hashchange', wrOpenHash);
       h += '<tr' + (i === 0 ? ' class="tot"' : '') + '><td>' + nm + '</td><td>' + sh(tot) + '</td>' + s.map(x => '<td>' + sh(x) + '</td>').join('')
         + '<td><div class="hh-stack" style="height:12px;margin:0">' + s.map((x, j) => '<div style="width:' + (x / ss * 100) + '%;background:' + CL[j] + '"></div>').join('') + '</div></td></tr>';
     });
-    h += '</tbody></table></div><div class="hh-legend" style="margin-top:6px">' + L.map((l, j) => '<span><i style="background:' + CL[j] + '"></i>' + l + '</span>').join('') + '</div></div>';
+    h += '</tbody></table></div><div class="hh-legend" style="margin-top:6px">' + L.map((l, j) => '<span><i style="background:' + CL[j] + '"></i>' + l + '</span>').join('') + '</div>';
+    // (155) 세전 → 세후: 같은 해 전체 평균 (연도 데이터 D.years에서)
+    const YD = D.years && D.years[yl];
+    if (YD && YD.income && YD.disp) h += '<div class="hh-note" style="margin-top:6px">※ 세후로 보면: 전체 평균 가구소득(세전) ' + won(YD.income) + ' − 비소비지출(세금·공적연금·사회보험료·이자 등) ' + won((X.gvals[yl]['전체|전체'] && X.gvals[yl]['전체|전체'].nonc && X.gvals[yl]['전체|전체'].nonc.avg) || (YD.income - YD.disp)) + ' = <b>처분가능소득(세후) ' + won(YD.disp) + '</b> (' + YD.income_year + '년). 분위·연령별 세후 값은 「🔎 가구 특성별」 표의 처분가능소득 줄.</div>';
+    h += '</div>';
     const T = X.dist, y0 = X.dist_years[0], y1 = X.dist_years[1];
-    const NAME = { gini: ['지니계수', 3, ''], q5: ['소득 5분위 배율 (상위 20% ÷ 하위 20%)', 2, '배'], pov: ['상대적 빈곤율 (중위소득 50% 이하)', 1, '%'], mid: ['중산층 비율 (중위소득 50~150%)', 1, '%'], medinc: ['중위소득 (균등화, 만원)', 0, ''] };
-    h += '<div class="hh-box hh-plain" style="margin-top:12px"><h3>⚖️ 소득 분배 지표 — ' + y0 + '년 → ' + y1 + '년 (통계표 13)</h3><p class="hh-sub">균등화 <b>처분가능소득</b>(세금·사회보험료를 내고, 연금·수당을 받은 뒤) 기준이 공식 대표값. 괄호는 시장소득(정부 이전 전) — 둘 차이가 정부 재분배 효과</p>'
+    const NAME = { gini: ['지니계수', 3, ''], q5: ['소득 5분위 배율 (상위 20% ÷ 하위 20%)', 2, '배'], pov: ['상대적 빈곤율 (중위소득 50% 이하)', 1, '%'], mid: ['중산층 비율 (중위소득 50~150%)', 1, '%'], medinc: ['중위소득 (균등화, 만원 · 앞 세후 / 괄호 세전)', 0, ''] };
+    h += '<div class="hh-box hh-plain" style="margin-top:12px"><h3>⚖️ 소득 분배 지표 — ' + y0 + '년 → ' + y1 + '년 (통계표 13)</h3><p class="hh-sub">균등화 <b>처분가능소득</b>(= 세후: 세금·사회보험료를 내고, 연금·수당을 받은 뒤) 기준이 공식 대표값. 괄호는 시장소득(세전·정부 이전 전) — 둘 차이가 정부 재분배 효과</p>'
       + '<div class="table-scroll"><table class="hh-tbl"><thead><tr><th>지표</th><th>전체 ' + y0 + '</th><th>전체 ' + y1 + '</th><th>근로연령(18~65세) ' + y1 + '</th><th>은퇴연령(66세+) ' + y1 + '</th></tr></thead><tbody>';
     Object.keys(NAME).forEach(k => { const n = NAME[k], a = T[k]; if (!a) return; const f = v => v.toFixed(n[1]).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + n[2];
       h += '<tr><td>' + n[0] + '</td><td>' + f(a.all[2]) + ' <span class="hh-note">(' + f(a.all[0]) + ')</span></td><td><b>' + f(a.all[3]) + '</b> <span class="hh-note">(' + f(a.all[1]) + ')</span></td><td>' + f(a.work[3]) + '</td><td>' + f(a.old[3]) + '</td></tr>'; });
