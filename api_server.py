@@ -1555,5 +1555,116 @@ def api_watch_save():
     os.replace(tmp, WATCH_FILE)
     return jsonify({'ok': True, 'list': out})
 
+# ══ (155) VM 로그 읽기 전용 — 관리자만. Claude가 내장 브라우저로 로그를 직접 보려고 (사용자에게 「쳐서 붙여 줘」 줄이기) ══
+# 읽기만: 정해진 로그 파일 끝부분·크론/배포 일치 확인·메모리 요약. 명령 실행·파일 쓰기 없음. 모든 줄 비밀값 가림.
+#   GET /api/vm/log?name=list                     ~/logs/*.log + ~/cron.log 목록(크기·수정 시각)
+#   GET /api/vm/log?name=<로그 이름>&lines=60&q=찾는말&A=6   ~/logs/<이름>.log (cron = ~/cron.log) 끝 N줄. q = 그 글자가 든 줄만(+ 뒤 A줄)
+#   GET /api/vm/log?name=sys                      메모리·swap·디스크·가동 시간
+#   GET /api/vm/log?name=check                    crontab = vm/crontab.txt 인가, ~/api_server.py = 레포판 인가, 두 레포 최근 커밋
+VM_HOME = os.path.expanduser('~')
+VM_LOGS = os.path.join(VM_HOME, 'logs')
+_VM_LOG_NAME = _re.compile(r'^[A-Za-z0-9_.-]{1,60}$')
+_VM_LOG_DENY = ('backup', 'asset', 'balance', 'account', 'secret')   # 개인 자산·계정 쪽 로그는 열지 않음
+
+def _vm_mask(t):
+    t = _re.sub(r'(https?://[^:/\s@]+:)[^@\s]+@', r'\1***@', t)
+    t = _re.sub(r'(ghp_|github_pat_|gho_|ghs_)[A-Za-z0-9_]+', r'\1***', t)
+    t = _re.sub(r'(?i)(bearer\s+)[A-Za-z0-9._\-]+', r'\1***', t)
+    t = _re.sub(r'(?i)((?:app_?key|app_?secret|secret|token|password|passwd|api_?key|serviceKey|crtfc_key|authorization)["\']?\s*[:=]\s*["\']?)[^\s"\'&,}]+', r'\1***', t)
+    t = _re.sub(r'\b[A-Za-z0-9+/_\-]{40,}\b', '***', t)
+    return t
+
+def _vm_tail(path, nbytes=3 * 1024 * 1024):
+    size = os.path.getsize(path)
+    with open(path, 'rb') as fp:
+        if size > nbytes:
+            fp.seek(size - nbytes)
+        data = fp.read()
+    lines = data.decode('utf-8', errors='replace').splitlines()
+    return lines[1:] if size > nbytes else lines
+
+def _vm_run(args):
+    import subprocess
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=10).stdout
+    except Exception as e:
+        return f'(실행 실패: {e})'
+
+@app.route('/api/vm/log')
+@require_admin_read
+def vm_log():
+    name = (request.args.get('name') or 'list').strip()
+    out = {'name': name, 'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+    if name == 'list':
+        files = []
+        for p in [os.path.join(VM_HOME, 'cron.log')] + sorted(
+                os.path.join(VM_LOGS, f) for f in (os.listdir(VM_LOGS) if os.path.isdir(VM_LOGS) else []) if f.endswith('.log')):
+            if os.path.isfile(p) and not any(w in os.path.basename(p).lower() for w in _VM_LOG_DENY):
+                st = os.stat(p)
+                files.append({'name': 'cron' if p.endswith('/cron.log') and os.path.dirname(p) == VM_HOME else os.path.basename(p)[:-4],
+                              'kb': round(st.st_size / 1024), 'mtime': datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M')})
+        out['files'] = files
+    elif name == 'sys':
+        mi = {}
+        with open('/proc/meminfo') as f:
+            for line in f:
+                k, v = line.split(':', 1); mi[k] = int(v.split()[0]) // 1024
+        import shutil
+        du = shutil.disk_usage(VM_HOME)
+        with open('/proc/uptime') as f:
+            up = float(f.read().split()[0])
+        with open('/proc/loadavg') as f:
+            load = ' '.join(f.read().split()[:3])
+        out.update({'mem_total_mb': mi.get('MemTotal'), 'mem_avail_mb': mi.get('MemAvailable'),
+                    'swap_total_mb': mi.get('SwapTotal'), 'swap_used_mb': mi.get('SwapTotal', 0) - mi.get('SwapFree', 0),
+                    'disk_used_pct': round(du.used / du.total * 100, 1), 'disk_free_gb': round(du.free / 1e9, 1),
+                    'uptime_h': round(up / 3600, 1), 'load': load})
+    elif name == 'check':
+        import difflib
+        pub = os.path.join(VM_HOME, 'swingfarmer.github.io')
+        cur_tab = _vm_run(['crontab', '-l']).splitlines()
+        try:
+            file_tab = open(os.path.join(pub, 'vm', 'crontab.txt'), encoding='utf-8').read().splitlines()
+        except Exception:
+            file_tab = []
+        d = [_vm_mask(x) for x in difflib.unified_diff(file_tab, cur_tab, 'vm/crontab.txt', 'crontab -l', lineterm='', n=0)][:60]
+        def same(a, b):
+            try:
+                return open(a, 'rb').read() == open(b, 'rb').read()
+            except Exception:
+                return None
+        out.update({'crontab_same': not d, 'crontab_diff': d,
+                    'crontab_lines': len([x for x in cur_tab if x.strip() and not x.startswith('#')]),
+                    'api_server_same': same(os.path.join(VM_HOME, 'api_server.py'), os.path.join(pub, 'api_server.py')),
+                    'git_public': _vm_run(['git', '-C', pub, 'log', '--oneline', '-5']).splitlines(),
+                    'git_private': _vm_run(['git', '-C', os.path.join(VM_HOME, 'sf-private'), 'log', '--oneline', '-5']).splitlines()})
+    else:
+        if not _VM_LOG_NAME.match(name) or '..' in name or any(w in name.lower() for w in _VM_LOG_DENY):
+            return jsonify({'error': '열 수 없는 이름'}), 400
+        path = os.path.join(VM_HOME, 'cron.log') if name == 'cron' else os.path.join(VM_LOGS, name + '.log')
+        if not os.path.isfile(path):
+            return jsonify({'error': '로그 없음: ' + name}), 404
+        try:
+            n = max(1, min(400, int(request.args.get('lines', 60))))
+            a = max(0, min(10, int(request.args.get('A', 0))))
+        except ValueError:
+            return jsonify({'error': 'lines·A는 숫자'}), 400
+        q = request.args.get('q') or ''
+        lines = _vm_tail(path)
+        if q:
+            keep, left = [], 0
+            for line in lines:
+                if q in line:
+                    keep.append(line); left = a
+                elif left > 0:
+                    keep.append(line); left -= 1
+            lines = keep
+        st = os.stat(path)
+        out.update({'mtime': datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M:%S'),
+                    'lines': [_vm_mask(x)[:400] for x in lines[-n:]]})
+    resp = jsonify(out)
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=False)
