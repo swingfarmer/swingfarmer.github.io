@@ -275,10 +275,12 @@ def build_msg(trade, wb, ym):
                 if x is not None: parts.append(f'{reg} {x / 1000:,.0f}톤{mark(x, v(py, item, reg, 5))}')
             if parts: L.append('   ' + ' · '.join(parts))
     L.append('')
-    L.append('<b>원재료 수입 단가</b> (전월비)')
+    L.append('<b>원재료 단가</b> (전월비 · 물량 많은 쪽 — 한국은 SBR·BR·카본블랙 수출국이라 수출 단가)')
     for item in ('천연고무 TSNR', 'SBR', 'BR', '부타디엔', '카본블랙'):
-        u = v(ym, item, '전체', 9)
-        if u is not None: L.append(f'{item} ${u:.2f}/kg{mark(u, v(pm, item, "전체", 9))}')
+        ew, iw = v(ym, item, '전체', 5) or 0, v(ym, item, '전체', 8) or 0
+        i, side = (9, '수입') if iw >= ew else (6, '수출')
+        u = v(ym, item, '전체', i)
+        if u is not None: L.append(f'{item} {side} ${u:.2f}/kg{mark(u, v(pm, item, "전체", i))}')
     W = {r[0]: r for r in wb}
     if ym in W and W[ym][1]:
         t = float(W[ym][1]); p = W.get(pm)
