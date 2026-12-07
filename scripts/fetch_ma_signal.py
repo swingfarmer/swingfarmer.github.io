@@ -64,7 +64,7 @@ STATE_FILE  = os.path.join(OUT_DIR, 'state.json')
 LATEST_FILE = os.path.join(OUT_DIR, 'latest.json')
 
 CALL_DELAY  = 0.08
-DAYS_BACK   = 500    # ~71주 주봉
+DAYS_BACK   = 690    # ~98주 주봉 (156: 500→690 — 「40주선 위·아래 몇 주째」를 60주까지 셀 수 있게. KIS 한 번에 100봉까지)
 INDEX_FILE  = os.path.join(OUT_DIR, 'index.json')
 
 # ── 관심종목 (텔레그램에 보냄) — (147) ~/sf-private/data/ma_signal/watch.json {"codes": [...]}에서 읽음 ──
@@ -278,6 +278,17 @@ def analyze_stock(bars, prev_state):
     above_5  = close >= wma5
     above_10 = close > wma10
     uptrend  = wma40 is not None and wma10 > wma40   # (147) 상승장 = 10주선 > 40주선 (40주 안 된 종목은 상승장 아님)
+    # (156) 10주선이 40주선의 몇 % 자리인지 + 10주선이 40주선 위(또는 아래)에 몇 주째 있는지 (사용자 156)
+    pct40 = round(wma10 / wma40 * 100, 1) if wma40 else None
+    streak40, streak40_capped = 0, False
+    if wma40:
+        side = wma10 > wma40
+        for b in reversed(bars):
+            if b.get('wma40') is None or b.get('wma10') is None:
+                streak40_capped = True; break      # 받은 주봉 처음까지 같은 쪽 = 「N주 이상」
+            if (b['wma10'] > b['wma40']) != side:
+                break
+            streak40 += 1
 
     signals = []
     date_label = f'{latest["date"][:4]}-{latest["date"][4:6]}-{latest["date"][6:]}'
@@ -390,6 +401,9 @@ def analyze_stock(bars, prev_state):
         'wma10':           wma10,
         'wma40':           wma40,
         'uptrend':         uptrend,
+        'pct40':           pct40,
+        'streak40':        streak40,
+        'streak40_capped': streak40_capped,
         'ratio':           ratio,
         'ratio_bucket':    ratio_bucket,
         'ride_start_price': ride_start,
@@ -414,7 +428,8 @@ SIGNAL_TXT = {'ratio_80': '80 아래로 들어옴(과열 시작)', 'ratio_70': '
 def build_telegram_msgs(date_label, watch, states, signals):
     """watch = [(code, name)], states = {code: state}, signals = [sig] — 관심 종목만 한 통."""
     lines = [f'📐 <b>나만의 지표 — {date_label[5:].replace("-", "/")} 주봉</b>',
-             '10주선 ÷ 종가 (낮을수록 과열) · 상승장 = 10주선 > 40주선', '']
+             '10주선 ÷ 종가 (낮을수록 과열) · 상승장 = 10주선 > 40주선',
+             '40주선 = 10주선이 40주선의 몇 % 자리(100 넘으면 위) · 위·아래 몇 주째', '']
     for code, name in watch:
         st = states.get(code)
         if not st:
@@ -426,6 +441,12 @@ def build_telegram_msgs(date_label, watch, states, signals):
         if st.get('threshold_hit'):
             sub.append(f"30%+ 라이드 중(이탈 {st.get('break_count', 0)}회)")
         lines.append('  ' + ' · '.join(sub))
+        if st.get('pct40') is not None:   # (156)
+            up = st['pct40'] > 100 or (st['pct40'] == 100 and st.get('uptrend'))
+            n = '%d주%s' % (st.get('streak40', 0), ' 이상' if st.get('streak40_capped') else '째')
+            lines.append('  40주선: 10주선 <b>%.1f%%</b> · %s %s' % (st['pct40'], '🔺 위' if up else '🔽 아래', n))
+        else:
+            lines.append('  40주선: 아직 없음(주봉 40개 안 됨)')
         for sg in [x for x in signals if x.get('code') == code]:
             lines.append('  이번 주: ' + SIGNAL_TXT.get(sg['signal_type'], sg['signal_type']))
         lines.append('')
