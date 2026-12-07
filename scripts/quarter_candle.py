@@ -2,6 +2,8 @@
 분기봉 양봉·음봉 알림 (131) — [봇1] 매월 말일 장마감 뒤
 ==========================================================
 대상: 코스피(^KS11)·코스닥(^KQ11) 지수 (사용자 131: 지수만, 매달 말일)
+      + (156) 관심 종목 — 목록 ~/sf-private/data/quarter_candle/watch.json {"codes": [...]} (사용자가 말하면 Claude가 고침).
+        종목은 텔레그램에만(공개 차트 json엔 안 넣음 — 관심 종목은 비공개). --save-only(평일 16:50)는 종목을 안 받음
 - 분기봉: 분기 첫 거래일 시가 → 마지막 거래일 종가. 종가 > 시가 양봉(🔴), < 음봉(🔵), 같으면 보합
 - 3·6·9·12월 말일 = 「확정」 → 이번 분기 색 + 몇 분기 연속인지
 - 그 밖의 달 말일 = 「중간점검」 → 진행 중인 분기가 지금 양/음봉인지 + 이대로 끝나면 몇 분기 연속인지
@@ -33,6 +35,9 @@ sys.path.insert(0, SCRIPT_DIR)
 
 KST = timezone(timedelta(hours=9))
 INDICES = [('^KS11', '코스피'), ('^KQ11', '코스닥')]
+PRIV = os.path.expanduser(os.environ.get('SF_PRIVATE_DIR', '~/sf-private'))
+WATCH_FILE = os.path.join(PRIV, 'data', 'quarter_candle', 'watch.json')
+DEFAULT_WATCH = ['005930', '000660', '000720', '161390', '003490']   # (156) 삼성전자·SK하이닉스·현대건설·한국타이어앤테크놀로지·대한항공
 RECENT = 8      # 최근 몇 분기 색 줄
 ENVS = [(20, 20), (10, 10)]  # (기간 분기, ±%) — 기준가 저가(L)
 JUMP_WARN = 5.0  # 최근 2분기 시가가 직전 분기 종가와 이만큼(%) 넘게 벌어지면 로그 경고 (야후 시가 빠짐 의심 — 실제 갭일 수도 있음: 2026-04-01 +8% 상승일)
@@ -117,12 +122,12 @@ def jump_check(qs, label):
             print(f'  ⚠ {label} {y} {q}Q 시가 {cur:,.2f} vs 직전 분기 종가 {prev:,.2f} ({(cur/prev-1)*100:+.1f}%) — 야후 시가 확인 필요')
 
 
-def index_lines(label, qs, final):
+def index_lines(label, qs, final, d=2):
     cur = qs[-1]
     y, q = cur['key']
     s_now = streak(qs, len(qs) - 1)
     recent = ''.join(EMO[x['color']] for x in qs[-RECENT:])
-    base = f"<b>{label}</b> {EMO[cur['color']]}{NAME[cur['color']]} {cur['pct']:+.2f}%  (시가 {cur['open']:,.2f} → {cur['close']:,.2f})"
+    base = f"<b>{label}</b> {EMO[cur['color']]}{NAME[cur['color']]} {cur['pct']:+.2f}%  (시가 {cur['open']:,.{d}f} → {cur['close']:,.{d}f})"
     def run(n, col):  # 「3분기 연속 양봉」 / 1이면 「직전 분기 양봉」 모양
         return f"{n}분기 연속 {NAME[col]}" if n >= 2 else f"분기 {NAME[col]}"
     prev = f"직전 {run(streak(qs, len(qs) - 2), qs[-2]['color'])}" if len(qs) >= 2 and qs[-2]['color'] != 'flat' else '직전 분기 보합'
@@ -135,8 +140,8 @@ def index_lines(label, qs, final):
     return [base, f"   {tail}"] + env_lines(qs, final) + [f"   최근 {min(RECENT, len(qs))}분기 {recent}{'' if final else '(진행)'}"]
 
 
-def build_message(data, today, final, last_trade):
-    """data: [(label, quarters)]"""
+def build_message(data, today, final, last_trade, stocks=()):
+    """data: [(label, quarters)] 지수 / stocks: [(label, quarters)] 관심 종목 (156)"""
     y, q = data[0][1][-1]['key']
     m_in_q = (today.month - 1) % 3 + 1
     lt = f'{last_trade.month}/{last_trade.day} 종가 기준' if last_trade else '종가 기준'
@@ -147,6 +152,10 @@ def build_message(data, today, final, last_trade):
     lines = [head, '']
     for label, qs in data:
         lines += index_lines(label, qs, final)
+    if stocks:   # (156)
+        lines += ['', '📌 <b>관심 종목</b>']
+        for label, qs in stocks:
+            lines += index_lines(label, qs, final, d=0)
     lines += ['', '🔴 양봉 = 분기 첫 거래일 시가보다 종가가 높음 / 🔵 음봉 = 낮음',
               '엔벨 = 분기 저가 N분기 평균 ±N% · 상단에서 음봉(고가가 상단 위) ⚠️ / 하단에서 양봉(저가가 하단 아래) ✅']
     return '\n'.join(lines)
@@ -209,6 +218,27 @@ def fetch(sym):
     return months, last_trade
 
 
+def load_watch():
+    """(156) [(코드, 이름, 야후 기호)] — 이름·시장은 수집 목록 csv에서"""
+    import json
+    try:
+        codes = [str(c).zfill(6) for c in (json.load(open(WATCH_FILE, encoding='utf-8')).get('codes') or [])]
+    except Exception:
+        codes = []
+    codes = codes or DEFAULT_WATCH
+    names, kq = {}, set()
+    for fn, is_kq in (('kospi200_list.csv', False), ('kosdaq_list.csv', True)):
+        try:
+            for line in open(os.path.join(SCRIPT_DIR, fn), encoding='utf-8'):
+                p = line.strip().split(',')
+                if len(p) >= 2 and p[0].isdigit():
+                    names[p[0]] = p[1]
+                    if is_kq: kq.add(p[0])
+        except Exception:
+            pass
+    return [(c, names.get(c, c), c + ('.KQ' if c in kq else '.KS')) for c in codes]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry', action='store_true', help='출력만, 발송 안 함')
@@ -238,7 +268,19 @@ def main():
         save_json(syms, today, last_trade)
     if a.save_only:
         return
-    msg = build_message(data, today, final, last_trade)
+    stocks = []   # (156) 관심 종목 — 하나 못 받아도 나머지는 보냄
+    for code, label, sym in load_watch():
+        try:
+            months, _ = fetch(sym)
+        except Exception as e:
+            print(f'  ❌ {label} 받기 실패: {e}'); continue
+        if len(months) < 6:
+            print(f'  ❌ {label} 월봉 {len(months)}개뿐 — 건너뜀'); continue
+        qs = to_quarters(months)
+        jump_check(qs, label)
+        print(f'  {label}: 월봉 {len(months)}개 ({months[0][0]:%Y-%m}~{months[-1][0]:%Y-%m})')
+        stocks.append((label, qs))
+    msg = build_message(data, today, final, last_trade, stocks)
     print(msg)
     if a.dry:
         print('  (--dry: 발송 안 함)'); return
