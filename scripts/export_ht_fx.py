@@ -13,7 +13,12 @@
   ※ 위안은 수출입은행 목록이 CNH(역외)뿐이다. 헝가리 포린트는 수출입은행에 없어서 안 넣음(누적목록 3장).
 - 텔레그램(봇1): 새 달 첫 고시가 DB에 들어온 첫 실행 때 한 번 — 전달 월평균(원유로·원달러·유로달러, 전전달 대비 🔺/🔽).
   전달이 분기 끝 달이면 분기말 값·분기 평균도 같이. 사이트 링크 없음(130). 상태 ~/sf_live/.ht_fx_state.json
-- 바뀐 게 있을 때만 ~/sf-private 커밋·push (export_kal_summary.py 방식). 크론 평일 13:20 (수출입은행 13:00 뒤)
+- (158, 대한항공 024 요청) 같은 DB 값으로 sf-private/data/kal/fx_usd_daily.csv(날짜,원달러_매매기준율(원),출처)도 채운다.
+  · 파일에 있는 줄은 한 글자도 안 고침(사용자·대한항공 채팅이 넣은 값). 파일 첫 날짜 이후 DB에 있는데 파일에 없는 날만
+    출처 「수출입은행(VM 자동)」으로 넣고 날짜순 정렬 → 중간 구멍도 메워짐. 같은 날 두 줄이면 앞 줄만 남김.
+  · 겹치는 날 값이 DB와 다르면 화면(로그)에 날짜만 경고 — 고치지는 않음.
+  · 파일 모양(BOM 없음·LF)은 원래대로 유지.
+- 바뀐 게 있을 때만 ~/sf-private 커밋·push (export_kal_summary.py 방식, 두 파일 한 커밋). 크론 평일 13:20 (수출입은행 13:00 뒤)
 
 사용법 (레포 루트에서, . ~/.env_secrets 먼저)
   python3 scripts/export_ht_fx.py --dry   # 화면에만 (파일·push·DM 안 함)
@@ -26,6 +31,9 @@ WALLET_DIR = os.path.expanduser('~/wallet')
 PRIV = os.path.expanduser(os.environ.get('SF_PRIV_DIR', '~/sf-private'))
 STATE = os.path.join(os.path.expanduser(os.environ.get('SF_LIVE_DIR', '~/sf_live')), '.ht_fx_state.json')
 OUT_REL = 'data/hankook-tire/ht_fx_summary.csv'
+KAL_REL = 'data/kal/fx_usd_daily.csv'     # 158 대한항공 024
+KAL_HEAD = '날짜,원달러_매매기준율(원),출처'
+KAL_SRC = '수출입은행(VM 자동)'
 CUR = [('USD', '원달러(원)'), ('EUR', '원유로(원)'), ('CNH', '원위안CNH(원)'), ('JPY(100)', '원엔100엔(원)')]
 HEAD = ['구분', '기간', '시작일', '끝일', '일수'] + [c[1] for c in CUR] + ['유로달러(계산)', '비고']
 START = '2024-01'          # 월평균·분기평균 시작
@@ -124,6 +132,48 @@ def to_csv(rows):
     return '﻿' + b.getvalue()       # 엑셀로 열 수 있게 BOM (data/ 다른 CSV와 같음)
 
 
+# ── 대한항공 원달러 일별 (158) ──
+def build_kal_fx(days, old):
+    """old = 지금 파일 글자(없으면 None). 돌려줌: (새 글자, 넣은 날짜 목록, DB와 값이 다른 날짜 목록)"""
+    bom = ''
+    if old and old.startswith('\ufeff'):
+        bom, old = '\ufeff', old[1:]
+    lines = [l for l in (old or '').replace('\r\n', '\n').split('\n') if l.strip()]
+    head = lines[0] if lines else KAL_HEAD
+    rows = {}
+    for l in lines[1:]:
+        k = l.split(',', 1)[0].strip()
+        if k and k not in rows:               # 같은 날 두 줄이면 앞 줄만
+            rows[k] = l
+    usd = {d.isoformat(): days[d]['USD'] for d in days if days[d].get('USD')}
+    first = min(rows) if rows else '2026-10-01'
+    added, diff = [], []
+    for k in sorted(usd):
+        if k < first:
+            continue
+        if k in rows:
+            try:
+                if abs(float(rows[k].split(',')[1]) - usd[k]) > 0.005:
+                    diff.append(k)
+            except (IndexError, ValueError):
+                diff.append(k)
+        else:
+            rows[k] = f'{k},{usd[k]:.2f},{KAL_SRC}'
+            added.append(k)
+    text = bom + '\n'.join([head] + [rows[k] for k in sorted(rows)]) + '\n'
+    return text, added, diff
+
+
+def kal_fx_text(days):
+    path = os.path.join(PRIV, KAL_REL)
+    old = open(path, encoding='utf-8').read() if os.path.exists(path) else None
+    text, added, diff = build_kal_fx(days, old)
+    print(f'── 대한항공 원달러 일별: 넣을 날 {len(added)}개' + (f' ({added[0]} ~ {added[-1]})' if added else ''))
+    if diff:
+        print(f'  ⚠ 파일 값이 DB와 다른 날 {len(diff)}개 (안 고침): ' + ', '.join(diff[:10]))
+    return text
+
+
 # ── 텔레그램 ──
 def mark(a, b):
     if a is None or b is None: return ''
@@ -210,18 +260,31 @@ def git(*a):
     return subprocess.run(['git', '-C', PRIV] + list(a), capture_output=True, text=True)
 
 
-def save_push(text):
-    path = os.path.join(PRIV, OUT_REL)
-    old = open(path, encoding='utf-8').read() if os.path.exists(path) else None
-    if old == text:
+def save_push(files, days=None):
+    """files = {상대경로: 글자}. 대한항공 일별은 pull 뒤 최신 파일에서 다시 만들도록 days를 받음."""
+    def same():
+        ch = []
+        for rel, text in files.items():
+            path = os.path.join(PRIV, rel)
+            old = open(path, encoding='utf-8').read() if os.path.exists(path) else None
+            if old != text: ch.append(rel)
+        return ch
+    if not same():
         print('  바뀐 것 없음 — push 안 함'); return
     r = git('pull', '-q', '--rebase', '--autostash')
     if r.returncode: print('  ⚠ pull 실패:', r.stderr.strip()[-300:])
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'w', encoding='utf-8') as fp: fp.write(text)
-    git('add', OUT_REL)
+    if days is not None and KAL_REL in files:      # 대한항공 채팅이 그사이 넣은 줄을 지우지 않게 다시
+        files[KAL_REL] = kal_fx_text(days)
+    ch = same()
+    if not ch:
+        print('  바뀐 것 없음 — push 안 함'); return
+    for rel in ch:
+        path = os.path.join(PRIV, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as fp: fp.write(files[rel])
+        git('add', rel)
     r = git('-c', 'user.name=swingfarmer-vm', '-c', 'user.email=vm@swingfarmer.local',
-            'commit', '-q', '-m', f'auto: 한타 환율 요약 {today()}')
+            'commit', '-q', '-m', f'auto: 한타 환율 요약·대한항공 원달러 일별 {today()}')
     if r.returncode: print('  ❌ commit 실패:', (r.stderr or r.stdout).strip()[-300:]); sys.exit(1)
     r = git('push', '-q', 'origin', 'HEAD:main')
     if r.returncode:                                   # 거부되면 한 번 더 받고 다시
@@ -251,8 +314,9 @@ def main():
             if r[0] in ('최근', '분기말') or r[1] >= '2026-09' or r[0] == '분기평균' and r[1] >= '2026':
                 print('  ' + ' | '.join(str(x) for x in r))
         maybe_dm(days, rows, True)
+        kal_fx_text(days)
         print('(dry — 파일·push 안 함)'); return
-    save_push(to_csv(rows))
+    save_push({OUT_REL: to_csv(rows), KAL_REL: kal_fx_text(days)}, days)
     maybe_dm(days, rows, False)
 
 
