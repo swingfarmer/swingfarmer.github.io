@@ -83,6 +83,9 @@ body.sf-dark .sc-legend .up { color:#f87171; } body.sf-dark .sc-legend .dn { col
 body.sf-dark .sc-mkt { background:#0c4a6e; color:#bae6fd; }
 body.sf-dark .sc-memo { background:rgba(67,20,7,.85); border-color:#9a3412; color:#fed7aa; }
 body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; color:#e2e8f0; }
+.sc-shown { font-size:12.5px; color:#475569; display:inline-flex; align-items:center; gap:4px; }
+.sc-shown input { width:64px; padding:4px 6px; font-size:12px; }
+body.sf-dark .sc-shown { color:#cbd5e1; }
 /* (158) 화면 나누기 */
 .sc-lay { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 10px; font-size:13px; }
 .sc-grid { display:grid; gap:10px; margin-bottom:12px; }
@@ -118,7 +121,7 @@ html.sc-embed .sc-recent { margin-top:5px; }
   <div class="info-box" id="scHow">
     <b>쓰는 법</b> ① 종목명·코드, 또는 「코스피」「코스닥」「화학」 같은 지수·업종 이름을 넣고 고르기(최근 본 것은 아래 칩) → ② 일·주·월·분기·연 고르기 → ③ 아래 「지표」에서 체크로 켜고 끄기(숫자 칸은 기간, 색 칸은 선 색).
     지표 설정은 <b>봉마다 따로</b> 기억함(일봉은 일봉대로, 주봉은 주봉대로 — HTS처럼). 「HTS 화면」 버튼은 HTS에서 캡처해 준 화면 5개를 그대로 옮긴 것. 누르면 그 봉의 설정이 그걸로 바뀜 — 일봉에서 「주봉 ①」을 누르면 주봉으로 넘어가서 바뀜(주봉 숫자를 일봉에 씌우면 10주선이 10일선이 되므로). 월봉 화면은 분기봉에도 씀. 지금 설정과 같은 버튼엔 ✔.<br><b>내 화면</b> 지표를 직접 맞춘 뒤 이름 적고 「💾 저장」 → 그 봉용 버튼이 생김(HTS 화면과 따로, 20개까지, 같은 봉·같은 이름이면 덮어씀, ✕로 지움). 저장은 이 브라우저에 자동 — 다른 기기에서도 쓰려면 오른쪽 아래 📂(저장 슬롯)에 한 번 저장해서 거기서 불러오기.
-    차트는 마우스 휠·끌기로 확대·이동, 더블클릭하면 처음 범위로. 마우스를 올린 봉의 값이 차트 위 줄에 나옴.<br>
+    차트는 마우스 휠·끌기로 확대·이동, 더블클릭하면 처음 범위로. <b>봉 개수</b> 휠로 넓히거나 좁히면 그 개수(위 「봉 □개」 칸)를 봉마다 기억해서 다음에도 그만큼 보임 — 칸에 직접 숫자를 넣어도 되고, 지우면 기본(일 120·주 150·월 180·분기·연 전부). 마우스를 올린 봉의 값이 차트 위 줄에 나옴.<br>
     <b>데이터 — KRX만</b> 한국투자증권 Open API 시장 코드 J(KRX 정규시장) · 수정주가. <b>종가 = 15:30 정규장 종가</b>(공식 종가·다음 날 기준가). 2026.9.14부터 KRX에도 애프터마켓(16:00~20:00)이 생겨 HTS 「KRX」 차트는 20시 마지막 체결가를 종가로, 애프터마켓 고가·저가까지 넣어 그림 → 종가·고가·저가가 다를 수 있음(예: 대한항공 11/30 우리 31,300 = 15:30 종가 / HTS 31,100 = 20시). 거래량은 애프터마켓 몫까지 들어 있음. 20시 기준 차트를 따로 두는 건 보류(146). <b>NXT·통합(통) 아님</b> — HTS 「통」 화면과 비교하면 거래량이 NXT 몫만큼 작고, NXT 시간대(08:00~20:00)에 고가·저가가 찍힌 날은 고가·저가가 다를 수 있음.
     일봉은 평일 20:10에 그날 봉이 들어옴(장중 봉 없음), 종목당 약 3년. 주봉·월봉은 따로 받은 긴 기간(월봉은 상장부터, 매주 금 21:35 갱신) + 최근은 일봉으로 묶어서 이어 붙임. 분기봉·연봉은 월봉을 묶은 것.<br>
     <b>지수·업종</b> 한국투자증권 업종지수(코스피 0xxx · 코스닥 1xxx, 0001 = 코스피 종합 · 1001 = 코스닥 종합) — 평일 20:15 수집(/sector/ 페이지·업종 알림과 같은 표). 업종 목록은 거래소 업종지수 그대로라 2026 업종 개편 뒤 없어진 코스닥 업종은 안 나옴. 지수 거래량은 그 업종 종목 거래량 합(천 주 단위일 수 있음).<br>
@@ -146,6 +149,7 @@ html.sc-embed .sc-recent { margin-top:5px; }
       <div class="sc-seg" id="scTf">
         <button type="button" data-tf="D" class="on">일</button><button type="button" data-tf="W">주</button><button type="button" data-tf="M">월</button><button type="button" data-tf="Q">분기</button><button type="button" data-tf="Y">년</button>
       </div>
+      <label class="sc-shown" title="처음 보일 봉 개수 — 차트를 휠·끌기로 넓히거나 좁히면 그 개수로 바뀌어 기억(봉마다 따로). 빈칸 = 기본값">봉 <input type="number" id="scShow" min="10" max="3000" step="10"> 개</label>
       <button type="button" class="sc-chip sc-indbtn" id="scIndBtn" title="이 칸의 지표 설정 열고 닫기">📐 지표</button>
       <span class="sc-note" id="scInfo"></span>
     </div>
@@ -248,7 +252,7 @@ function defaultCfg(tf){
   if(tf === 'Y'){ withMA(c, [[3,'#22c55e'],[5,'#2563eb'],[10,'#ef4444']]); c.vp.on = true; }
   return c;
 }
-const DEF = { code:'', tf:'D', recent:[], cfg:{}, mine:[], lay:'1', panes:[] };   // (158) lay = 화면 나누기, panes = 칸별 {code, tf}   // (146) mine = 내가 저장한 화면 [{name, tf, cfg}]
+const DEF = { code:'', tf:'D', recent:[], cfg:{}, mine:[], lay:'1', panes:[], show:{} };   // (158) show = 봉마다 처음 보일 봉 개수(마지막으로 넓히거나 좁힌 것)   // (158) lay = 화면 나누기, panes = 칸별 {code, tf}   // (146) mine = 내가 저장한 화면 [{name, tf, cfg}]
 TFS.forEach(t => DEF.cfg[t] = defaultCfg(t));
 let S = clone(DEF);
 const C = () => S.cfg[S.tf];
@@ -280,6 +284,7 @@ function merge(d){
   if(Array.isArray(d.mine)) o.mine = d.mine.filter(m => m && typeof m.name === 'string' && m.name.trim() && TFS.includes(m.tf)).slice(0, 20)
     .map(m => ({ name:m.name.trim().slice(0, 30), tf:m.tf, cfg:mergeCfg(defaultCfg(m.tf), m.cfg) }));
   if(LAYS.includes(d.lay)) o.lay = d.lay;
+  if(d.show && typeof d.show === 'object') TFS.forEach(t => { const v = Math.round(+d.show[t]); if(v >= 5 && v <= 5000) o.show[t] = v; });
   if(Array.isArray(d.panes)) o.panes = d.panes.slice(0, 4).filter(x => x && typeof x.code === 'string').map(x => ({ code:x.code, tf: TFS.includes(x.tf) ? x.tf : 'D' }));
   return o;
 }
@@ -349,6 +354,7 @@ function cfgTell(){ if(HUB) try{ HUB.share(+EMB, S.tf, S.cfg[S.tf], S.mine); }ca
 function syncTop(){
   document.querySelectorAll('#scTf button').forEach(b => b.classList.toggle('on', b.dataset.tf === S.tf));
   $('scTfName').textContent = TF_NAME[S.tf];
+  if(typeof showSync === 'function') try{ showSync(0); }catch(e){}
   $('scRecent').innerHTML = S.recent.map(c => `<button type="button" class="sc-chip${c===S.code?' on':''}" data-c="${esc(c)}">${esc(nameOf(c))}<span class="x" data-x="${esc(c)}" title="목록에서 빼기">✕</span></button>`).join('');
 }
 $('scRecent').addEventListener('click', e => {
@@ -570,6 +576,15 @@ function theme(){ const d = dark(); return {
 new MutationObserver(() => { if(chart) render(false); }).observe(document.body, {attributes:true, attributeFilter:['class']});
 
 let DEC = 0;
+const SHOW_DEF = { D:120, W:150, M:180, Q:9999, Y:9999 };
+let showT = null;
+function showSync(n){ const v = S.show[S.tf] || SHOW_DEF[S.tf]; const el = $('scShow'); if(!el || document.activeElement === el) return;
+  el.value = v >= 9999 ? '' : v; el.placeholder = v >= 9999 ? (n ? '전부 ' + n : '전부') : String(v); }
+function showTell(){ if(HUB) try{ HUB.showSet(S.tf, S.show[S.tf]); }catch(e){} else lsSaveSoon(); }
+function lsSaveSoon(){ try{ if(window.CALC_KEY) localStorage.setItem('sf_' + window.CALC_KEY + '_v2', JSON.stringify(clone(S))); }catch(e){} }
+$('scShow').addEventListener('change', () => { const v = Math.round(+$('scShow').value);
+  if(!$('scShow').value.trim()) delete S.show[S.tf]; else if(v >= 5 && v <= 5000) S.show[S.tf] = v; else return;
+  showTell(); render(true); });
 const fmtP = v => v == null || !isFinite(v) ? '-' : sfNum(v, DEC || (Math.abs(v) < 100 && Math.round(v) !== v) ? 2 : 0);
 const PF = { type:'custom', formatter: fmtP, minMove:0.01 };
 const FIX100 = { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }), priceFormat: { type:'custom', formatter: x => sfNum(x), minMove:0.01 } };
@@ -701,10 +716,19 @@ function render(fit){
   requestAnimationFrame(() => requestAnimationFrame(placeFn));
   window.addEventListener('resize', placeFn);
   // 처음 보이는 범위
-  const show = { D:120, W:150, M:180, Q:9999, Y:9999 }[S.tf];
+  const show = S.show[S.tf] || SHOW_DEF[S.tf];   // (158) 마지막으로 넓히거나 좁힌 개수, 없으면 기본
   const home = () => chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - show) - 0.5, to: n + 3 + (FUT.length ? Math.min(FUT.length, 10) : 0) });
   if(keep) chart.timeScale().setVisibleLogicalRange(keep); else home();
-  chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(drawOverlay));
+  let armed = false; setTimeout(() => { armed = true; }, 400);   // 그리는 동안 생기는 범위 변화는 사용자가 바꾼 게 아님
+  chart.timeScale().subscribeVisibleLogicalRangeChange(r => { requestAnimationFrame(drawOverlay);
+    if(!armed || !r || chart !== thisChart) return;
+    clearTimeout(showT); showT = setTimeout(() => {   // 손으로 넓히거나 좁힌 뒤 0.6초 멈추면 그 개수를 기억
+      const cnt = Math.round(r.to - r.from - 3.5 - (FUT.length ? Math.min(FUT.length, 10) : 0));   // 화면 폭에 든 봉 수(옆으로 끌기만 하면 안 바뀜)
+      if(cnt < 5) return;
+      const v = cnt >= n ? Math.max(cnt, 9999) : cnt;   // 다 보이게 넓혔으면 「전부」로
+      if(S.show[S.tf] === v || (!S.show[S.tf] && v === SHOW_DEF[S.tf])) return;
+      S.show[S.tf] = v; showSync(n); showTell(); }, 600); });
+  showSync(n);
   chart.subscribeCrosshairMove(p => { const i = p && p.time != null ? TIMEIDX[p.time] : null; legend(i);
     if(HUB && p && p.sourceEvent) try{ HUB.cross(+EMB, i == null ? null : BARS[i].time); }catch(e){} });   // (158) 마우스로 움직였을 때만 다른 칸에 알림(받아서 그린 건 안 되돌려 보냄)
   if(chart.subscribeDblClick) chart.subscribeDblClick(home);
@@ -807,6 +831,7 @@ if(!EMB) window._scHub = {
   share: (k, tf, cfg, mine) => { if(!TFS.includes(tf)) return; S.cfg[tf] = mergeCfg(defaultCfg(tf), clone(cfg)); S.mine = merge({ mine:clone(mine) }).mine; lsSave();
     others(k, w => w.cfg(tf, S.cfg[tf], S.mine)); },
   cross: (k, t) => others(k, w => w.cross(t)),
+  showSet: (tf, v) => { if(!TFS.includes(tf)) return; if(v) S.show[tf] = v; else delete S.show[tf]; lsSave(); },
   height: (k, h) => { const f = FR[k]; if(f && h > 100) f.style.height = Math.ceil(h) + 'px'; }
 };
 // 부모 다크 전환을 칸에도
@@ -821,6 +846,9 @@ function startEmbed(){
   const wrap = document.querySelector('.wrap'), tell = () => { try{ HUB.height(k, wrap.offsetHeight + 8); }catch(e){} };
   if(window.ResizeObserver) new ResizeObserver(tell).observe(wrap); tell();
   $('scChart').addEventListener('mouseleave', () => { try{ HUB.cross(k, null); }catch(e){} });
+  // 내 메뉴 트리(sf-tree)가 body 왼쪽에 여백을 inline !important로 넣음 — 칸 안에선 트리를 숨기니 여백도 뺌(158: 칸 왼쪽 빈자리)
+  const unpad = () => { if(document.body.style.paddingLeft) document.body.style.removeProperty('padding-left'); };
+  new MutationObserver(unpad).observe(document.body, { attributes:true, attributeFilter:['style'] }); unpad();
   if(_scLive) _scLive.now().catch(() => {});
   loadIdx().then(() => { syncTop(); if(S.code) load(S.code); else msg('위 칸에 종목을 넣어 고르세요'); });
 }
