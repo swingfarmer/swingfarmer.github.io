@@ -6,6 +6,10 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
 <title>업종·종목 차트 | 스윙파머</title>
 <meta name="description" content="코스피·코스닥 지수, 업종지수, 수집 종목(코스피 5천억↑·코스닥 5천억↑) 일·주·월·분기·연봉 캔들 + 이동평균·볼린저밴드·엔벨로프·일목균형표·매물대·거래량·RSI·스토캐스틱·MACD·이격도 켜고 끄기. KRX 기준.">
+<script>/* (158) 화면 나누기 — 칸 하나 = 이 페이지를 ?embed=칸번호로 띄운 iframe. 부모(같은 페이지) 없이 열면 그냥 한 칸 */
+window.SC_EMBED = (/[?&]embed=([0-3])(?:&|$)/.exec(location.search) || [])[1] || '';
+try{ if(window.SC_EMBED && !(window.parent !== window && window.parent._scHub)) window.SC_EMBED = ''; }catch(e){ window.SC_EMBED = ''; }
+if(window.SC_EMBED) document.documentElement.classList.add('sc-embed');</script>
 <link rel="stylesheet" href="/common.css?v=14">
 <style>
 :root { --sf-max-w: 1400px; }
@@ -79,6 +83,25 @@ body.sf-dark .sc-legend .up { color:#f87171; } body.sf-dark .sc-legend .dn { col
 body.sf-dark .sc-mkt { background:#0c4a6e; color:#bae6fd; }
 body.sf-dark .sc-memo { background:rgba(67,20,7,.85); border-color:#9a3412; color:#fed7aa; }
 body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; color:#e2e8f0; }
+/* (158) 화면 나누기 */
+.sc-lay { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 10px; font-size:13px; }
+.sc-grid { display:grid; gap:10px; margin-bottom:12px; }
+.sc-grid.l2h, .sc-grid.l4 { grid-template-columns:1fr 1fr; }
+.sc-grid.l2v { grid-template-columns:1fr; }
+.sc-grid iframe { width:100%; height:620px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; display:block; }
+body.sf-dark .sc-grid iframe { border-color:#334155; background:#0f172a; }
+@media (max-width:900px){ .sc-grid.l2h, .sc-grid.l4 { grid-template-columns:1fr; } }
+html.sc-embed #sf-header, html.sc-embed #sf-breadcrumb, html.sc-embed #sf-tree, html.sc-embed #sf-tree-tab, html.sc-embed #sf-tree-back, html.sc-embed .sc-hide-embed { display:none !important; }
+html.sc-embed body { padding-top:0 !important; }   /* common.js 위 머리줄 자리(56px) 빼기 */
+html.sc-embed .wrap { max-width:none; padding:6px 8px 2px; }
+html.sc-embed .panel { margin:0 0 6px; padding:8px 10px; }
+html.sc-embed .sc-indp { display:none; }
+html.sc-embed .sc-indp.open { display:block; }
+.sc-indbtn { display:none; }
+html.sc-embed .sc-indbtn { display:inline-block; }
+html.sc-embed .sc-name { font-size:16px; margin-top:4px; }
+html.sc-embed .sc-search input { width:170px; }
+html.sc-embed .sc-recent { margin-top:5px; }
 @media (max-width:640px){ .sc-search input { width:170px; } .sc-opts { grid-template-columns:1fr; } .sc-opt { flex-wrap:wrap; } .sc-memo { display:none; } }
 </style>
 <script src="/sf-fmt.js?v=4"></script>
@@ -89,8 +112,8 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
 <body>
 <div class="wrap">
 
-  <h1>🕯️ 업종·종목 차트</h1>
-  <p class="sub">코스피·코스닥 지수, 업종지수, 우리가 모으는 종목(코스피 시총 5천억↑ · 코스닥 5천억↑, 약 450개)의 일·주·월·분기·연봉. 지표는 봉마다 따로 골라서 켜고 끔 — HTS에서 쓰던 화면은 「HTS 화면」 버튼으로.
+  <h1 class="sc-hide-embed">🕯️ 업종·종목 차트</h1>
+  <p class="sub sc-hide-embed">코스피·코스닥 지수, 업종지수, 우리가 모으는 종목(코스피 시총 5천억↑ · 코스닥 5천억↑, 약 450개)의 일·주·월·분기·연봉. 지표는 봉마다 따로 골라서 켜고 끔 — HTS에서 쓰던 화면은 「HTS 화면」 버튼으로.
     <span class="info-btn" onclick="toggleInfo('scHow')">i</span></p>
   <div class="info-box" id="scHow">
     <b>쓰는 법</b> ① 종목명·코드, 또는 「코스피」「코스닥」「화학」 같은 지수·업종 이름을 넣고 고르기(최근 본 것은 아래 칩) → ② 일·주·월·분기·연 고르기 → ③ 아래 「지표」에서 체크로 켜고 끄기(숫자 칸은 기간, 색 칸은 선 색).
@@ -103,7 +126,18 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
     <b>설정 저장</b> 이 브라우저에 자동 저장. 다른 기기에서도 쓰려면 오른쪽 아래 저장 버튼(계정 저장).
   </div>
 
-  <div class="panel">
+  <div class="sc-lay sc-hide-embed"><b>화면</b>
+    <span class="sc-seg" id="scLaySeg"><button type="button" data-lay="1" class="on">한 칸</button><button type="button" data-lay="2h">좌우 2칸</button><button type="button" data-lay="2v">위아래 2칸</button><button type="button" data-lay="4">4칸</button></span>
+    <span class="info-btn" onclick="toggleInfo('scLayInfo')">i</span></div>
+  <div class="info-box sc-hide-embed" id="scLayInfo">
+    <b>화면 나누기</b> 「좌우 2칸」「위아래 2칸」「4칸(2×2)」을 누르면 칸마다 따로 종목·봉을 고를 수 있음 — 같은 종목 주봉 + 분기봉, 여러 종목 주봉끼리, 섞어서(A 일봉 + B 주봉)도 됨. 「한 칸」을 누르면 원래 화면으로.<br>
+    <b>칸 안</b> 위 칸에서 종목·봉을 고르고, 「📐 지표」를 누르면 그 칸 아래에 지표 설정이 펼쳐짐. 지표 설정·HTS 화면·내 화면은 <b>봉마다 하나</b>(한 칸 화면과 같이 씀) — 한 칸에서 주봉 지표를 바꾸면 다른 주봉 칸도 같이 바뀜.<br>
+    <b>날짜 맞추기</b> 한 칸에서 마우스를 올린 봉의 날짜를 다른 칸에도 십자선으로 보여 줌 — 봉이 달라도 그 날짜가 든 봉에(주봉의 한 주 → 분기봉에선 그 분기). 그 칸에 없는 날짜(일봉은 약 3년치)면 안 보임.<br>
+    나눈 모양·칸별 종목·봉은 이 브라우저에 자동 저장(📂 저장 슬롯에도 같이 들어감). 좁은 화면(폰)에서는 칸이 세로로 쌓임.
+  </div>
+  <div class="sc-grid" id="scGrid" style="display:none"></div>
+
+  <div class="panel" id="scMainP">
     <div class="sc-top">
       <div class="sc-search">
         <input type="text" id="scCode" placeholder="종목·지수·업종 (예: 대한항공, 코스피, 화학)" autocomplete="off">
@@ -112,6 +146,7 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
       <div class="sc-seg" id="scTf">
         <button type="button" data-tf="D" class="on">일</button><button type="button" data-tf="W">주</button><button type="button" data-tf="M">월</button><button type="button" data-tf="Q">분기</button><button type="button" data-tf="Y">년</button>
       </div>
+      <button type="button" class="sc-chip sc-indbtn" id="scIndBtn" title="이 칸의 지표 설정 열고 닫기">📐 지표</button>
       <span class="sc-note" id="scInfo"></span>
     </div>
     <div class="sc-recent" id="scRecent"></div>
@@ -127,7 +162,7 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
     <div id="scChart"><div class="sc-msg" id="scMsg">종목을 고르면 차트가 나옵니다.</div></div>
   </div>
 
-  <div class="panel">
+  <div class="panel sc-indp" id="scIndP">
     <h2 style="margin-bottom:4px">📐 지표 — <span id="scTfName">일봉</span> <span class="info-btn" onclick="toggleInfo('scInd')">i</span></h2>
     <div class="info-box" id="scInd">
       <b>이동평균</b> N봉 평균 — 6개까지. 칸마다 가격(종가·고가·저가·중간값)과 방식(단순 = 그냥 평균 / 지수 = 최근 봉에 무게, HTS 「지수」)을 고름, 색 바꿀 수 있음. 주봉이면 N주, 월봉이면 N개월. HTS 「일봉 ①」은 저가·지수(사용자 HTS 값으로 역산, 146).<br>
@@ -146,7 +181,7 @@ body.sf-dark .sc-memo-in textarea { background:#1e293b; border-color:#334155; co
     <div class="sc-opts" id="scOpts"></div>
   </div>
 
-  <p class="sc-note">차트: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0) · 데이터: 한국투자증권 Open API(KRX·수정주가) → 오라클 DB · 등락률은 전 봉 종가 대비.</p>
+  <p class="sc-note sc-hide-embed">차트: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0) · 데이터: 한국투자증권 Open API(KRX·수정주가) → 오라클 DB · 등락률은 전 봉 종가 대비.</p>
 </div>
 
 <script>
@@ -155,7 +190,7 @@ window.slGetState = function(){ if(!window._scGet) throw new Error('not ready');
 window.slSetState = function(d){ if(window._scSet) window._scSet(d); };
 </script>
 <script>window.SF_RESET = true;</script>  <!-- 저장 관리 창 [↺ 화면 처음으로] -->
-<script src="/sf-slots.js?v=10"></script>
+<script>if(!window.SC_EMBED) document.write('<script src="/sf-slots.js?v=10"><\/script>');</script>  <!-- (158) 나눈 칸(iframe) 안에서는 저장을 부모 페이지가 함 -->
 <script src="/common.js?v=28"></script>
 <script src="/stock-tools/chart/lightweight-charts.5.3.0.js"></script>
 <script>
@@ -169,6 +204,11 @@ const TFS = ['D','W','M','Q','Y'];
 const TF_NAME = { D:'일봉', W:'주봉', M:'월봉', Q:'분기봉', Y:'연봉' };
 const TF_UNIT = { D:'일', W:'주', M:'개월', Q:'분기', Y:'년' };
 const clone = o => JSON.parse(JSON.stringify(o));
+const LAYS = ['1','2h','2v','4'];
+// (158) 화면 나누기 — EMB = 이 창이 나눈 칸(iframe)이면 칸 번호 '0'~'3'. HUB = 부모 페이지의 연결 함수(같은 주소라 바로 부름)
+const EMB = window.SC_EMBED || '';
+const HUB = EMB ? window.parent._scHub : null;
+const EMB_H = +((/[?&]h=(\d{3})(?:&|$)/.exec(location.search) || [])[1] || 0);
 const ENV_SRC = { close:'종가', high:'고가', low:'저가', mid:'중간값' };   // (146) 엔벨로프 평균 가격 — 중간값 = (고가+저가)/2
 
 // ── 지표 설정 한 벌(봉마다 하나씩) ──
@@ -208,7 +248,7 @@ function defaultCfg(tf){
   if(tf === 'Y'){ withMA(c, [[3,'#22c55e'],[5,'#2563eb'],[10,'#ef4444']]); c.vp.on = true; }
   return c;
 }
-const DEF = { code:'', tf:'D', recent:[], cfg:{}, mine:[] };   // (146) mine = 내가 저장한 화면 [{name, tf, cfg}]
+const DEF = { code:'', tf:'D', recent:[], cfg:{}, mine:[], lay:'1', panes:[] };   // (158) lay = 화면 나누기, panes = 칸별 {code, tf}   // (146) mine = 내가 저장한 화면 [{name, tf, cfg}]
 TFS.forEach(t => DEF.cfg[t] = defaultCfg(t));
 let S = clone(DEF);
 const C = () => S.cfg[S.tf];
@@ -239,11 +279,13 @@ function merge(d){
   if(d.cfg && typeof d.cfg === 'object') TFS.forEach(t => { if(d.cfg[t]) o.cfg[t] = mergeCfg(defaultCfg(t), d.cfg[t]); });
   if(Array.isArray(d.mine)) o.mine = d.mine.filter(m => m && typeof m.name === 'string' && m.name.trim() && TFS.includes(m.tf)).slice(0, 20)
     .map(m => ({ name:m.name.trim().slice(0, 30), tf:m.tf, cfg:mergeCfg(defaultCfg(m.tf), m.cfg) }));
+  if(LAYS.includes(d.lay)) o.lay = d.lay;
+  if(Array.isArray(d.panes)) o.panes = d.panes.slice(0, 4).filter(x => x && typeof x.code === 'string').map(x => ({ code:x.code, tf: TFS.includes(x.tf) ? x.tf : 'D' }));
   return o;
 }
 let started = false;
 window._scGet = () => clone(S);
-window._scSet = d => { S = merge(d); drawOpts(); syncTop(); if(started && S.code) load(S.code); };
+window._scSet = d => { S = merge(d); drawOpts(); syncTop(); if(EMB) return; syncLay(); if(started && S.lay === '1' && S.code) load(S.code); };
 
 // ── 종목 목록 (수집 목록 3개) ──
 let IDX = null;
@@ -300,8 +342,10 @@ $('scCode').addEventListener('blur', () => setTimeout(() => { SUG = []; sugShow(
 function choose(code){
   S.code = code;
   S.recent = [code].concat(S.recent.filter(c => c !== code)).slice(0, 12);
-  syncTop(); load(code);
+  syncTop(); load(code); paneTell();
 }
+function paneTell(){ if(HUB) try{ HUB.paneSet(+EMB, { code:S.code, tf:S.tf, recent:S.recent }); }catch(e){} }
+function cfgTell(){ if(HUB) try{ HUB.share(+EMB, S.tf, S.cfg[S.tf], S.mine); }catch(e){} }
 function syncTop(){
   document.querySelectorAll('#scTf button').forEach(b => b.classList.toggle('on', b.dataset.tf === S.tf));
   $('scTfName').textContent = TF_NAME[S.tf];
@@ -312,7 +356,7 @@ $('scRecent').addEventListener('click', e => {
   if(x){ S.recent = S.recent.filter(c => c !== x.dataset.x); syncTop(); return; }
   const b = e.target.closest('[data-c]'); if(b) choose(b.dataset.c);
 });
-$('scTf').addEventListener('click', e => { const b = e.target.closest('button[data-tf]'); if(!b) return; S.tf = b.dataset.tf; syncTop(); drawOpts(); render(true); });
+$('scTf').addEventListener('click', e => { const b = e.target.closest('button[data-tf]'); if(!b) return; S.tf = b.dataset.tf; syncTop(); drawOpts(); render(true); paneTell(); });
 
 // ── HTS 화면 버튼 ──
 // (146) 지금 설정이 어느 HTS 화면과 같은지 — 켜진 선만 비교(꺼진 칸의 숫자·색, 메모는 안 봄)
@@ -333,16 +377,16 @@ function drawPresets(){
 }
 function applyCfg(tf, cfg){ const move = tf !== S.tf; if(move) S.tf = tf;
   const memo = C().memo; S.cfg[S.tf] = clone(cfg); S.cfg[S.tf].memo = memo;
-  if(move) syncTop(); drawOpts(); render(move); }
+  if(move) syncTop(); drawOpts(); render(move); if(move) paneTell(); cfgTell(); }
 function saveMine(){ const nm = ($('scMineName').value || '').trim().slice(0, 30);
   if(!nm){ $('scMineName').focus(); $('scMineName').placeholder = '이름을 먼저 적어 주세요'; return; }
   const cfg = clone(C()); delete cfg.memo;
   const i = S.mine.findIndex(m => m.tf === S.tf && m.name === nm);
   if(i >= 0) S.mine[i].cfg = cfg; else { if(S.mine.length >= 20){ alert('내 화면은 20개까지 — 하나 지우고 저장'); return; } S.mine.push({ name:nm, tf:S.tf, cfg }); }
-  $('scMineName').value = ''; drawPresets(); }
+  $('scMineName').value = ''; drawPresets(); cfgTell(); }
 $('scPresets').addEventListener('click', e => {
   if(e.target.closest('#scMineSave')) return saveMine();
-  const x = e.target.closest('[data-mx]'); if(x){ const m = S.mine[+x.dataset.mx]; if(m && confirm('내 화면 「' + m.name + '」(' + TF_NAME[m.tf] + ')을 지울까요?')){ S.mine.splice(+x.dataset.mx, 1); drawPresets(); } return; }
+  const x = e.target.closest('[data-mx]'); if(x){ const m = S.mine[+x.dataset.mx]; if(m && confirm('내 화면 「' + m.name + '」(' + TF_NAME[m.tf] + ')을 지울까요?')){ S.mine.splice(+x.dataset.mx, 1); drawPresets(); cfgTell(); } return; }
   const bm = e.target.closest('button[data-m]'); if(bm){ const m = S.mine[+bm.dataset.m]; if(m) applyCfg(m.tf, m.cfg); return; }
   const b = e.target.closest('button[data-p]'); if(!b) return;
   const p = PRESETS.find(x => x.id === b.dataset.p);
@@ -392,8 +436,8 @@ function readOpts(){
   c.memo = $('o_memo').value.slice(0,500);
 }
 let optT = null;
-$('scOpts').addEventListener('input', e => { clearTimeout(optT); optT = setTimeout(() => { readOpts(); if(e.target.id === 'o_memo') drawMemo(); else { drawPresets(); render(false); } }, 300); });
-$('scOpts').addEventListener('change', e => { if(e.target.id === 'o_memo') return; readOpts(); drawPresets(); render(false); });
+$('scOpts').addEventListener('input', e => { clearTimeout(optT); optT = setTimeout(() => { readOpts(); if(e.target.id === 'o_memo') drawMemo(); else { drawPresets(); render(false); } cfgTell(); }, 300); });
+$('scOpts').addEventListener('change', e => { if(e.target.id === 'o_memo') return; readOpts(); drawPresets(); render(false); cfgTell(); });
 
 // ── 데이터 ──
 const CACHE = {};   // code → {D:[...], W:[...], M:[...]}
@@ -515,7 +559,7 @@ function futureTimes(last, tf, n){   // 일목 선행스팬용 앞날짜
 }
 
 // ── 차트 ──
-let chart = null, CS = null, LEG = [], BARS = [], TIMEIDX = {}, OV = null, CLOUD = null, VPON = false, VPBINS = 10, FUT = [], placeFn = null;
+let chart = null, CS = null, LEG = [], BARS = [], TIMEIDX = {}, KEYIDX = {}, OV = null, CLOUD = null, VPON = false, VPBINS = 10, FUT = [], placeFn = null;
 function destroy(){ if(chart){ chart.remove(); chart = null; } if(placeFn){ window.removeEventListener('resize', placeFn); placeFn = null; } LEG = []; CS = null; OV = null; CLOUD = null; }
 function dark(){ return document.body.classList.contains('sf-dark'); }
 function theme(){ const d = dark(); return {
@@ -542,9 +586,10 @@ function line(pane, color, data, title, opt, times){
 }
 function render(fit){
   if(!S.code || !CACHE[S.code]) return;
+  if(!EMB && S.lay !== '1') return;   // (158) 나눈 화면일 땐 부모의 한 칸 차트는 안 그림
   const keep = (!fit && chart) ? chart.timeScale().getVisibleLogicalRange() : null;
   destroy();
-  BARS = barsFor(S.tf); TIMEIDX = {}; BARS.forEach((b,i) => TIMEIDX[b.time] = i);
+  BARS = barsFor(S.tf); TIMEIDX = {}; KEYIDX = {}; BARS.forEach((b,i) => { TIMEIDX[b.time] = i; KEYIDX[b.key] = i; });
   if(!BARS.length){ msg(TF_NAME[S.tf] + ' 자료 없음'); return; }
   const c = C(), u = TF_UNIT[S.tf];
   const close = BARS.map(b => b.close), n = BARS.length;
@@ -553,7 +598,7 @@ function render(fit){
   c.sto.forEach((s,i) => { if(s.on) panes.push(['sto', i]); });
   if(c.rsi.on) panes.push(['rsi']); if(c.macd.on) panes.push(['macd']); if(c.disp.on) panes.push(['disp']);
   const MY = S.tf === 'W' && c.my.on; if(MY) panes.push(['my']);
-  const MAIN_H = 440, SUB_H = panes.length > 4 ? 100 : 115, H = MAIN_H + panes.length * SUB_H;
+  const MAIN_H = EMB_H || 440, SUB_H = EMB_H && EMB_H < 400 ? 90 : panes.length > 4 ? 100 : 115, H = MAIN_H + panes.length * SUB_H;
   const box = $('scChart'); box.innerHTML = ''; box.style.height = H + 'px';
   chart = LightweightCharts.createChart(box, Object.assign({
     autoSize:true, height:H,
@@ -660,7 +705,8 @@ function render(fit){
   const home = () => chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - show) - 0.5, to: n + 3 + (FUT.length ? Math.min(FUT.length, 10) : 0) });
   if(keep) chart.timeScale().setVisibleLogicalRange(keep); else home();
   chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(drawOverlay));
-  chart.subscribeCrosshairMove(p => legend(p && p.time != null ? TIMEIDX[p.time] : null));
+  chart.subscribeCrosshairMove(p => { const i = p && p.time != null ? TIMEIDX[p.time] : null; legend(i);
+    if(HUB && p && p.sourceEvent) try{ HUB.cross(+EMB, i == null ? null : BARS[i].time); }catch(e){} });   // (158) 마우스로 움직였을 때만 다른 칸에 알림(받아서 그린 건 안 되돌려 보냄)
   if(chart.subscribeDblClick) chart.subscribeDblClick(home);
   legend(null); drawMemo();
   $('scInfo').textContent = `${TF_NAME[S.tf]} ${sfNum(n)}개 · ${BARS[0].time.slice(0, S.tf === 'D' || S.tf === 'W' ? 10 : 7)} ~`;
@@ -713,14 +759,93 @@ function legend(i){
   $('scLegend').innerHTML = h;
 }
 
+// ── (158) 화면 나누기 ──
+// 부모(한 칸 페이지): 칸마다 iframe(같은 페이지 ?embed=칸번호) — 칸별 {code, tf}는 S.panes, 지표 설정·내 화면은 S.cfg·S.mine 하나를 같이 씀
+const FR = [];   // 칸 iframe
+function lsSave(){ try{ if(window.CALC_KEY) localStorage.setItem('sf_' + window.CALC_KEY + '_v2', JSON.stringify(clone(S))); }catch(e){} }   // sf-slots 자동 저장과 같은 자리
+function nPane(){ return S.lay === '4' ? 4 : S.lay === '1' ? 0 : 2; }
+function fillPanes(){
+  const n = nPane(), base = S.code || '005930';
+  const order = ['W','Q','M','D','Y'];
+  while(S.panes.length < n){
+    if(!S.panes.length){ S.panes.push({ code:base, tf:S.tf }); continue; }
+    const used = S.panes.map(p => p.tf);
+    S.panes.push({ code:S.panes[0].code, tf: order.find(t => !used.includes(t)) || 'W' });
+  }
+}
+function syncLay(){
+  if(EMB) return;
+  document.querySelectorAll('#scLaySeg button').forEach(b => b.classList.toggle('on', b.dataset.lay === S.lay));
+  const split = S.lay !== '1', grid = $('scGrid');
+  $('scMainP').style.display = split ? 'none' : ''; $('scIndP').style.display = split ? 'none' : '';
+  grid.style.display = split ? '' : 'none';
+  if(!split){ FR.length = 0; grid.innerHTML = ''; grid.dataset.lay = ''; return; }
+  destroy();
+  fillPanes();
+  if(grid.dataset.lay === S.lay && FR.length === nPane()) return;
+  grid.className = 'sc-grid l' + S.lay; grid.dataset.lay = S.lay; grid.innerHTML = ''; FR.length = 0;
+  const h = S.lay === '4' ? 300 : S.lay === '2v' ? 360 : 400;
+  for(let i = 0; i < nPane(); i++){
+    const f = document.createElement('iframe');
+    f.src = '/stock-tools/chart/?embed=' + i + '&h=' + h; f.title = (i + 1) + '번 칸 차트'; f.loading = 'eager';
+    grid.appendChild(f); FR.push(f);
+  }
+}
+$('scLaySeg').addEventListener('click', e => { const b = e.target.closest('button[data-lay]'); if(!b || b.dataset.lay === S.lay) return;
+  S.lay = b.dataset.lay; lsSave(); syncLay();
+  if(S.lay === '1' && started){ if(S.code) load(S.code); else choose('005930'); } });
+function others(k, fn){ FR.forEach((f, i) => { if(i === k) return; try{ const w = f.contentWindow; if(w && w._scIn) fn(w._scIn); }catch(e){} }); }
+function paneSet(k, d){ fillPanes(); const p = S.panes[k]; if(!p) return;
+  if(d.code) p.code = d.code; if(TFS.includes(d.tf)) p.tf = d.tf;
+  if(Array.isArray(d.recent)) S.recent = d.recent.slice(0, 12);
+  if(d.code && !d.tf){ try{ FR[k].contentWindow._scIn.code(d.code); }catch(e){} }
+  lsSave(); }
+if(!EMB) window._scHub = {
+  base: () => clone(S),
+  pane: k => { fillPanes(); return clone(S.panes[k] || { code:S.code, tf:S.tf }); },
+  paneSet,
+  share: (k, tf, cfg, mine) => { if(!TFS.includes(tf)) return; S.cfg[tf] = mergeCfg(defaultCfg(tf), clone(cfg)); S.mine = merge({ mine:clone(mine) }).mine; lsSave();
+    others(k, w => w.cfg(tf, S.cfg[tf], S.mine)); },
+  cross: (k, t) => others(k, w => w.cross(t)),
+  height: (k, h) => { const f = FR[k]; if(f && h > 100) f.style.height = Math.ceil(h) + 'px'; }
+};
+// 부모 다크 전환을 칸에도
+if(!EMB) new MutationObserver(() => { const d = dark(); FR.forEach(f => { try{ f.contentDocument.body.classList.toggle('sf-dark', d); }catch(e){} }); }).observe(document.body, {attributes:true, attributeFilter:['class']});
+// 칸(iframe) 쪽
+function startEmbed(){
+  const k = +EMB;
+  const b = HUB.base(), p = HUB.pane(k);
+  S = merge(Object.assign(b, { code:p.code, tf:p.tf, lay:'1', panes:[] }));
+  drawOpts(); syncTop();
+  $('scIndBtn').addEventListener('click', () => { const x = $('scIndP'); x.classList.toggle('open'); $('scIndBtn').classList.toggle('on', x.classList.contains('open')); });
+  const wrap = document.querySelector('.wrap'), tell = () => { try{ HUB.height(k, wrap.offsetHeight + 8); }catch(e){} };
+  if(window.ResizeObserver) new ResizeObserver(tell).observe(wrap); tell();
+  $('scChart').addEventListener('mouseleave', () => { try{ HUB.cross(k, null); }catch(e){} });
+  if(_scLive) _scLive.now().catch(() => {});
+  loadIdx().then(() => { syncTop(); if(S.code) load(S.code); else msg('위 칸에 종목을 넣어 고르세요'); });
+}
+if(EMB) window._scIn = {
+  cfg: (tf, cfg, mine) => { S.cfg[tf] = mergeCfg(defaultCfg(tf), clone(cfg)); S.mine = merge({ mine:clone(mine) }).mine;
+    if(tf === S.tf){ drawOpts(); render(false); } else drawPresets(); },
+  cross: t => { if(!chart || !CS) return;
+    try{ if(t == null){ chart.clearCrosshairPosition(); legend(null); return; }
+      const i = KEYIDX[keyOf(t, S.tf)];
+      if(i == null){ chart.clearCrosshairPosition(); legend(null); return; }
+      chart.setCrosshairPosition(BARS[i].close, BARS[i].time, CS); legend(i); }catch(e){} },
+  code: c => choose(c)
+};
+
 // ── 시작 ──
 drawOpts(); syncTop();
 function start(){
   started = true;
+  if(EMB) return startEmbed();
   Promise.race([_scLive.now().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(() => loadIdx()).then(() => {   // 실시간 못 읽어도 4초 뒤엔 시작
     const m = /[?&]code=([0-9A-Z]{6}|\d{4})(?:&|$)/.exec(location.search);   // 다른 페이지에서 /stock-tools/chart/?code=003490 (지수·업종은 0001·1001) 로 열기
+    if(m && S.lay !== '1'){ syncLay(); paneSet(0, { code:m[1] }); return; }   // (158) 나눈 화면이면 첫 칸에
     if(m){ choose(m[1]); return; }
-    syncTop();
+    syncTop(); syncLay();
+    if(S.lay !== '1') return;
     if(S.code) load(S.code); else choose('005930');
   });
 }
