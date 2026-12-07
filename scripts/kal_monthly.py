@@ -16,7 +16,12 @@
    · kal_traffic_auto.csv — 항공정보포털(airportal.go.kr) 상세조회(항공사) 월별 KAL·AAR
        공급(석)·운항(편)·여객(명)·화물(톤). 기준: 국내선 출발+국제선 출도착 · 유임+환승 · 정기+부정기 · 여객기+화물기 · 화물 전체.
        (022에서 2026-10 KAL 2,635,631석·12,783편·2,298,802명·153,156톤이 kal_monthly와 같음을 확인 — 143 같은 요청으로 재확인)
-   · 새 달이 올라왔는지 하루 1번 「월 건수」 한 번만 묻고(호출 1건), 있으면 그 달 KAL·AAR 2건 → 파일 + DM.
+   · (158, 대한항공 023 요청) kal_traffic_group.csv — 같은 기준으로 국적사 6곳(KAL·AAR·JJA·JNA·ABL·ASV) × 전체/국제선
+       형식: 월,구분(전체/국제),코드,공급(석),운항(편),여객(명),화물(톤),받은날. 2024-01~2026-11은 대한항공 채팅이 넣음(있는 줄은 안 고침).
+       요청은 airline_gubun 'korean'(국적사 전체 한 번에) × di_gubun 'total'·'I' = 달마다 2건 — 응답 airline_name 「대한항공(KAL)」의 괄호 코드로 고름.
+       kal_traffic_auto.csv의 KAL·AAR도 이 「전체」 응답에서 씀(158: 2024-01·2025-06·2026-11 36칸, auto 68줄이 개별 조회 값과 같음 확인)
+       → 호출 수는 전과 같음(월 건수 1 + 달마다 2).
+   · 새 달이 올라왔는지 하루 1번 「월 건수」 한 번만 묻고(호출 1건), 있으면 그 달 2건 → 두 파일 + DM(KAL·AAR만, 전과 같음).
      파일이 없으면 2024-01부터 한 번에 채움(달마다 2건, 1초 간격, DM은 마지막 달만).
 
 공통: 바뀐 게 있을 때만 ~/sf-private 커밋·push (export_kal_summary.py 방식). 상태 ~/sf_live/.kal_monthly_state.json
@@ -38,6 +43,9 @@ SUMMARY = f'{KAL_DIR}/kal_market_summary.csv'
 TABLE = f'{KAL_DIR}/kal_cargo_fsc_table.csv'
 FSC_OUT = f'{KAL_DIR}/kal_cargo_fsc_auto.csv'
 TRAFFIC_OUT = f'{KAL_DIR}/kal_traffic_auto.csv'
+GROUP_OUT = f'{KAL_DIR}/kal_traffic_group.csv'      # 158 대한항공 023
+GROUP_CODES = ['KAL', 'AAR', 'JJA', 'JNA', 'ABL', 'ASV']
+GROUP_DI = [('total', '전체'), ('I', '국제')]
 STATE = os.path.join(os.path.expanduser(os.environ.get('SF_LIVE_DIR', '~/sf_live')), '.kal_monthly_state.json')
 FSC_FROM = '2026-10'          # 이 기준월부터 계산 (구간표 = 2026.11 공지)
 TRAFFIC_FROM = '2024-01'      # 처음 채울 때 시작 달
@@ -96,6 +104,7 @@ def save_push(rel, text, msg, dry):
         return True
     r = git('pull', '-q', '--rebase', '--autostash')
     if r.returncode: print('  ⚠ pull 실패:', r.stderr.strip()[-300:])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as fp: fp.write(text)
     git('add', rel)
     r = git('-c', 'user.name=swingfarmer-vm', '-c', 'user.email=vm@swingfarmer.local', 'commit', '-q', '-m', msg)
@@ -282,6 +291,7 @@ def run_fsc(a):
 
 # ── 2) 운송량 ──────────────────────────────────────────
 TR_HEAD = ['월', '항공사', '코드', '공급(석)', '운항(편)', '여객(명)', '화물(톤)', '받은날']
+GR_HEAD = ['월', '구분', '코드', '공급(석)', '운항(편)', '여객(명)', '화물(톤)', '받은날']
 
 
 def portal(path, body):
@@ -299,16 +309,22 @@ def month_count(ym):
     return int(portal('/stats/transport/getAirTransportStatsYearMonthCount.do', {'yearmonth': ym.replace('-', '')}) or 0)
 
 
-def airline_month(code, ym):
+def group_month(ym):
+    """국적사 전체 한 번에 × 전체/국제 = 2건. {(구분, 코드): [공급석, 운항, 여객, 화물]}. KAL 전체가 비면 None."""
     y = ym.replace('-', '')
-    c = portal('/stats/transport/getDetailedAirTransportStats1.do', {
-        'last_yearmonth': y, 'this_yearmonth': y, 'pass_gubun': '4', 'carge_gubun': 'total', 'sn_gubun': 'total',
-        'airline_gubun': code, 'di_gubun': 'total', 'pyn_gubun': 'total', 'arvl_type': 'IA_D'}) or []
-    if not c: return None
-    x = c[0]
-    vals = [int(float(x.get(k) or 0)) for k in ('flight_seat', 'flight_cnt', 'pass', 'cargo')]
-    if not any(vals): return None                       # 전부 0이면 값으로 안 씀(결측)
-    return vals
+    out = {}
+    for di, lab in GROUP_DI:
+        c = portal('/stats/transport/getDetailedAirTransportStats1.do', {
+            'last_yearmonth': y, 'this_yearmonth': y, 'pass_gubun': '4', 'carge_gubun': 'total', 'sn_gubun': 'total',
+            'airline_gubun': 'korean', 'di_gubun': di, 'pyn_gubun': 'total', 'arvl_type': 'IA_D'}) or []
+        for x in c:
+            nm = x.get('airline_name') or ''
+            code = nm[nm.rfind('(') + 1:nm.rfind(')')] if nm.endswith(')') else ''
+            if code in GROUP_CODES:
+                vals = [int(float(x.get(k) or 0)) for k in ('flight_seat', 'flight_cnt', 'pass', 'cargo')]
+                if any(vals): out[(lab, code)] = vals          # 전부 0이면 결측
+        time.sleep(1)
+    return out if out.get(('전체', 'KAL')) else None
 
 
 def build_traffic_msg(rows, ym, t):
@@ -333,38 +349,56 @@ def build_traffic_msg(rows, ym, t):
 
 def run_traffic(a):
     t = now_kst().date()
-    old = read_csv(TRAFFIC_OUT) or []
-    rows = [[r[h] for h in TR_HEAD] for r in old]
+    names = dict(AIRLINES)
+    rows = [[r[h] for h in TR_HEAD] for r in (read_csv(TRAFFIC_OUT) or [])]
+    grows = [[r[h] for h in GR_HEAD] for r in (read_csv(GROUP_OUT) or [])]
     have = sorted({r[0] for r in rows})
+    ghave = sorted({r[0] for r in grows})
     last_needed = ym_add(t.strftime('%Y-%m'), -1)
     nxt = ym_add(have[-1], 1) if have else TRAFFIC_FROM
+    gnxt = ym_add(ghave[-1], 1) if ghave else TRAFFIC_FROM
     if a.probe:
         ym = have[-1] if have else ym_add(last_needed, -1)
         print(f'── 포털 시험: {ym} 월 건수', month_count(ym))
-        for code, nm in AIRLINES:
-            print(f'  {nm}({code}) {ym}: 공급석·운항·여객·화물 =', airline_month(code, ym))
-            time.sleep(1)
+        g = group_month(ym) or {}
+        for lab in ('전체', '국제'):
+            for code in GROUP_CODES:
+                print(f'  {lab} {code} {ym}: 공급석·운항·여객·화물 =', g.get((lab, code)))
         print(f'  {nxt} 월 건수(0이면 아직 안 올라옴):', month_count(nxt))
         return 0
-    added = []
-    while nxt <= last_needed:
-        if month_count(nxt) <= 0:
-            print(f'  {nxt}: 아직 안 올라옴'); break
-        got = {}
-        for code, nm in AIRLINES:
-            got[code] = airline_month(code, nxt); time.sleep(1)
-        if not got.get('KAL'):
-            print(f'  {nxt}: 월 건수는 있는데 대한항공 값이 비어 있음 — 다음에 다시'); break
-        for code, nm in AIRLINES:
-            if got.get(code):
-                rows.append([nxt, nm, code] + [str(v) for v in got[code]] + [t.isoformat()])
-        added.append(nxt)
-        print(f'  ✅ {nxt}: ' + ' / '.join(f'{c} {got[c]}' for c, _ in AIRLINES))
-        nxt = ym_add(nxt, 1)
+    added, gadded = [], []
+    ym = min(nxt, gnxt)
+    while ym <= last_needed:
+        if month_count(ym) <= 0:
+            print(f'  {ym}: 아직 안 올라옴'); break
+        g = group_month(ym)
+        if not g:
+            print(f'  {ym}: 월 건수는 있는데 대한항공 값이 비어 있음 — 다음에 다시'); break
+        if ym >= nxt:
+            for code, nm in AIRLINES:
+                if g.get(('전체', code)):
+                    rows.append([ym, nm, code] + [str(v) for v in g[('전체', code)]] + [t.isoformat()])
+            added.append(ym)
+        if ym >= gnxt:
+            for _, lab in GROUP_DI:
+                for code in GROUP_CODES:
+                    if g.get((lab, code)):
+                        grows.append([ym, lab, code] + [str(v) for v in g[(lab, code)]] + [t.isoformat()])
+            gadded.append(ym)
+        miss = [f'{l} {c}' for _, l in GROUP_DI for c in GROUP_CODES if (l, c) not in g]
+        print(f'  ✅ {ym}: KAL {g.get(("전체", "KAL"))} · 6개사×2 중 {12 - len(miss)}칸' + (f' (빈 칸: {", ".join(miss)})' if miss else ''))
+        ym = ym_add(ym, 1)
         time.sleep(1)
+    if not added and not gadded:
+        print(f'── 운송량 {t}: 새 달 없음 (auto 마지막 {have[-1] if have else "없음"} · group 마지막 {ghave[-1] if ghave else "없음"})')
+        return 0
+    if gadded:
+        order = {(l, c): i for i, (l, c) in enumerate((l, c) for _, l in GROUP_DI for c in GROUP_CODES)}
+        grows.sort(key=lambda r: (r[0], order.get((r[1], r[2]), 99)))
+        save_push(GROUP_OUT, to_csv(GR_HEAD, grows), f'auto: 국적사 6곳 운송량 {gadded[-1]}', a.dry)
     if not added:
-        print(f'── 운송량 {t}: 새 달 없음 (마지막 {have[-1] if have else "없음"})'); return 0
-    rows.sort(key=lambda r: (r[0], [c for c, _ in AIRLINES].index(r[2]) if r[2] in [c for c, _ in AIRLINES] else 9))
+        return 0
+    rows.sort(key=lambda r: (r[0], [c for c, _ in AIRLINES].index(r[2]) if r[2] in names else 9))
     save_push(TRAFFIC_OUT, to_csv(TR_HEAD, rows), f'auto: 대한항공 운송량 {added[-1]}', a.dry)
     msg = build_traffic_msg(rows, added[-1], t)
     if len(added) > 1:
