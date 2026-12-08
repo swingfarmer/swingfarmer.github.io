@@ -19,6 +19,11 @@
 크론 매일 10:40: 지난달·지지난달을 다시 받아(확정 수정 반영) 바뀌었을 때만 push.
   지난달 숫자가 처음 생긴 날 봇1 DM 한 번(승용 타이어 수출 물량·단가 전년비, 원재료 수입 단가 전월비). 사이트 링크 없음(130).
   세계은행은 파일의 마지막 달이 지난달보다 옛날일 때만 받음(월 1~2번).
+  (159, 한타 004 요청) 한타 매수 신호의 원재료 쪽:
+   · 세계은행 TSR20 새 달이 처음 들어온 날(보통 월초 2~3영업일) 봇1 DM 한 번 — 전월비·연속 상승/하락 개월·최근 12개월 고점 대비
+   · 관세청 DM에도 원재료마다 연속 상승/하락 개월 + 최신 TSR20 + 손익 반영 시차 한 줄
+   · 시차는 sf-private data/hankook-tire/ht_2027_model.csv 「시차」 줄(한타 채팅 담당)에서 읽음 — 못 읽으면 그 줄만 뺌
+   · 주 1회(금) 대신 새 숫자가 나온 날 보냄: 두 원천 다 월 1번 바뀌어 매주 보내면 같은 숫자 반복
 파일이 없으면 2023-01부터 한 번에 채움(달마다 8번 호출, 0.3초 간격 — 하루 한도 10,000 중 ~300).
 
 사용법 (레포 루트에서, . ~/.env_secrets 먼저)
@@ -34,6 +39,7 @@ import xml.etree.ElementTree as ET
 from datetime import date
 
 PRIV = os.path.expanduser(os.environ.get('SF_PRIV_DIR', '~/sf-private'))
+MODEL_REL = 'data/hankook-tire/ht_2027_model.csv'
 STATE = os.path.join(os.path.expanduser(os.environ.get('SF_LIVE_DIR', '~/sf_live')), '.trade_materials_state.json')
 TRADE_REL = 'data/raw/trade_hs_monthly.csv'
 WB_REL = 'data/raw/wb_rubber_monthly.csv'
@@ -255,6 +261,50 @@ def mark(a, b):
     return f' {"🔺" if p > 0 else ("🔽" if p < 0 else "·")}{p:+.1f}%'
 
 
+def streak(vals):
+    """뒤에서부터 같은 방향으로 몇 달 연속인지: +n 상승 / -n 하락 / 0"""
+    v = [x for x in vals if x is not None]
+    n = 0; d = 0
+    for i in range(len(v) - 1, 0, -1):
+        s = (v[i] > v[i - 1]) - (v[i] < v[i - 1])
+        if s == 0 or (d and s != d): break
+        d = s; n += 1
+    return n * d
+
+
+def streak_txt(k):
+    if k < 0: return f' · {-k}개월째 🔽'
+    if k > 0: return f' · {k}개월째 🔺'
+    return ''
+
+
+def lag_line():
+    """ht_2027_model.csv 시차 줄 → '천연고무 시세 기준 3~6개월 · 합성고무 BD 기준 5~7개월'"""
+    out = []
+    for r in read_csv(MODEL_REL):
+        if len(r) < 6 or r[0] != '시차': continue
+        m = re.search(r'(\S+) 기준 합계 ([0-9]+~[0-9]+)개월', r[5])
+        if m: out.append(f'{r[1].split(":")[0].strip()} {m.group(1)} 기준 {m.group(2)}개월')
+    return ('⏳ 손익 반영 시차: ' + ' · '.join(out)) if out else ''
+
+
+def wb_msg(wb):
+    s = [(r[0], float(r[1])) for r in wb if len(r) > 1 and r[1]]
+    if len(s) < 2: return None
+    ym, t = s[-1]; p = s[-2][1]
+    k = streak([x for _, x in s[-24:]])
+    yr = s[-12:]
+    hm, hv = max(yr, key=lambda x: x[1])
+    L = [f'🛞 <b>한타 원재료 — 천연고무 TSR20</b> {int(ym[5:])}월 (세계은행 월평균)',
+         f'${t:.2f}/kg{mark(t, p)}(전월){streak_txt(k)}']
+    if hm != ym: L.append(f'최근 12개월 고점 {int(hm[5:])}월 ${hv:.2f} 대비 {(t / hv - 1) * 100:+.1f}%')
+    else: L.append('최근 12개월 고점 경신')
+    lg = lag_line()
+    if lg: L += ['', lg]
+    L += ['', '합성고무·부타디엔 단가는 관세청 확정(보통 중순) 뒤 따로', '🔺 오름 / 🔽 내림']
+    return '\n'.join(L)
+
+
 def build_msg(trade, wb, ym):
     T = {(r[0], r[1], r[3]): r for r in trade}
     def v(m, item, reg, i):
@@ -280,11 +330,15 @@ def build_msg(trade, wb, ym):
         ew, iw = v(ym, item, '전체', 5) or 0, v(ym, item, '전체', 8) or 0
         i, side = (9, '수입') if iw >= ew else (6, '수출')
         u = v(ym, item, '전체', i)
-        if u is not None: L.append(f'{item} {side} ${u:.2f}/kg{mark(u, v(pm, item, "전체", i))}')
-    W = {r[0]: r for r in wb}
-    if ym in W and W[ym][1]:
-        t = float(W[ym][1]); p = W.get(pm)
-        L.append(f'천연고무 국제시세 TSR20 ${t:.2f}/kg{mark(t, float(p[1]) if p and p[1] else None)} (세계은행)')
+        if u is None: continue
+        hist = [v(ym_add(ym, -j), item, '전체', i) for j in range(23, -1, -1)]
+        L.append(f'{item} {side} ${u:.2f}/kg{mark(u, v(pm, item, "전체", i))}{streak_txt(streak(hist))}')
+    ws = [r for r in wb if len(r) > 1 and r[1]]
+    if len(ws) >= 2:
+        t = float(ws[-1][1]); k = streak([float(r[1]) for r in ws[-24:]])
+        L.append(f'천연고무 국제시세 TSR20 {int(ws[-1][0][5:])}월 ${t:.2f}/kg{mark(t, float(ws[-2][1]))}{streak_txt(k)} (세계은행)')
+    lg = lag_line()
+    if lg: L += ['', lg]
     L.append('')
     L.append('🔺 오름 / 🔽 내림')
     return '\n'.join(L)
@@ -386,6 +440,23 @@ def main():
                 if ok: st['dm_month'] = last; save_state(st)
     elif st.get('dm_month') == last:
         print(f'  DM: {last} 이미 보냄')
+
+    # (159) 세계은행 TSR20 새 달 → 한 번
+    wl = next((r[0] for r in reversed(wb2) if len(r) > 1 and r[1]), None)
+    if wl and st.get('wb_dm_month') != wl and not a.months:
+        msg = wb_msg(wb2)
+        if msg:
+            print('── DM(TSR20) ──\n' + msg)
+            if a.dry:
+                print('(dry — 안 보냄)')
+            else:
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                from telegram_helper import send_dm
+                ok = send_dm(msg)
+                print('  봇1 DM(TSR20):', '성공' if ok else '실패')
+                if ok: st['wb_dm_month'] = wl; save_state(st)
+    elif wl:
+        print(f'  DM(TSR20): {wl} 이미 보냄')
 
 
 if __name__ == '__main__':
