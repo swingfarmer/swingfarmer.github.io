@@ -1,0 +1,10 @@
+// 159 (2026-12-08) 자동 업데이트가 커널 등을 깔아 재부팅이 필요할 때만 04:00에 자동 재부팅.
+//   03:20 apt-daily(받기) · 03:40 apt-daily-upgrade(설치, 10분 안팎) 뒤 → 04:00 재부팅 → 04:40 Firestore 백업 전에 끝남.
+//   04:00 앞뒤 크론은 매분·몇 분마다 도는 가벼운 것뿐(한 번 끊겨도 다음 차례에 다시 돔). api_server는 부팅 때 저절로 켜짐.
+//   설치가 04:00을 넘겨 끝나면 다음 날 04:00에 재부팅됨.
+// 적용: sudo cp 이 파일 /etc/apt/apt.conf.d/52swingfarmer-auto-reboot
+// 확인: apt-config dump | grep -i Automatic-Reboot
+// 되돌리기: sudo rm /etc/apt/apt.conf.d/52swingfarmer-auto-reboot
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:00";
