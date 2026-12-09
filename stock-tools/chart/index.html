@@ -360,7 +360,7 @@ async function sugFind(){
   if(!q){ SUG = []; sugShow(); return; }
   const all = await loadIdx();
   const rank = x => (x.c === Q || x.n === q) ? 0 : (x.n.startsWith(q) || x.c.startsWith(Q)) ? 1 : 2;
-  const rank2 = x => x.us && x.al && x.al.split(' ')[0] === Q ? 0 : rank(x);
+  const rank2 = x => x.us && x.al && x.al.split(' ').some(w => w === Q || w === q) ? 0 : rank(x);   // 티커·한글 별칭이 딱 맞으면 맨 위(「델타」 → DAL)
   SUG = all.filter(x => x.n.includes(q) || x.n.toUpperCase().includes(Q) || x.c.startsWith(Q) || (x.al && x.al.toUpperCase().includes(Q))).sort((a,b) => rank2(a)-rank2(b) || (b.ix?1:0)-(a.ix?1:0)).slice(0, 12);
   // (160) 목록에 없는 미국 티커(ETF 등)도 직접 — 영문 대문자 1~6자
   if(/^[A-Z][A-Z0-9.\-]{0,5}$/.test(Q) && !SUG.some(x => x.c === 'US:' + Q)) SUG.push({ c:'US:' + Q, n:Q, g:'미국 티커 직접 — 처음이면 수집 목록에 추가', m:'미국', us:true });
@@ -849,7 +849,7 @@ function legend(i){
 // ── (158) 화면 나누기 ──
 // 부모(한 칸 페이지): 칸마다 iframe(같은 페이지 ?embed=칸번호) — 칸별 {code, tf}는 S.panes, 지표 설정·내 화면은 S.cfg·S.mine 하나를 같이 씀
 const FR = [];   // 칸 iframe
-const FRAME_V = '160a';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
+const FRAME_V = '160b';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
 function lsSave(){ try{ if(window.CALC_KEY) localStorage.setItem('sf_' + window.CALC_KEY + '_v2', JSON.stringify(clone(S))); }catch(e){} }   // sf-slots 자동 저장과 같은 자리
 function nPane(){ return S.lay === '4' ? 4 : S.lay === '1' ? 0 : 2; }
 function fillPanes(){
