@@ -661,14 +661,14 @@ window.initOil = function(){
     document.getElementById('oilBody').innerHTML =
       '<div class="indicator-grid">' + cards + '</div>' +
       '<div class="chart-box" style="margin-top:12px"><h3>📈 추이</h3><div class="chart-tabs" id="oilRange">' +
-        [[92,'3개월'],[365,'1년'],[1100,'3년']].map(function(x){ return '<button class="chart-tab' + (x[0] === oilDays ? ' active' : '') + '" data-d="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+        [[92,'3개월'],[365,'1년'],[1100,'3년'],[4000,'전체']].map(function(x){ return '<button class="chart-tab' + (x[0] === oilDays ? ' active' : '') + '" data-d="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
       '</div><div class="chart-wrap"><canvas id="oilCanvas"></canvas></div></div>' +
       '<div class="oil-bar"><div class="chart-tabs" id="oilMode" style="margin:0">' +
         [['d','일별'],['m','월평균'],['q','분기평균']].map(function(x){ return '<button class="chart-tab' + (x[0] === oilMode ? ' active' : '') + '" data-m="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
       '</div><span class="sp"></span><button class="oil-copy" id="oilCopy">📋 표 복사</button></div>' +
       '<div class="oil-tbl-wrap"><table class="oil-tbl" id="oilTbl"></table></div>' +
       '<div class="oil-note">출처: 오피넷(한국석유공사) 국제유가 · 국제석유제품가격(싱가포르), $/bbl. VM이 화~토 아침 08:45부터 받음(전날 값 — 아래 「언제 나오나」). 휴장일은 빈 칸(-). ' +
-        '항공유 = 싱가포르 등유, 스프레드 = 항공유 − 두바이. 일별 표는 최근 120일(위가 최근), 월·분기 평균은 값 있는 날만의 단순 평균. 카드 아래 숫자는 전날 대비. ' +
+        '항공유 = 싱가포르 등유, 스프레드 = 항공유 − 두바이. 일별 표는 받은 전체(위가 최근, 표 안에서 스크롤), 월·분기 평균은 값 있는 날만의 단순 평균. 카드 아래 숫자는 전날 대비. ' +
         sfNum(rows.length) + '일치 (' + rows[0].price_date + ' ~ ' + L.price_date + '). 대한항공 실적 추정에 쓰는 같은 자료가 🔒 대한항공 실적 시뮬레이터에도 있음</div>';
     document.getElementById('oilBody').style.display = '';
     document.querySelectorAll('#oilRange .chart-tab').forEach(function(b){ b.addEventListener('click', function(){
@@ -679,11 +679,11 @@ window.initOil = function(){
       oilMode = b.getAttribute('data-m'); drawOilTable(); }); });
     document.getElementById('oilCopy').addEventListener('click', copyOilTable);
     drawOilTable(); drawOilChart();
-  });
+  }, 4000);   // (160) DB 전체(2023-01~)를 읽음 — 기본 1100일이면 2023년이 빠짐
 };
 
 function oilTableRows(){
-  if (oilMode === 'd') return OIL_ROWS.slice(-120).reverse().map(function(r){ var o = {k: r.price_date}; OIL_COLS.forEach(function(c){ o[c.k] = r[c.k]; }); return o; });
+  if (oilMode === 'd') return OIL_ROWS.slice().reverse().map(function(r){ var o = {k: r.price_date}; OIL_COLS.forEach(function(c){ o[c.k] = r[c.k]; }); return o; });
   return sfOilAvg(OIL_ROWS, oilMode, OIL_COLS.map(function(c){ return c.k; })).slice(0, oilMode === 'm' ? 25 : 12);
 }
 function drawOilTable(){
