@@ -1555,6 +1555,77 @@ def api_watch_save():
     os.replace(tmp, WATCH_FILE)
     return jsonify({'ok': True, 'list': out})
 
+# ══ (160) 미국 주식 일봉 — 차트(/stock-tools/chart/)에서 보는 종목만. 수집 scripts/fetch_us_daily.py → US_DAILY_PRICES ══
+#   GET  /api/us/daily?symbol=AAPL&days=4000   일봉(공개, 국내 /api/prices/daily와 같은 칸 이름) + 그 종목 받은 상태(state)
+#   GET  /api/us/chart-list                    목록(관리자) / POST {add:티커, n:이름} 또는 {remove:티커} (관리자) — 새 종목은 10분 안에 과거까지 받음
+US_CHART_FILE = os.path.join(SF_LIVE, 'us_chart.json')
+US_CHART_STATE = os.path.join(SF_LIVE, 'us_chart_state.json')
+US_CHART_DEFAULT = [{'s': 'SPY', 'n': 'SPDR S&P 500 ETF'}, {'s': 'QQQ', 'n': 'Invesco QQQ'}, {'s': 'DAL', 'n': 'Delta Air Lines'}]
+US_CHART_MAX = 100
+_US_SYM = _re.compile(r'^[A-Z][A-Z0-9.\-]{0,9}$')
+
+
+def _us_chart_list():
+    v = _read_json(US_CHART_FILE, None)
+    return v if isinstance(v, list) else list(US_CHART_DEFAULT)
+
+
+@app.route('/api/us/daily')
+def us_daily():
+    sym = (request.args.get('symbol') or '').strip().upper()
+    if not _US_SYM.match(sym):
+        return jsonify({'error': '티커 형식이 아님'}), 400
+    days = max(1, min(int(request.args.get('days', 4000) or 4000), 6000))
+    conn = get_conn(); cur = conn.cursor()
+    try:
+        cur.execute("""SELECT TO_CHAR(trade_date,'YYYY-MM-DD') AS trade_date, open_price, high_price, low_price, close_price, volume
+            FROM us_daily_prices WHERE symbol = :s AND trade_date >= TRUNC(SYSDATE) - :d ORDER BY trade_date""", {'s': sym, 'd': days})
+        data = rows_to_list(cur, cur.fetchall())
+    except Exception as e:
+        data = [] if 'ORA-00942' in str(e) else None      # 테이블 아직 없음 = 빈 자료
+        if data is None:
+            cur.close(); conn.close()
+            return jsonify({'error': 'DB 오류'}), 500
+    cur.close(); conn.close()
+    st = (_read_json(US_CHART_STATE, {}) or {}).get(sym) or {}
+    on = any(x.get('s') == sym for x in _us_chart_list())
+    resp = jsonify({'symbol': sym, 'count': len(data), 'data': data, 'listed': on,
+                    'state': {k: st.get(k) for k in ('x', 'first', 'last', 'err', 'at')}})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.route('/api/us/chart-list')
+@require_admin_read
+def us_chart_list():
+    return jsonify({'list': _us_chart_list(), 'state': _read_json(US_CHART_STATE, {}) or {}})
+
+
+@app.route('/api/us/chart-list', methods=['POST'])
+@require_auth
+def us_chart_list_save():
+    d = request.get_json(force=True) or {}
+    lst = _us_chart_list()
+    if d.get('add'):
+        s = str(d['add']).strip().upper()
+        if not _US_SYM.match(s):
+            return jsonify({'error': '티커 형식이 아님 (예: AAPL, BRK-B)'}), 400
+        if not any(x.get('s') == s for x in lst):
+            if len(lst) >= US_CHART_MAX:
+                return jsonify({'error': f'{US_CHART_MAX}개까지'}), 400
+            lst.append({'s': s, 'n': str(d.get('n') or '')[:40]})
+    elif d.get('remove'):
+        s = str(d['remove']).strip().upper()
+        lst = [x for x in lst if x.get('s') != s]
+    else:
+        return jsonify({'error': 'add 또는 remove'}), 400
+    os.makedirs(SF_LIVE, exist_ok=True)
+    tmp = US_CHART_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(lst, f, ensure_ascii=False)
+    os.replace(tmp, US_CHART_FILE)
+    return jsonify({'ok': True, 'list': lst})
+
 # ══ (155) VM 로그 읽기 전용 — 관리자만. Claude가 내장 브라우저로 로그를 직접 보려고 (사용자에게 「쳐서 붙여 줘」 줄이기) ══
 # 읽기만: 정해진 로그 파일 끝부분·크론/배포 일치 확인·메모리 요약. 명령 실행·파일 쓰기 없음. 모든 줄 비밀값 가림.
 #   GET /api/vm/log?name=list                     ~/logs/*.log + ~/cron.log 목록(크기·수정 시각)

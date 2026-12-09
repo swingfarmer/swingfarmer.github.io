@@ -147,6 +147,7 @@ def check_db_freshness():
         ("SELECT MAX(rate_date) FROM interest_rates", "ECOS 금리 (DB)",     "weekday", 4),
         # (107) 오피넷 국제유가 — 화~토 전날치, 싱가포르 휴장도 있어 5일 허용
         ("SELECT MAX(price_date) FROM oil_intl_prices", "오피넷 국제유가 (DB)", "weekday", 5),
+        ("SELECT MAX(trade_date) FROM us_daily_prices", "미국 주식 일봉 (DB, 160 차트용)", "weekday", 5),
         # (145) 주봉·월봉 긴 기간 — 금 21:35 주 1회 (fetch_period_prices.py)
         ("SELECT MAX(trade_date) FROM period_prices WHERE period = 'W'", "주봉·월봉 (DB, 종목 차트)", "weekly", 10),
     ]

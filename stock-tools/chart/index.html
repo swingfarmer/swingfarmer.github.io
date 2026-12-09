@@ -116,7 +116,7 @@ html.sc-embed .sc-recent { margin-top:5px; }
 <div class="wrap">
 
   <h1 class="sc-hide-embed">🕯️ 업종·종목 차트</h1>
-  <p class="sub sc-hide-embed">코스피·코스닥 지수, 업종지수, 우리가 모으는 종목(코스피 시총 5천억↑ · 코스닥 5천억↑, 약 450개)의 일·주·월·분기·연봉. 지표는 봉마다 따로 골라서 켜고 끔 — HTS에서 쓰던 화면은 「HTS 화면」 버튼으로.
+  <p class="sub sc-hide-embed">코스피·코스닥 지수, 업종지수, 우리가 모으는 종목(코스피 시총 5천억↑ · 코스닥 5천억↑, 약 450개)과 미국 주식(고른 종목만)의 일·주·월·분기·연봉. 지표는 봉마다 따로 골라서 켜고 끔 — HTS에서 쓰던 화면은 「HTS 화면」 버튼으로.
     <span class="info-btn" onclick="toggleInfo('scHow')">i</span></p>
   <div class="info-box" id="scHow">
     <b>쓰는 법</b> ① 종목명·코드, 또는 「코스피」「코스닥」「화학」 같은 지수·업종 이름을 넣고 고르기(최근 본 것은 아래 칩) → ② 일·주·월·분기·연 고르기 → ③ 아래 「지표」에서 체크로 켜고 끄기(숫자 칸은 기간, 색 칸은 선 색).
@@ -126,6 +126,7 @@ html.sc-embed .sc-recent { margin-top:5px; }
     일봉은 평일 20:10에 그날 봉이 들어옴(장중 봉 없음), 종목당 약 3년. 주봉·월봉은 따로 받은 긴 기간(월봉은 상장부터, 매주 금 21:35 갱신) + 최근은 일봉으로 묶어서 이어 붙임. 분기봉·연봉은 월봉을 묶은 것.<br>
     <b>지수·업종</b> 한국투자증권 업종지수(코스피 0xxx · 코스닥 1xxx, 0001 = 코스피 종합 · 1001 = 코스닥 종합) — 평일 20:15 수집(/sector/ 페이지·업종 알림과 같은 표). 업종 목록은 거래소 업종지수 그대로라 2026 업종 개편 뒤 없어진 코스닥 업종은 안 나옴. 지수 거래량은 그 업종 종목 거래량 합(천 주 단위일 수 있음).<br>
     <b>HTS와 다른 점</b> 거래량 막대는 「매수·매도 거래량」 대신 전 봉보다 올랐으면 빨강·내렸으면 파랑(체결 방향 자료가 없음). 공매도 칸은 아직 자료를 안 모아서 없음. 평균 종류·첫 값 처리가 조금 달라 지표 소수점이 다를 수 있음.<br>
+    <b>미국 주식 (160)</b> 「애플」「AAPL」「SPY」처럼 찾기 — S&amp;P500·나스닥100 종목은 목록에 나오고, 없는 티커(ETF 등)도 영문으로 치면 「직접」으로 나옴. 처음 보는 종목은 「＋ 수집 목록에 넣기」(관리자) → VM이 10분 안에 과거 일봉(약 12년, 2014~)을 받고 그 뒤 화~토 07:10(미국장 마감 뒤)마다 새 봉. 한국투자증권 해외주식 기간별시세 · 수정주가 · 달러 · 일봉만(주·월·분기·연봉은 일봉을 묶음). 처음부터 SPY·QQQ·DAL은 들어 있음.<br>
     <b>설정 저장</b> 이 브라우저에 자동 저장. 다른 기기에서도 쓰려면 오른쪽 아래 저장 버튼(계정 저장).
   </div>
 
@@ -185,7 +186,7 @@ html.sc-embed .sc-recent { margin-top:5px; }
     <div class="sc-opts" id="scOpts"></div>
   </div>
 
-  <p class="sc-note sc-hide-embed">차트: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0) · 데이터: 한국투자증권 Open API(KRX·수정주가) → 오라클 DB · 등락률은 전 봉 종가 대비.</p>
+  <p class="sc-note sc-hide-embed">차트: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0) · 데이터: 한국투자증권 Open API(KRX·수정주가 / 미국: 해외주식 기간별시세·수정주가·달러) → 오라클 DB · 등락률은 전 봉 종가 대비.</p>
 </div>
 
 <script>
@@ -299,8 +300,37 @@ async function loadIdx(){
   const get = (u, g) => fetch(u).then(r => r.ok ? r.text() : '').catch(() => '').then(t => t.split('\n').filter(l => /^[0-9A-Z]{6},/.test(l)).map(l => { const p = l.split(','); return { c:p[0], n:(p[1]||'').trim(), g: g + ' · ' + (p[2]||'').trim(), m:g }; }));
   const [a, b, c, sx] = await Promise.all([get('/scripts/kospi200_list.csv','코스피'), get('/scripts/kospi_mid_list.csv','코스피'), get('/scripts/kosdaq_list.csv','코스닥'),
     fetch('/scripts/sector_list.csv').then(r => r.ok ? r.text() : '').catch(() => '')]);
-  IDX = sectorIdx(sx).concat(a, b, c);
+  IDX = sectorIdx(sx).concat(a, b, c, await usIdx());
   return IDX;
+}
+// (160) 미국 — S&P500·나스닥100 구성(data/us/index_map.json) + 차트에서 추가한 종목(관리자 목록) + 한글 별칭. 코드는 「US:티커」
+const KO_US = { '델타': 'DAL', '델타항공': 'DAL', '유나이티드항공': 'UAL', '아메리칸항공': 'AAL', '사우스웨스트': 'LUV',   // /today/ ⭐ 찾기와 같은 별칭
+  '엔비디아': 'NVDA', '애플': 'AAPL', '테슬라': 'TSLA', '마이크로소프트': 'MSFT', '마소': 'MSFT', '아마존': 'AMZN', '구글': 'GOOGL', '알파벳': 'GOOGL',
+  '메타': 'META', '브로드컴': 'AVGO', '마이크론': 'MU', '넷플릭스': 'NFLX', '인텔': 'INTC', '팔란티어': 'PLTR', '보잉': 'BA',
+  '버크셔': 'BRK-B', '일라이릴리': 'LLY', '코카콜라': 'KO', '코스트코': 'COST', '월마트': 'WMT', '제이피모건': 'JPM', '엑손모빌': 'XOM',
+  'S&P500': 'SPY', '에스앤피': 'SPY', '나스닥100': 'QQQ', '큐큐큐': 'QQQ' };
+let US_LIST = null;   // 관리자 목록 [{s, n}] — 로그인 안 했으면 빈 목록
+async function usList(){
+  if(US_LIST) return US_LIST;
+  try{
+    const u = window._sfAuth && window._sfAuth.currentUser;
+    if(!u){ US_LIST = []; return US_LIST; }
+    const r = await fetch(API + '/us/chart-list', { headers:{ Authorization:'Bearer ' + await u.getIdToken() } });
+    US_LIST = r.ok ? ((await r.json()).list || []) : [];
+  }catch(e){ US_LIST = []; }
+  return US_LIST;
+}
+async function usIdx(){
+  const j = await fetch('/data/us/index_map.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  const map = {};
+  [['sp500','S&P500'], ['ndx','나스닥100']].forEach(([k, g]) => ((j[k] || {}).items || []).forEach(it => {
+    const t = String(it[0] || '').toUpperCase(); if(!t) return;
+    if(map[t]) { if(!map[t].g.includes(g)) map[t].g += '·' + g; return; }
+    map[t] = { c:'US:' + t, n:String(it[1] || t).replace(/\s+(INC|CORP|CO|LTD|PLC|N\.?V\.?|HOLDINGS?|GROUP)\b.*$/i, '').trim() || t, g:'미국 ' + g, m:'미국', us:true, al:t };
+  }));
+  (await usList()).forEach(x => { const t = String(x.s || '').toUpperCase(); if(t && !map[t]) map[t] = { c:'US:' + t, n:x.n || t, g:'미국 · 내 목록', m:'미국', us:true, al:t }; });
+  Object.entries(KO_US).forEach(([ko, t]) => { if(!map[t]) map[t] = { c:'US:' + t, n:t, g:'미국', m:'미국', us:true, al:t }; map[t].al += ' ' + ko; });
+  return Object.values(map);
 }
 // (145) 지수·업종 — scripts/sector_list.csv(코드,이름,시장, VM --probe가 만듦) / 없으면 코스피 26 + 코스닥 종합
 const SECTOR_DEF = '0001,종합,코스피\n0002,대형주,코스피\n0003,중형주,코스피\n0004,소형주,코스피\n0005,음식료품,코스피\n0006,섬유의복,코스피\n0007,종이목재,코스피\n0008,화학,코스피\n0009,의약품,코스피\n0010,비금속광물,코스피\n0011,철강금속,코스피\n0012,기계,코스피\n0013,전기전자,코스피\n0014,의료정밀,코스피\n0015,운수장비,코스피\n0016,유통업,코스피\n0017,전기가스업,코스피\n0018,건설업,코스피\n0019,운수창고업,코스피\n0020,통신업,코스피\n0021,금융업,코스피\n0024,증권,코스피\n0025,보험,코스피\n0026,서비스업,코스피\n0027,제조업,코스피\n0028,코스피200,코스피\n1001,코스닥,코스닥';
@@ -316,7 +346,8 @@ function sectorIdx(txt){
   });
 }
 const info = c => (IDX || []).find(y => y.c === c);
-const nameOf = c => { const x = info(c); return x ? x.n : c; };
+const nameOf = c => { const x = info(c); return x ? x.n : String(c).replace(/^US:/, ''); };
+const isUS = c => /^US:/.test(c || '');
 let SUG = [], sugOn = -1;
 function sugShow(){
   const box = $('scSug');
@@ -329,7 +360,10 @@ async function sugFind(){
   if(!q){ SUG = []; sugShow(); return; }
   const all = await loadIdx();
   const rank = x => (x.c === Q || x.n === q) ? 0 : (x.n.startsWith(q) || x.c.startsWith(Q)) ? 1 : 2;
-  SUG = all.filter(x => x.n.includes(q) || x.n.toUpperCase().includes(Q) || x.c.startsWith(Q) || (x.al && x.al.toUpperCase().includes(Q))).sort((a,b) => rank(a)-rank(b) || (b.ix?1:0)-(a.ix?1:0)).slice(0, 12);
+  const rank2 = x => x.us && x.al && x.al.split(' ')[0] === Q ? 0 : rank(x);
+  SUG = all.filter(x => x.n.includes(q) || x.n.toUpperCase().includes(Q) || x.c.startsWith(Q) || (x.al && x.al.toUpperCase().includes(Q))).sort((a,b) => rank2(a)-rank2(b) || (b.ix?1:0)-(a.ix?1:0)).slice(0, 12);
+  // (160) 목록에 없는 미국 티커(ETF 등)도 직접 — 영문 대문자 1~6자
+  if(/^[A-Z][A-Z0-9.\-]{0,5}$/.test(Q) && !SUG.some(x => x.c === 'US:' + Q)) SUG.push({ c:'US:' + Q, n:Q, g:'미국 티커 직접 — 처음이면 수집 목록에 추가', m:'미국', us:true });
   sugOn = SUG.length ? 0 : -1; sugShow();
 }
 function pick(x){ SUG = []; sugShow(); $('scCode').value = ''; $('scCode').blur(); choose(x.c); }
@@ -453,9 +487,20 @@ const okBar = b => b.close > 0 && b.open > 0 && b.high > 0 && b.low > 0;
 async function getJson(u){ const r = await fetch(u); if(!r.ok) throw new Error('응답 ' + r.status); return r.json(); }
 async function load(code){
   const it = info(code);
-  DEC = /^\d{4}$/.test(code) ? 2 : 0;   // 지수는 소수 둘째 자리
-  const head = extra => $('scName').innerHTML = esc(nameOf(code)) + ` <small>${esc(code)}${it ? ' · ' + esc(it.m) : ''}${extra || ''}</small><span class="sc-mkt" title="${DEC ? '한국투자증권 업종지수(KRX 지수)' : '한국투자증권 시장 코드 J — NXT·통합 아님'}">KRX</span>${rtTag(code)}`;
+  const us = isUS(code), sym = code.replace(/^US:/, '');
+  DEC = /^\d{4}$/.test(code) || us ? 2 : 0;   // 지수·미국은 소수 둘째 자리
+  const head = extra => $('scName').innerHTML = esc(nameOf(code)) + ` <small>${esc(us ? sym : code)}${it ? ' · ' + esc(it.m) : ''}${extra || ''}</small>` +
+    (us ? '<span class="sc-mkt" title="한국투자증권 해외주식 기간별시세 · 수정주가 · 달러">US</span>' : `<span class="sc-mkt" title="${DEC ? '한국투자증권 업종지수(KRX 지수)' : '한국투자증권 시장 코드 J — NXT·통합 아님'}">KRX</span>`) + rtTag(code);
   head();
+  if(us && !CACHE[code]){
+    msg('불러오는 중…');
+    let j;
+    try{ j = await getJson(`${API}/us/daily?symbol=${encodeURIComponent(sym)}&days=4000`); }
+    catch(e){ msg('데이터를 못 읽음 (' + esc(e.message) + ') — 잠시 뒤 다시'); return; }
+    if(S.code !== code) return;
+    if(!(j.data || []).length){ usEmpty(code, j); return; }
+    CACHE[code] = { D:j.data.map(toBar).filter(okBar), W:[], M:[] };
+  }
   if(!CACHE[code]){
     msg('불러오는 중…');
     try{
@@ -474,6 +519,24 @@ async function load(code){
   render(true);
   liveShow();
 }
+// (160) 미국 종목에 아직 일봉이 없을 때 — 관리자면 수집 목록에 넣기(VM이 10분마다 새 종목을 과거까지 받음)
+async function usEmpty(code, j){
+  const sym = code.replace(/^US:/, ''), st = j.state || {};
+  if(st.err){ msg(`${esc(sym)} — 한국투자증권에서 못 받음: ${esc(st.err)} (${esc(st.at || '')}). 티커가 맞는지 확인 — 하루 한 번 다시 시도함`); return; }
+  if(j.listed){ msg(`${esc(sym)} — 수집 목록에 있음, 아직 안 받음. VM이 10분마다 새 종목을 과거(약 12년)까지 받음 — ${usNext()} 뒤 다시 열기`); return; }
+  const u = window._sfAuth && window._sfAuth.currentUser;
+  if(!u){ msg(`${esc(sym)} — 아직 모으지 않는 미국 종목. 관리자 로그인하면 여기서 수집 목록에 넣을 수 있음`); return; }
+  msg(`${esc(sym)} — 아직 모으지 않는 미국 종목 <button type="button" id="scUsAdd" style="margin-left:8px;padding:5px 12px;border-radius:6px;border:1px solid #2563eb;background:#2563eb;color:#fff;cursor:pointer;font-family:inherit">＋ 수집 목록에 넣기</button><br><small>넣으면 VM이 10분 안에 과거 일봉(약 12년)을 받고, 그 뒤로 화~토 아침 07:10(미국장 마감 뒤)마다 새 봉을 붙임. 틀린 티커면 「못 받음」으로 표시됨.</small>`);
+  $('scUsAdd').onclick = async () => {
+    try{
+      const it = info(code);
+      const r = await fetch(API + '/us/chart-list', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + await u.getIdToken() }, body:JSON.stringify({ add:sym, n: it && it.n !== sym ? it.n : '' }) });
+      const k = await r.json(); if(!r.ok) throw new Error(k.error || r.status);
+      US_LIST = k.list; msg(`${esc(sym)} — 수집 목록에 넣음. ${usNext()} 뒤 다시 열면 보임`);
+    }catch(e){ msg('넣지 못함 (' + esc(e.message) + ')'); }
+  };
+}
+function usNext(){ const d = new Date(); d.setMinutes(Math.ceil((d.getMinutes() + 1) / 10) * 10 + 2, 0, 0); return sfDate(d, 'hm'); }
 function msg(t){ destroy(); $('scChart').style.height = ''; $('scChart').innerHTML = `<div class="sc-msg">${t}</div>`; $('scLegend').innerHTML = ''; }
 
 // 봉 묶기 — 열쇠(주: 그 주 월요일, 월: YYYY-MM, 분기: YYYY-Qn, 년: YYYY)
@@ -511,7 +574,7 @@ function liveQ(code){
   return LIVE.stocks && LIVE.stocks[code];
 }
 function isRT(code){ return !LIVE ? (code === '0001' || code === '1001' || /^[0-9A-Z]{6}$/.test(code)) : !!liveQ(code); }   // 1분 수집 대상인지
-function rtTag(code){ return isRT(code) ? '<span class="sc-rt m1" title="오늘 봉이 장중 1분마다 바뀜">1분</span>' : '<span class="sc-rt d1" title="하루 1번 — 20:10 뒤 DB 일봉">1일</span>'; }
+function rtTag(code){ if(isUS(code)) return '<span class="sc-rt d1" title="하루 1번 — 화~토 07:10(미국장 마감 뒤) 새 봉">1일</span>'; return isRT(code) ? '<span class="sc-rt m1" title="오늘 봉이 장중 1분마다 바뀜">1분</span>' : '<span class="sc-rt d1" title="하루 1번 — 20:10 뒤 DB 일봉">1일</span>'; }
 function liveBar(code){
   if(!liveOk()) return null;
   const q = liveQ(code); if(!q || !(+q.p > 0)) return null;
@@ -525,7 +588,7 @@ function dailyWithLive(X){
 function liveShow(){
   const code = S.code; if(!code || !CACHE[code]) return;
   const X = CACHE[code], last = X.D.length ? X.D[X.D.length-1].time : '';
-  if(!isRT(code)){ if(window._scLive) _scLive.show({ at:last, kind:'하루 1번 · 일봉 ', cycle:'20:10 뒤 다음 봉' }); return; }
+  if(!isRT(code)){ if(window._scLive) _scLive.show({ at:last, kind:'하루 1번 · 일봉 ', cycle: isUS(code) ? '화~토 07:10 뒤 다음 봉(미국장 마감 뒤)' : '20:10 뒤 다음 봉' }); return; }
   if(window._scLive) _scLive.show(null);
 }
 function barsFor(tf){
@@ -786,7 +849,7 @@ function legend(i){
 // ── (158) 화면 나누기 ──
 // 부모(한 칸 페이지): 칸마다 iframe(같은 페이지 ?embed=칸번호) — 칸별 {code, tf}는 S.panes, 지표 설정·내 화면은 S.cfg·S.mine 하나를 같이 씀
 const FR = [];   // 칸 iframe
-const FRAME_V = '158b';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
+const FRAME_V = '160a';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
 function lsSave(){ try{ if(window.CALC_KEY) localStorage.setItem('sf_' + window.CALC_KEY + '_v2', JSON.stringify(clone(S))); }catch(e){} }   // sf-slots 자동 저장과 같은 자리
 function nPane(){ return S.lay === '4' ? 4 : S.lay === '1' ? 0 : 2; }
 function fillPanes(){
