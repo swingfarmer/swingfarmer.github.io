@@ -133,12 +133,13 @@ def save(conn, sym, excd, rows):
     if not rows:
         return 0
     cur = conn.cursor()
+    # (160) 이름 붙인 자리표 — :1 같은 번호 자리표는 두 번 쓰면 따로 세서(DPY-4009 16개 필요) 이름으로
     cur.executemany("""MERGE INTO us_daily_prices t
-        USING (SELECT :1 s, TO_DATE(:2,'YYYYMMDD') d FROM dual) x ON (t.symbol = x.s AND t.trade_date = x.d)
-        WHEN MATCHED THEN UPDATE SET open_price=:3, high_price=:4, low_price=:5, close_price=:6, volume=:7, excd=:8
+        USING (SELECT :s s, TO_DATE(:d,'YYYYMMDD') d FROM dual) x ON (t.symbol = x.s AND t.trade_date = x.d)
+        WHEN MATCHED THEN UPDATE SET open_price=:o, high_price=:h, low_price=:l, close_price=:c, volume=:v, excd=:x
         WHEN NOT MATCHED THEN INSERT (symbol, trade_date, open_price, high_price, low_price, close_price, volume, excd)
-             VALUES (:1, TO_DATE(:2,'YYYYMMDD'), :3, :4, :5, :6, :7, :8)""",
-        [(sym, r[0], r[1], r[2], r[3], r[4], r[5], excd) for r in rows])
+             VALUES (:s, TO_DATE(:d,'YYYYMMDD'), :o, :h, :l, :c, :v, :x)""",
+        [{'s': sym, 'd': r[0], 'o': r[1], 'h': r[2], 'l': r[3], 'c': r[4], 'v': r[5], 'x': excd} for r in rows])
     conn.commit(); cur.close()
     return len(rows)
 
