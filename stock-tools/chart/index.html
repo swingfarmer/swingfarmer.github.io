@@ -304,11 +304,28 @@ async function loadIdx(){
   return IDX;
 }
 // (160) 미국 — S&P500·나스닥100 구성(data/us/index_map.json) + 차트에서 추가한 종목(관리자 목록) + 한글 별칭. 코드는 「US:티커」
-const KO_US = { '델타': 'DAL', '델타항공': 'DAL', '유나이티드항공': 'UAL', '아메리칸항공': 'AAL', '사우스웨스트': 'LUV',   // /today/ ⭐ 찾기와 같은 별칭
-  '엔비디아': 'NVDA', '애플': 'AAPL', '테슬라': 'TSLA', '마이크로소프트': 'MSFT', '마소': 'MSFT', '아마존': 'AMZN', '구글': 'GOOGL', '알파벳': 'GOOGL',
-  '메타': 'META', '브로드컴': 'AVGO', '마이크론': 'MU', '넷플릭스': 'NFLX', '인텔': 'INTC', '팔란티어': 'PLTR', '보잉': 'BA',
-  '버크셔': 'BRK-B', '일라이릴리': 'LLY', '코카콜라': 'KO', '코스트코': 'COST', '월마트': 'WMT', '제이피모건': 'JPM', '엑손모빌': 'XOM',
-  'S&P500': 'SPY', '에스앤피': 'SPY', '나스닥100': 'QQQ', '큐큐큐': 'QQQ' };
+const KO_US = {   // (160) 한글·흔한 영문 이름 → 티커. /today/ ⭐ 찾기 별칭 + 160에서 넓힘(나스닥100·S&P500 대형주 위주). 여기 없으면 영문 이름·티커로
+  '스페이스X': 'SPCX', '스페이스엑스': 'SPCX', 'SPACEX': 'SPCX', '스페이스': 'SPCX',
+  '델타': 'DAL', '델타항공': 'DAL', '유나이티드항공': 'UAL', '유나이티드': 'UAL', '아메리칸항공': 'AAL', '사우스웨스트': 'LUV',
+  '엔비디아': 'NVDA', '애플': 'AAPL', '테슬라': 'TSLA', '마이크로소프트': 'MSFT', '마소': 'MSFT', '아마존': 'AMZN', '구글': 'GOOGL', 'GOOGLE': 'GOOGL', '알파벳': 'GOOGL',
+  '메타': 'META', '페이스북': 'META', 'FACEBOOK': 'META', '브로드컴': 'AVGO', '마이크론': 'MU', '넷플릭스': 'NFLX', 'AMD': 'AMD', '에이엠디': 'AMD', '인텔': 'INTC',
+  '팔란티어': 'PLTR', '보잉': 'BA', '버크셔': 'BRK-B', '버크셔해서웨이': 'BRK-B', '일라이릴리': 'LLY', '릴리': 'LLY', '코카콜라': 'KO', '펩시': 'PEP', '펩시코': 'PEP',
+  '코스트코': 'COST', '월마트': 'WMT', '제이피모건': 'JPM', 'JP모건': 'JPM', '엑손모빌': 'XOM', '셰브론': 'CVX', '오라클': 'ORCL', '세일즈포스': 'CRM', '어도비': 'ADBE',
+  '퀄컴': 'QCOM', '텍사스인스트루먼트': 'TXN', '어플라이드머티리얼즈': 'AMAT', '어플라이드': 'AMAT', '램리서치': 'LRCX', 'KLA': 'KLAC', 'ASML': 'ASML',
+  '마벨': 'MRVL', '암': 'ARM', 'ARM': 'ARM', '슈퍼마이크로': 'SMCI', '시스코': 'CSCO', 'IBM': 'IBM', '아이비엠': 'IBM', '델': 'DELL', 'HP': 'HPQ',
+  '코인베이스': 'COIN', '마이크로스트래티지': 'MSTR', '스트래티지': 'MSTR', '로빈후드': 'HOOD', '페이팔': 'PYPL', '비자': 'V', '마스터카드': 'MA', '아멕스': 'AXP',
+  '골드만삭스': 'GS', '모건스탠리': 'MS', '뱅크오브아메리카': 'BAC', '웰스파고': 'WFC', '블랙록': 'BLK', '씨티': 'C', '씨티그룹': 'C',
+  '유나이티드헬스': 'UNH', '존슨앤존슨': 'JNJ', '화이자': 'PFE', '머크': 'MRK', '애브비': 'ABBV', '모더나': 'MRNA', '노보노디스크': 'NVO', '암젠': 'AMGN', '길리어드': 'GILD',
+  '디즈니': 'DIS', '나이키': 'NKE', '스타벅스': 'SBUX', '맥도날드': 'MCD', '치폴레': 'CMG', '홈디포': 'HD', '타겟': 'TGT', '프록터앤갬블': 'PG', 'P&G': 'PG',
+  '우버': 'UBER', '에어비앤비': 'ABNB', '부킹': 'BKNG', '쇼피파이': 'SHOP', '스포티파이': 'SPOT', '도어대시': 'DASH', '줌': 'ZM', '스노우플레이크': 'SNOW',
+  '크라우드스트라이크': 'CRWD', '팔로알토': 'PANW', '포티넷': 'FTNT', '데이터독': 'DDOG', '서비스나우': 'NOW', '인튜이트': 'INTU', '오토데스크': 'ADSK', '앱러빈': 'APP',
+  '록히드마틴': 'LMT', '록히드': 'LMT', '레이시온': 'RTX', 'RTX': 'RTX', '노스롭그루먼': 'NOC', '제너럴다이내믹스': 'GD', 'GE': 'GE', 'GE에어로': 'GE', 'GE버노바': 'GEV',
+  '캐터필러': 'CAT', '디어': 'DE', '허니웰': 'HON', '3M': 'MMM', '유니온퍼시픽': 'UNP', '페덱스': 'FDX', 'UPS': 'UPS',
+  '버티브': 'VRT', '컨스텔레이션': 'CEG', '비스트라': 'VST', '넥스트에라': 'NEE', '오클로': 'OKLO', '아이온큐': 'IONQ', '리게티': 'RGTI',
+  '로켓랩': 'RKLB', '아처': 'ACHR', '조비': 'JOBY', '리비안': 'RIVN', '루시드': 'LCID', '포드': 'F', 'GM': 'GM', '제너럴모터스': 'GM',
+  '알리바바': 'BABA', '바이두': 'BIDU', '핀둬둬': 'PDD', 'TSMC': 'TSM', '대만반도체': 'TSM', '쿠팡': 'CPNG', '소파이': 'SOFI', '서클': 'CRCL',
+  'S&P500': 'SPY', '에스앤피': 'SPY', '나스닥100': 'QQQ', '큐큐큐': 'QQQ', '다우': 'DIA', '러셀': 'IWM', '반도체ETF': 'SOXX', 'SOXL': 'SOXL', 'TQQQ': 'TQQQ',
+  '슈드': 'SCHD', 'SCHD': 'SCHD', '금ETF': 'GLD', '장기채': 'TLT', '미국채20년': 'TLT' };
 let US_LIST = null;   // 관리자 목록 [{s, n}] — 로그인 안 했으면 빈 목록
 async function usList(){
   if(US_LIST) return US_LIST;
@@ -329,7 +346,8 @@ async function usIdx(){
     map[t] = { c:'US:' + t, n:String(it[1] || t).replace(/\s+(INC|CORP|CO|LTD|PLC|N\.?V\.?|HOLDINGS?|GROUP)\b.*$/i, '').trim() || t, g:'미국 ' + g, m:'미국', us:true, al:t };
   }));
   (await usList()).forEach(x => { const t = String(x.s || '').toUpperCase(); if(t && !map[t]) map[t] = { c:'US:' + t, n:x.n || t, g:'미국 · 내 목록', m:'미국', us:true, al:t }; });
-  Object.entries(KO_US).forEach(([ko, t]) => { if(!map[t]) map[t] = { c:'US:' + t, n:t, g:'미국', m:'미국', us:true, al:t }; map[t].al += ' ' + ko; });
+  Object.entries(KO_US).forEach(([ko, t]) => { if(!map[t]) map[t] = { c:'US:' + t, n:t, g:'미국', m:'미국', us:true, al:t }; map[t].al += ' ' + ko;
+    if(!map[t].ko && /[가-힣]/.test(ko)){ map[t].ko = ko; map[t].n = ko + ' · ' + map[t].n.replace(/-CL\s*[A-Z]$/i, ''); } });   // 화면 이름 앞에 한글 하나(「스페이스X · SPACE EXPLORATION TECHN」)
   return Object.values(map);
 }
 // (145) 지수·업종 — scripts/sector_list.csv(코드,이름,시장, VM --probe가 만듦) / 없으면 코스피 26 + 코스닥 종합
@@ -363,7 +381,7 @@ async function sugFind(){
   const rank2 = x => x.us && x.al && x.al.split(' ').some(w => w === Q || w === q) ? 0 : rank(x);   // 티커·한글 별칭이 딱 맞으면 맨 위(「델타」 → DAL)
   SUG = all.filter(x => x.n.includes(q) || x.n.toUpperCase().includes(Q) || x.c.startsWith(Q) || (x.al && x.al.toUpperCase().includes(Q))).sort((a,b) => rank2(a)-rank2(b) || (b.ix?1:0)-(a.ix?1:0)).slice(0, 12);
   // (160) 목록에 없는 미국 티커(ETF 등)도 직접 — 영문 대문자 1~6자
-  if(/^[A-Z][A-Z0-9.\-]{0,5}$/.test(Q) && !SUG.some(x => x.c === 'US:' + Q)) SUG.push({ c:'US:' + Q, n:Q, g:'미국 티커 직접 — 처음이면 수집 목록에 추가', m:'미국', us:true });
+  if(/^[A-Z][A-Z0-9.\-]{0,5}$/.test(Q) && !KO_US[Q] && !SUG.some(x => x.c === 'US:' + Q)) SUG.push({ c:'US:' + Q, n:Q, g:'미국 티커 직접 — 처음이면 수집 목록에 추가', m:'미국', us:true });
   sugOn = SUG.length ? 0 : -1; sugShow();
 }
 function pick(x){ SUG = []; sugShow(); $('scCode').value = ''; $('scCode').blur(); choose(x.c); }
@@ -522,8 +540,9 @@ async function load(code){
 // (160) 미국 종목에 아직 일봉이 없을 때 — 관리자면 수집 목록에 넣기(VM이 10분마다 새 종목을 과거까지 받음)
 async function usEmpty(code, j){
   const sym = code.replace(/^US:/, ''), st = j.state || {};
-  if(st.err){ msg(`${esc(sym)} — 한국투자증권에서 못 받음: ${esc(st.err)} (${esc(st.at || '')}). 티커가 맞는지 확인 — 하루 한 번 다시 시도함`); return; }
-  if(j.listed){ msg(`${esc(sym)} — 수집 목록에 있음, 아직 안 받음. VM이 10분마다 새 종목을 과거(약 12년)까지 받음 — ${usNext()} 뒤 다시 열기`); return; }
+  const rmBtn = '<button type="button" id="scUsRm" style="margin-left:8px;padding:4px 10px;border-radius:6px;border:1px solid #94a3b8;background:transparent;color:inherit;cursor:pointer;font-family:inherit">목록에서 빼기</button>';
+  if(st.err && j.listed){ msg(`${esc(sym)} — 한국투자증권에서 못 받음: ${esc(st.err)} (${esc(st.at || '')}). 티커가 맞는지 확인 — 하루 한 번 다시 시도함 ${rmBtn}<br><small>회사 이름이 아니라 티커로 넣어야 함(예: 스페이스X → SPCX). 검색창에 한글 이름을 치면 맞는 티커가 나옴.</small>`); usRmBind(sym); return; }
+  if(j.listed){ msg(`${esc(sym)} — 수집 목록에 있음, 아직 안 받음. VM이 10분마다 새 종목을 과거(약 12년)까지 받음 — ${usNext()} 뒤 다시 열기 ${rmBtn}`); usRmBind(sym); return; }
   const u = window._sfAuth && window._sfAuth.currentUser;
   if(!u){ msg(`${esc(sym)} — 아직 모으지 않는 미국 종목. 관리자 로그인하면 여기서 수집 목록에 넣을 수 있음`); return; }
   msg(`${esc(sym)} — 아직 모으지 않는 미국 종목 <button type="button" id="scUsAdd" style="margin-left:8px;padding:5px 12px;border-radius:6px;border:1px solid #2563eb;background:#2563eb;color:#fff;cursor:pointer;font-family:inherit">＋ 수집 목록에 넣기</button><br><small>넣으면 VM이 10분 안에 과거 일봉(약 12년)을 받고, 그 뒤로 화~토 아침 07:10(미국장 마감 뒤)마다 새 봉을 붙임. 틀린 티커면 「못 받음」으로 표시됨.</small>`);
@@ -534,6 +553,17 @@ async function usEmpty(code, j){
       const k = await r.json(); if(!r.ok) throw new Error(k.error || r.status);
       US_LIST = k.list; msg(`${esc(sym)} — 수집 목록에 넣음. ${usNext()} 뒤 다시 열면 보임`);
     }catch(e){ msg('넣지 못함 (' + esc(e.message) + ')'); }
+  };
+}
+function usRmBind(sym){
+  const b = $('scUsRm'), u = window._sfAuth && window._sfAuth.currentUser; if(!b) return;
+  if(!u){ b.remove(); return; }
+  b.onclick = async () => {
+    try{
+      const r = await fetch(API + '/us/chart-list', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + await u.getIdToken() }, body:JSON.stringify({ remove:sym }) });
+      const k = await r.json(); if(!r.ok) throw new Error(k.error || r.status);
+      US_LIST = k.list; S.recent = S.recent.filter(c => c !== 'US:' + sym); syncTop(); msg(`${esc(sym)} — 수집 목록에서 뺌`);
+    }catch(e){ msg('빼지 못함 (' + esc(e.message) + ')'); }
   };
 }
 function usNext(){ const d = new Date(); d.setMinutes(Math.ceil((d.getMinutes() + 1) / 10) * 10 + 2, 0, 0); return sfDate(d, 'hm'); }
@@ -849,7 +879,7 @@ function legend(i){
 // ── (158) 화면 나누기 ──
 // 부모(한 칸 페이지): 칸마다 iframe(같은 페이지 ?embed=칸번호) — 칸별 {code, tf}는 S.panes, 지표 설정·내 화면은 S.cfg·S.mine 하나를 같이 씀
 const FR = [];   // 칸 iframe
-const FRAME_V = '160c';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
+const FRAME_V = '160d';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
 function lsSave(){ try{ if(window.CALC_KEY) localStorage.setItem('sf_' + window.CALC_KEY + '_v2', JSON.stringify(clone(S))); }catch(e){} }   // sf-slots 자동 저장과 같은 자리
 function nPane(){ return S.lay === '4' ? 4 : S.lay === '1' ? 0 : 2; }
 function fillPanes(){
