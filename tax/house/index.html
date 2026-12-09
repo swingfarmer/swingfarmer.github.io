@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
 <meta name="robots" content="noindex, nofollow">
 <title>양도소득세 계산기 (주택) | 스윙파머</title>
-<meta name="description" content="주택 양도세. 지금·2027·2028·2029 4시나리오 세금 자동 비교(2026 세제개편 정부안). 다주택 중과(2026.5.10 부활)·조정지역·비과세 옵션.">
+<meta name="description" content="주택 양도세. 지금·2027·2028·2029 4시나리오 세금 자동 비교(2026 세제개편 — 2026.12.2 국회 통과). 다주택 중과(2026.5.10 부활)·조정지역·비과세 옵션.">
 <link rel="stylesheet" href="/common.css?v=14">
 <style id="sf-auto-dark">
 /* 자동 생성 (scripts/gen_auto_dark.py) — 직접 고치지 말 것. 페이지 CSS를 바꾼 뒤 스크립트를 다시 돌리면 갱신됨 */
@@ -66,7 +66,7 @@ body.sf-dark .warn-box b{color:#f0b060}
 
 
 <h1>🏠 양도소득세 계산기 (주택)</h1>
-<p class="desc">주택 매도 시 양도세 자동 계산. <b>지금(현행법)과 앞으로 매도 시점별 비교</b>. 「지금」은 현행법(조정지역 다주택 중과 2026.5.10 부활), 다음 해 칸들은 2026 세제개편 <b>정부안</b>(국회 심의 중, 바뀔 수 있음). (세율 확인일 <span data-tx="checked">2026-11-17</span>)</p>
+<p class="desc">주택 매도 시 양도세 자동 계산. <b>지금(현행법)과 앞으로 매도 시점별 비교</b>. 「지금」은 현행법(조정지역 다주택 중과 2026.5.10 부활), 다음 해 칸들은 2026 세제개편 <b>개정 세법</b>(2026.12.2 국회 통과, 시행령에서 세부가 바뀔 수 있음). (세율 확인일 <span data-tx="checked">2026-11-17</span>)</p>
 
 <div class="panel">
   <h2>📥 입력값</h2>
@@ -197,14 +197,14 @@ body.sf-dark .warn-box b{color:#f0b060}
   <p style="font-size:12.5px;color:#666">해가 바뀌면 「지금 매도」 칸이 자동으로 그해 규칙을 씀(2027.1.1부터 2027 규칙).</p>
 
   <div class="warn-box">
-    <b>⚠ 주의</b>: 일시적 2주택 처분기한(조정지역 3년→2년, 2026.10.1 양도분부터 — 시행령)·조정지역 취득 시 2년 거주 요건·상생임대주택·매입임대·조합원입주권·분양권 주택수 산정·65세 이상 이주 감면(정부안)·비거주자 등 특수 케이스는 미반영. 실제 신고는 홈택스 모의계산 또는 세무사 상담 권장. 2027년 이후 칸은 정부안이라 국회에서 바뀔 수 있음.
+    <b>⚠ 주의</b>: 일시적 2주택 처분기한(조정지역 3년→2년, 2026.10.1 양도분부터 — 시행령)·조정지역 취득 시 2년 거주 요건·상생임대주택·매입임대·조합원입주권·분양권 주택수 산정·65세 이상 이주 감면(정부안)·비거주자 등 특수 케이스는 미반영. 실제 신고는 홈택스 모의계산 또는 세무사 상담 권장. 2027년 이후 칸은 2026.12.2 국회를 통과한 개정 세법 기준(시행령에서 세부가 바뀔 수 있음).
   </div>
 </div>
 
 <!-- 클라우드 모달 -->
 
 
-<script src="/tax-rates.js?v=27"></script>
+<script src="/tax-rates.js?v=28"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -335,7 +335,7 @@ function calcScenario(sc, ctx) {
 
 // 설명서의 정부안 목록 — tax-rates.js cgtPlan에서 만들어 씀 (숫자를 여기 따로 적지 않음)
 function planListHtml() {
-  const P = _T.cgtPlan, out = [`<li><b>${P.note}</b> — 아래 연도부터 양도분에 적용, 국회에서 바뀌면 공통 세율 파일 한 곳만 고침.</li>`];
+  const P = _T.cgtPlan, out = [`<li><b>${P.note}</b> — 아래 연도부터 양도분에 적용, 시행령 등으로 바뀌면 공통 세율 파일 한 곳만 고침.</li>`];
   PLAN_YEARS.forEach(y => {
     const h = P[y].house || {}, l = P[y].land || {}, t = [];
     if (h.heavy2 !== undefined) t.push(`조정지역 다주택 중과 2주택 +${h.heavy2}%p · 3주택+ +${h.heavy3}%p`);
@@ -424,7 +424,7 @@ function calc() {
       if (nowTax > 0 && r.finalTax > nowTax * 1.05) warns.push(`💡 <b>${lab}</b>: 지금보다 ${sfKor(r.finalTax - nowTax)} 더 냄 (+${((r.finalTax-nowTax)/nowTax*100).toFixed(1)}%)`);
       else if (r.finalTax < nowTax * 0.95) warns.push(`💡 <b>${lab}</b>: 지금보다 ${sfKor(nowTax - r.finalTax)} 덜 냄 (−${((nowTax-r.finalTax)/nowTax*100).toFixed(1)}%)`);
     });
-    if (results[0].r.isHeavyTax && NOW_Y === 2026) warns.push('ℹ️ 정부안에는 2026.5.10 이후 중과로 낸 양도분도 2027년 신고 때 완화 세율로 다시 계산해 준다는 내용이 있음 — 국회 통과·세부 내용 확인 필요.');
+    if (results[0].r.isHeavyTax && NOW_Y === 2026) warns.push('ℹ️ 개정 세법(2026.12.2 국회 통과)에 2026.5.10 이후 중과로 낸 양도분(보유 2년 이상)도 2027.1.1 이후 신고하면 완화 세율로 다시 계산해 주는 특례가 있음 — 시행령·신고 방법 확인 필요.');
   }
   $('cmpWarn').innerHTML = warns.join('<br>');
   $('cmpWarn').style.display = warns.length ? 'block' : 'none';

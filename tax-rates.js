@@ -6,7 +6,7 @@
  */
 window.SF_TAX = Object.freeze({
   year: 2026,
-  checked: '2026-12-03',  // 150: 이월과세 giftCarry(기간·사망 배제·부당행위 기간) / 149: 건보 연도별(healthPlan·healthRule — 2027 장기요양 13.90%)·금융소득 1천만 기준(finFloor)·보수외소득 건보료(nhisOther)·개편안 공제 1천만(healthGov, 미확정) / 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
+  checked: '2026-12-09',  // 160: 장특 개편(소득세법) 2026.12.2 국회 통과 → cgtPlan status '확정', 2028 보유공제 최대 20%(40 잘못)·1주택 우대 기본요건 3년 보유+2년 거주 유지(minLive 2)·다주택 2028 보유 연1% 최대 15%(ltcGen holdMax) / 150: 이월과세 giftCarry(기간·사망 배제·부당행위 기간) / 149: 건보 연도별(healthPlan·healthRule — 2027 장기요양 13.90%)·금융소득 1천만 기준(finFloor)·보수외소득 건보료(nhisOther)·개편안 공제 1천만(healthGov, 미확정) / 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
   // 이자·배당 원천징수 (소득세 14% + 지방소득세 1.4%)
   interest: 15.4,
   // 금융소득 종합과세 기준 (이자+배당, 연)
@@ -65,17 +65,19 @@ window.SF_TAX = Object.freeze({
     ltcGen: {mode: 'hold', hold: 2, live: 0, max: 30, minLive: 0}},
   // 토지 현행 — 비사업용 가산 +10%p(장특공제 됨), 단기 1년 미만 50·1~2년 40, 8년 자경농지 세액감면 1년 1억·5년 2억(farmCap5, 조특법 69·133조, 092), 기본공제 250만
   cgtLand: {nonBiz: 10, nonBizLtc: true, short1: 50, short2: 40, farmCap: 1e8, farmCap5: 2e8, basicDed: 2.5e6, ltcRate: 2, ltcMax: 30},
-  // 예정 변경 — 2026 세제개편 「정부안」(2026.8.3 발표, 2026.11 현재 국회 심의 중). 해당 연도 이후 양도분에 현행 위로 덮어씀(누적).
-  //   국회에서 바뀌면 여기 숫자만 고칠 것. 확정되면 status를 '확정'으로 바꾸고, 시행된 해가 지나면 현행(cgtHouse·cgtLand)으로 옮겨도 됨.
+  // 예정 변경 — 2026 세제개편(2026.8.3 정부안 → 2026.12.2 국회 본회의 통과, 160 확인: 세무사회 12/3 브리핑·기사 대조, 정부안과 같은 숫자).
+  //   해당 연도 이후 양도분에 현행 위로 덮어씀(누적). 시행된 해가 지나면 현행(cgtHouse·cgtLand)으로 옮겨도 됨.
+  //   장기거주소득공제 한도(ltcOne.cap)는 「사람별 1년」과 「양도 물건별」 두 가지 — 공동명의는 물건 한도를 지분대로 나눔(부부 반반이면 2029년 각 5억 → 합계 10억 그대로).
+  //   1주택 우대(ltcOne) 기본요건 3년 보유 + 2년 거주는 2028·2029에도 그대로(minLive 2). 공제율만 바뀜.
   cgtPlan: {
-    status: '정부안', note: '2026 세제개편 정부안 (2026.8.3 발표, 국회 심의 중)',
+    status: '확정', note: '2026 세제개편 (소득세법 개정안 2026.12.2 국회 통과)',
     2027: {house: {heavy2: 5, heavy3: 10, basicLong: 25e6}},
     2028: {house: {heavy2: 10, heavy3: 15,
-             ltcOne: {hold: 2, holdMax: 40, live: 6, liveMax: 60, max: 80, minLive: 0, cap: 20e8},
-             ltcGen: {mode: 'max', hold: 1, live: 2, max: 30, minLive: 0}},
+             ltcOne: {hold: 2, holdMax: 20, live: 6, liveMax: 60, max: 80, minLive: 2, cap: 20e8},
+             ltcGen: {mode: 'max', hold: 1, holdMax: 15, live: 2, max: 30, minLive: 0}},
            land: {nonBiz: 20, nonBizLtc: false}},
     2029: {house: {heavy2: 20, heavy3: 30,
-             ltcOne: {hold: 0, holdMax: 0, live: 8, liveMax: 80, max: 80, minLive: 0, cap: 10e8},
+             ltcOne: {hold: 0, holdMax: 0, live: 8, liveMax: 80, max: 80, minLive: 2, cap: 10e8},
              ltcGen: {mode: 'live', hold: 0, live: 2, max: 30, minLive: 2}}}
   },
   // cgtRule('house'|'land', 연도) → 그 해 양도분 규칙. 결과의 plan = 예정 변경이 섞였는지, planYears = 섞인 연도들
@@ -322,7 +324,7 @@ window.SF_TAX = Object.freeze({
       return {rate: Math.min(O.max / 100, h + l), cap: O.cap, kind: 'one', h: h, l: l}; }
     if (holdY < 3) return {rate: 0, cap: Infinity, kind: 'short'};
     if (G.mode === 'hold') r = Math.min(G.max, holdY * G.hold) / 100;
-    else if (G.mode === 'max') r = Math.min(G.max, Math.max(holdY * G.hold, liveY * G.live)) / 100;
+    else if (G.mode === 'max') r = Math.min(G.max, Math.max(Math.min(holdY * G.hold, G.holdMax || G.max), liveY * G.live)) / 100;   // (160) 2028 다주택 보유 연 1% 최대 15%
     else r = liveY >= G.minLive ? Math.min(G.max, liveY * G.live) / 100 : 0;
     return {rate: r, cap: Infinity, kind: G.mode}; },
   // ltcLand(규칙 R = cgtRule('land', 연도), 보유 만 년수, 비사업용) → 공제율 0~1 (보유 3년부터 연 ltcRate%, 최대 ltcMax%, 비사업용은 nonBizLtc가 false면 0)
