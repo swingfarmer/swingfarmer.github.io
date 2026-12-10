@@ -149,7 +149,8 @@ def check_db_freshness():
         ("SELECT MAX(price_date) FROM oil_intl_prices", "오피넷 국제유가 (DB)", "weekday", 5),
         ("SELECT MAX(trade_date) FROM us_daily_prices", "미국 주식 일봉 (DB, 160 차트용)", "weekday", 5),
         # (145) 주봉·월봉 긴 기간 — 금 21:35 주 1회 (fetch_period_prices.py)
-        ("SELECT MAX(trade_date) FROM period_prices WHERE period = 'W'", "주봉·월봉 (DB, 종목 차트)", "weekly", 10),
+        # (160) 주봉 날짜는 그 주 월요일(12/4 금 수집 → 11/30) — 다음 금 21:35 전까지 최대 11~12일이라 허용 13일(10이면 매주 목요일 거짓 경고). 한 주 빠지면 18일 → 경고
+        ("SELECT MAX(trade_date) FROM period_prices WHERE period = 'W'", "주봉·월봉 (DB, 종목 차트)", "weekly", 13),
     ]
     results = []
     try:
