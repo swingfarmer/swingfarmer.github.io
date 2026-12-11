@@ -24,6 +24,9 @@
   python3 scripts/export_ht_fx.py --dry   # 화면에만 (파일·push·DM 안 함)
   python3 scripts/export_ht_fx.py         # 파일 쓰고 바뀌었으면 sf-private push, 새 달이면 DM
 """
+import os as _os_pg, sys as _sys_pg
+_sys_pg.path.insert(0, _os_pg.path.dirname(_os_pg.path.abspath(__file__)))
+from priv_git import pull_rebase   # (160) FETCH_HEAD 겹침 방지
 import os, sys, csv, io, json, subprocess, argparse
 from datetime import date
 
@@ -271,7 +274,7 @@ def save_push(files, days=None):
         return ch
     if not same():
         print('  바뀐 것 없음 — push 안 함'); return
-    r = git('pull', '-q', '--rebase', '--autostash')
+    r = pull_rebase(git)
     if r.returncode: print('  ⚠ pull 실패:', r.stderr.strip()[-300:])
     if days is not None and KAL_REL in files:      # 대한항공 채팅이 그사이 넣은 줄을 지우지 않게 다시
         files[KAL_REL] = kal_fx_text(days)
@@ -288,7 +291,7 @@ def save_push(files, days=None):
     if r.returncode: print('  ❌ commit 실패:', (r.stderr or r.stdout).strip()[-300:]); sys.exit(1)
     r = git('push', '-q', 'origin', 'HEAD:main')
     if r.returncode:                                   # 거부되면 한 번 더 받고 다시
-        git('pull', '-q', '--rebase', '--autostash')
+        pull_rebase(git)
         r = git('push', '-q', 'origin', 'HEAD:main')
     if r.returncode:
         print('  ❌ push 실패:', r.stderr.strip()[-300:]); sys.exit(1)

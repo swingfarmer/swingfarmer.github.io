@@ -13,6 +13,9 @@
   python3 scripts/export_watch_prices.py          # 크론용
   python3 scripts/export_watch_prices.py --dry    # 화면에만(파일·push 안 함)
 """
+import os as _os_pg, sys as _sys_pg
+_sys_pg.path.insert(0, _os_pg.path.dirname(_os_pg.path.abspath(__file__)))
+from priv_git import pull_rebase   # (160) FETCH_HEAD 겹침 방지
 import os, sys, json, argparse, subprocess
 from datetime import datetime, timedelta, timezone
 
@@ -96,7 +99,7 @@ def main():
     old_text = open(path, encoding='utf-8').read() if os.path.exists(path) else None
     if old_text == text:
         print(line + ' — 바뀐 것 없음'); return
-    r = git('pull', '-q', '--rebase', '--autostash')
+    r = pull_rebase(git)
     if r.returncode:
         print('  ⚠ pull 실패:', r.stderr.strip()[-300:])
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -109,7 +112,7 @@ def main():
         print('  ❌ commit 실패:', (r.stderr or r.stdout).strip()[-300:]); sys.exit(1)
     r = git('push', '-q', 'origin', 'HEAD:main')
     if r.returncode:
-        r2 = git('pull', '-q', '--rebase', '--autostash')   # 종목 채팅 push와 겹쳤을 때 한 번 더
+        r2 = pull_rebase(git)   # 종목 채팅 push와 겹쳤을 때 한 번 더
         r = git('push', '-q', 'origin', 'HEAD:main') if not r2.returncode else r2
         if r.returncode:
             print('  ❌ push 실패:', r.stderr.strip()[-300:]); sys.exit(1)

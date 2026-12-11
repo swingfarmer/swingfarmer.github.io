@@ -33,6 +33,9 @@
   python3 scripts/fetch_trade_materials.py --months 2023-01 2026-11   # 범위 다시 받기
 상태 ~/sf_live/.trade_materials_state.json (DM 보낸 달)
 """
+import os as _os_pg, sys as _sys_pg
+_sys_pg.path.insert(0, _os_pg.path.dirname(_os_pg.path.abspath(__file__)))
+from priv_git import pull_rebase   # (160) FETCH_HEAD 겹침 방지
 import os, sys, re, io, csv, json, time, zipfile, argparse, subprocess
 import urllib.request, urllib.parse
 import xml.etree.ElementTree as ET
@@ -236,7 +239,7 @@ def save_push(files, msg, dry):
     print('  바뀜:', ', '.join(r for r, _ in ch))
     if dry:
         print('  (dry — 안 씀)'); return True
-    r = git('pull', '-q', '--rebase', '--autostash')
+    r = pull_rebase(git)
     if r.returncode: print('  ⚠ pull 실패:', r.stderr.strip()[-300:])
     for rel, text in ch:
         p = os.path.join(PRIV, rel)
@@ -247,7 +250,7 @@ def save_push(files, msg, dry):
     if r.returncode: print('  ❌ commit 실패:', (r.stderr or r.stdout).strip()[-300:]); sys.exit(1)
     r = git('push', '-q', 'origin', 'HEAD:main')
     if r.returncode:
-        git('pull', '-q', '--rebase', '--autostash')
+        pull_rebase(git)
         r = git('push', '-q', 'origin', 'HEAD:main')
     if r.returncode: print('  ❌ push 실패:', r.stderr.strip()[-300:]); sys.exit(1)
     print('  ✅ sf-private push:', git('log', '--oneline', '-1').stdout.strip())

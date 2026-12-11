@@ -32,6 +32,9 @@
   python3 scripts/kal_monthly.py --traffic --dry    # 받을 달 계산까지 하고 파일·push·DM 안 함
   python3 scripts/kal_monthly.py --fsc --force      # 이번 달 이미 보냈어도 DM 다시(시험용)
 """
+import os as _os_pg, sys as _sys_pg
+_sys_pg.path.insert(0, _os_pg.path.dirname(_os_pg.path.abspath(__file__)))
+from priv_git import pull_rebase   # (160) FETCH_HEAD 겹침 방지
 import os, sys, csv, io, json, time, argparse, subprocess, html
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -102,7 +105,7 @@ def save_push(rel, text, msg, dry):
     if dry:
         print(f'  {rel}: 바뀜 (dry — 안 씀)')
         return True
-    r = git('pull', '-q', '--rebase', '--autostash')
+    r = pull_rebase(git)
     if r.returncode: print('  ⚠ pull 실패:', r.stderr.strip()[-300:])
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as fp: fp.write(text)
@@ -111,7 +114,7 @@ def save_push(rel, text, msg, dry):
     if r.returncode: print('  ❌ commit 실패:', (r.stderr or r.stdout).strip()[-300:]); return True
     r = git('push', '-q', 'origin', 'HEAD:main')
     if r.returncode:                                   # 거부되면 한 번 더 받고 다시
-        git('pull', '-q', '--rebase', '--autostash')
+        pull_rebase(git)
         r = git('push', '-q', 'origin', 'HEAD:main')
     print('  ✅ sf-private push:' if r.returncode == 0 else '  ❌ push 실패:',
           git('log', '--oneline', '-1').stdout.strip() if r.returncode == 0 else r.stderr.strip()[-300:])

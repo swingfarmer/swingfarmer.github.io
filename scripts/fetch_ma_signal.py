@@ -28,6 +28,9 @@
   Oracle MA_SIGNALS 테이블         (시그널 이력)
 """
 
+import os as _os_pg, sys as _sys_pg
+_sys_pg.path.insert(0, _os_pg.path.dirname(_os_pg.path.abspath(__file__)))
+from priv_git import pull_rebase   # (160) FETCH_HEAD 겹침 방지
 import os, sys, json, time, argparse, subprocess
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -478,7 +481,7 @@ def push_priv(date_label):
         print('  ⚠ commit 안 됨(바뀐 것 없음?):', (r.stderr or r.stdout).strip()[-200:]); return
     r = git_priv('push', '-q', 'origin', 'HEAD:main')
     if r.returncode:
-        r2 = git_priv('pull', '-q', '--rebase', '--autostash')
+        r2 = pull_rebase(git_priv)
         r = git_priv('push', '-q', 'origin', 'HEAD:main') if not r2.returncode else r2
     print('  ✅ sf-private push' if not r.returncode else '  ❌ sf-private push 실패: ' + r.stderr.strip()[-300:])
 
@@ -509,7 +512,7 @@ def main():
         stocks = [s for s in stocks if s['code'] in keep]
         print(f'  --only: {len(stocks)}종목')
     if not args.dry:
-        r = git_priv('pull', '-q', '--rebase', '--autostash')
+        r = pull_rebase(git_priv)
         if r.returncode:
             print('  ⚠ sf-private pull 실패:', r.stderr.strip()[-200:])
     os.makedirs(OUT_DIR, exist_ok=True)

@@ -17,6 +17,9 @@
   python3 scripts/export_kal_summary.py --dry   # 화면에만 (파일·push 안 함)
   python3 scripts/export_kal_summary.py         # 파일 쓰고 바뀌었으면 sf-private push
 """
+import os as _os_pg, sys as _sys_pg
+_sys_pg.path.insert(0, _os_pg.path.dirname(_os_pg.path.abspath(__file__)))
+from priv_git import pull_rebase   # (160) FETCH_HEAD 겹침 방지
 import os, sys, csv, io, subprocess, argparse
 from datetime import date
 
@@ -155,7 +158,7 @@ def main():
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else None
     if old == text:
         print('  바뀐 것 없음 — push 안 함'); return
-    r = git('pull', '-q', '--rebase', '--autostash')
+    r = pull_rebase(git)
     if r.returncode: print('  ⚠ pull 실패:', r.stderr.strip()[-300:])
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as fp: fp.write(text)
