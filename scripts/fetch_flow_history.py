@@ -10,6 +10,7 @@ fetch_flow_history.py — (161) 종목별 투자자 매매동향(일별) 2025-01
   python3 scripts/fetch_flow_history.py             # 없는 종목은 2025-01-02까지 거꾸로, 있는 종목은 최근 30일만 덧붙임 → push
   python3 scripts/fetch_flow_history.py --codes 003490,161390   # 몇 종목만
   python3 scripts/fetch_flow_history.py --no-push   # 파일만
+※ 조회 가능 시간 15:40~24:00 (00:00~15:40은 OPSQ2001 TIME LIMIT, 161 확인) — 크론 평일 19:40
 처음 한 번은 오래 걸림(~479종목 × 16번 호출, 20~30분) → nohup으로 돌릴 것. 중간에 끊겨도 다시 돌리면 이어서 함.
 칸: 수량 = 주, 금액 = 백만원. 파일 하나 = 종목 하나, 날짜 오름차순.
 """
@@ -72,6 +73,9 @@ class Kis:
             if str(d.get('rt_cd')) == '0':
                 return [r for r in (d.get('output2') or []) if r.get('stck_bsop_date')]
             msg = f"{d.get('msg_cd')} {d.get('msg1')}"
+            if 'OPSQ2001' in msg:                       # (161) 이 API는 00:00~15:40 조회 막힘 → 바로 멈춤
+                print(f'[{now()}] ❌ {msg} — 이 조회는 15:40~24:00에만 됨. 15:40 뒤 다시 돌리면 이어서 함', flush=True)
+                sys.exit(2)
             if 'EGW00201' in msg or 'NET' in msg:      # 초당 호출 초과·네트워크 → 쉬었다 다시
                 time.sleep(1.5 * (attempt + 1)); continue
             print(f'  ⚠ {code} {d8}: {msg}', flush=True)
