@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""
+fetch_flow_history.py — (161) 종목별 투자자 매매동향(일별) 2025-01~ 쌓기 → ~/sf-private/data/flow/<종목코드>.csv
+목적: 「어느 시점부터 개인이 계속 파는 종목」 찾기(대한항공 방식 — 개인 누적 순매수 고점 뒤 매도 전환).
+소스: KIS FHPTJ04160001 (investor-trade-by-stock-daily) — 한 번에 30거래일, 날짜를 앞으로 당기며 여러 번.
+      KRX 기준(NXT 빠짐으로 보임). 외국인 = HTS 「외국인 + 기타외국인」. 161 flow_probe로 대한항공 HTS 엑셀과 대조함.
+대상: fetch_screener.py 종목 목록(코스피200 + 코스피 중형 + 코스닥, ~479).
+
+쓰는 법(VM):
+  python3 scripts/fetch_flow_history.py             # 없는 종목은 2025-01-02까지 거꾸로, 있는 종목은 최근 30일만 덧붙임 → push
+  python3 scripts/fetch_flow_history.py --codes 003490,161390   # 몇 종목만
+  python3 scripts/fetch_flow_history.py --no-push   # 파일만
+처음 한 번은 오래 걸림(~479종목 × 16번 호출, 20~30분) → nohup으로 돌릴 것. 중간에 끊겨도 다시 돌리면 이어서 함.
+칸: 수량 = 주, 금액 = 백만원. 파일 하나 = 종목 하나, 날짜 오름차순.
+"""
+import os, sys, csv, io, time, datetime, argparse, subprocess
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SCRIPT_DIR)
+import fetch_live_prices as F
+from priv_git import pull_rebase
+from fetch_screener import load_stock_list
+
+PRIV = os.path.expanduser(os.environ.get('SF_PRIV_DIR', '~/sf-private'))
+REL_DIR = 'data/flow'
+STOP = '20250102'
+PATH = '/uapi/domestic-stock/v1/quotations/investor-trade-by-stock-daily'
+TR = 'FHPTJ04160001'
+DELAY = 0.07
+
+COLS = [  # (머리글, KIS 칸)
+    ('일자', 'stck_bsop_date'), ('종가', 'stck_clpr'), ('거래량', 'acml_vol'),
+    ('개인', 'prsn_ntby_qty'), ('외국인', 'frgn_ntby_qty'), ('기관계', 'orgn_ntby_qty'),
+    ('금융투자', 'scrt_ntby_qty'), ('보험', 'insu_ntby_qty'), ('투신', 'ivtr_ntby_qty'),
+    ('은행', 'bank_ntby_qty'), ('기타금융', 'mrbn_ntby_qty'), ('연기금등', 'fund_ntby_qty'),
+    ('사모펀드', 'pe_fund_ntby_vol'), ('기타법인', 'etc_corp_ntby_vol'),
+    ('개인금액', 'prsn_ntby_tr_pbmn'), ('외국인금액', 'frgn_ntby_tr_pbmn'), ('기관금액', 'orgn_ntby_tr_pbmn'),
+]
+HEAD = [h for h, _ in COLS]
+
+
+def now():
+    return datetime.datetime.now().strftime('%H:%M:%S')
+
+
+class Kis:
+    def __init__(self):
+        self.tok = None
+        self.calls = 0
+
+    def token(self, force=False):
+        for _ in range(3):
+            self.tok = F.get_token(force_new=force)
+            if self.tok:
+                return
+            print(f'[{now()}] 토큰 대기 75초…', flush=True)
+            time.sleep(75)
+        print('❌ 토큰 못 받음'); sys.exit(1)
+
+    def page(self, code, d8):
+        if not self.tok:
+            self.token()
+        for attempt in range(4):
+            try:
+                d = F.kis_get(PATH, TR, {'FID_COND_MRKT_DIV_CODE': 'J', 'FID_INPUT_ISCD': code,
+                                         'FID_INPUT_DATE_1': d8, 'FID_ORG_ADJ_PRC': '', 'FID_ETC_CLS_CODE': ''},
+                              self.tok)
+            except F.TokenExpired:
+                self.token(force=True); continue
+            self.calls += 1
+            time.sleep(DELAY)
+            if str(d.get('rt_cd')) == '0':
+                return [r for r in (d.get('output2') or []) if r.get('stck_bsop_date')]
+            msg = f"{d.get('msg_cd')} {d.get('msg1')}"
+            if 'EGW00201' in msg or 'NET' in msg:      # 초당 호출 초과·네트워크 → 쉬었다 다시
+                time.sleep(1.5 * (attempt + 1)); continue
+            print(f'  ⚠ {code} {d8}: {msg}')
+            return None
+        return None
+
+
+def load(path):
+    rows = {}
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as f:
+            for r in csv.DictReader(f):
+                rows[r['일자'].replace('-', '')] = r
+    return rows
+
+
+def to_row(k):
+    r = {h: (k.get(c) or '').strip() for h, c in COLS}
+    d = r['일자']
+    r['일자'] = f'{d[:4]}-{d[4:6]}-{d[6:]}'
+    return r
+
+
+def text_of(rows):
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=HEAD, lineterminator='\n')
+    w.writeheader()
+    for k in sorted(rows):
+        w.writerow(rows[k])
+    return buf.getvalue()
+
+
+def fetch_code(api, code, have):
+    """have = 기존 행(키 YYYYMMDD). 없으면 STOP까지, 있으면 최근 한 쪽만(+빈 곳 있으면 이어서)."""
+    need_back = (not have) or min(have) > '20250103'
+    d8 = datetime.date.today().strftime('%Y%m%d')
+    got = 0
+    for _ in range(40):
+        rows = api.page(code, d8)
+        if rows is None:
+            return got, False
+        new = 0
+        for k in rows:
+            key = k['stck_bsop_date']
+            if key not in have:
+                new += 1
+            have[key] = to_row(k)
+        got += new
+        if not rows:
+            break
+        oldest = min(k['stck_bsop_date'] for k in rows)
+        if oldest <= STOP:
+            break
+        if not need_back and new < len(rows):        # 덧붙이기: 이미 있는 날까지 닿음
+            break
+        if new == 0:
+            break
+        d8 = (datetime.datetime.strptime(oldest, '%Y%m%d') - datetime.timedelta(days=1)).strftime('%Y%m%d')
+    return got, True
+
+
+def git(*a):
+    return subprocess.run(['git', '-C', PRIV] + list(a), capture_output=True, text=True)
+
+
+def push(n_changed):
+    if not n_changed:
+        print('바뀐 것 없음 — push 안 함'); return
+    git('add', REL_DIR)
+    r = git('-c', 'user.name=swingfarmer-vm', '-c', 'user.email=vm@swingfarmer.local',
+            'commit', '-q', '-m', f'auto: 종목별 투자자 일별 {datetime.date.today()} ({n_changed}종목)')
+    if r.returncode:
+        print('❌ commit 실패:', (r.stderr or r.stdout).strip()[-300:]); return
+    r = pull_rebase(git)
+    if r.returncode:
+        print('⚠ pull 실패:', r.stderr.strip()[-300:])
+    r = git('push', '-q', 'origin', 'HEAD:main')
+    if r.returncode:
+        pull_rebase(git); r = git('push', '-q', 'origin', 'HEAD:main')
+    print('✅ sf-private push:' if not r.returncode else '❌ push 실패:',
+          (git('log', '--oneline', '-1').stdout.strip() if not r.returncode else r.stderr.strip()[-300:]))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--codes', default='')
+    ap.add_argument('--no-push', action='store_true')
+    a = ap.parse_args()
+    stocks = load_stock_list()
+    if a.codes:
+        want = set(a.codes.split(','))
+        stocks = [s for s in stocks if s['code'] in want] or [{'code': c, 'name': '', 'market': '', 'sector': ''} for c in want]
+    out_dir = os.path.join(PRIV, REL_DIR)
+    os.makedirs(out_dir, exist_ok=True)
+    # 종목 목록(이름·시장·업종) — 분석 때 이름 붙이기용
+    if not a.codes:
+        with open(os.path.join(out_dir, '_list.csv'), 'w', encoding='utf-8') as f:
+            f.write('code,name,market,sector\n')
+            for s in stocks:
+                f.write(f"{s['code']},{s['name'].replace(',', ' ')},{s['market']},{s['sector'].replace(',', ' ')}\n")
+    api = Kis()
+    t0 = time.time()
+    changed = fail = 0
+    print(f'[{now()}] 시작 — {len(stocks)}종목', flush=True)
+    for i, s in enumerate(stocks, 1):
+        path = os.path.join(out_dir, f"{s['code']}.csv")
+        have = load(path)
+        before = text_of(have) if have else ''
+        got, ok = fetch_code(api, s['code'], have)
+        if not ok:
+            fail += 1
+        if have:
+            t = text_of(have)
+            if t != before:
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(t)
+                changed += 1
+        if i % 20 == 0 or i == len(stocks):
+            el = time.time() - t0
+            print(f'[{now()}] {i}/{len(stocks)} — 호출 {api.calls}번, 실패 {fail}, {el/60:.1f}분 경과, '
+                  f'남은 예상 {el/i*(len(stocks)-i)/60:.1f}분', flush=True)
+    print(f'[{now()}] 끝 — 바뀐 종목 {changed}, 실패 {fail}, 호출 {api.calls}번', flush=True)
+    if not a.no_push:
+        push(changed)
+
+
+if __name__ == '__main__':
+    main()
