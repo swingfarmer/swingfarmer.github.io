@@ -74,8 +74,9 @@ class Kis:
             msg = f"{d.get('msg_cd')} {d.get('msg1')}"
             if 'EGW00201' in msg or 'NET' in msg:      # 초당 호출 초과·네트워크 → 쉬었다 다시
                 time.sleep(1.5 * (attempt + 1)); continue
-            print(f'  ⚠ {code} {d8}: {msg}')
+            print(f'  ⚠ {code} {d8}: {msg}', flush=True)
             return None
+        print(f'  ⚠ {code} {d8}: 4번 다시 해도 실패 ({msg})', flush=True)
         return None
 
 
@@ -174,7 +175,7 @@ def main():
                 f.write(f"{s['code']},{s['name'].replace(',', ' ')},{s['market']},{s['sector'].replace(',', ' ')}\n")
     api = Kis()
     t0 = time.time()
-    changed = fail = 0
+    changed = fail = streak = 0
     print(f'[{now()}] 시작 — {len(stocks)}종목', flush=True)
     for i, s in enumerate(stocks, 1):
         path = os.path.join(out_dir, f"{s['code']}.csv")
@@ -183,6 +184,16 @@ def main():
         got, ok = fetch_code(api, s['code'], have)
         if not ok:
             fail += 1
+            streak += 1
+            if streak >= 15:      # (161) 연속 실패 = API 쪽 문제(자정 전후 등) → 헛호출 말고 멈춤, 다시 돌리면 이어서 함
+                print(f'[{now()}] ❌ 15종목 연속 실패 — 멈춤. 받은 것까지만 저장', flush=True)
+                if have and text_of(have) != before:
+                    with open(path, 'w', encoding='utf-8') as f:
+                        f.write(text_of(have))
+                    changed += 1
+                break
+        else:
+            streak = 0
         if have:
             t = text_of(have)
             if t != before:
