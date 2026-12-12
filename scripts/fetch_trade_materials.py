@@ -32,6 +32,10 @@
   python3 scripts/fetch_trade_materials.py             # 평소 (크론)
   python3 scripts/fetch_trade_materials.py --months 2023-01 2026-11   # 범위 다시 받기
 상태 ~/sf_live/.trade_materials_state.json (DM 보낸 달)
+(161, 한타 007 요청) 관세청 DM에 「매출 동향」 묶음 + sf-private data/hankook-tire/ht_sales_trend.csv(VM 자동):
+   승용+트럭버스 수출 금액 합 — 달러·원화(그 달 월평균 원달러 × 달러, ht_fx_summary) 전월비·전년비,
+   분기 누적(그 분기 나온 달까지) 전분기 같은 달 수·전년 같은 분기 같은 달 수 대비, 승용 미국·EU27 금액 전년비,
+   같은 달들의 원달러·원유로 평균(영업일 가중) 전분기비·전년비. 원화는 ht_fx_summary가 있는 2024-01부터.
 """
 import os as _os_pg, sys as _sys_pg
 _sys_pg.path.insert(0, _os_pg.path.dirname(_os_pg.path.abspath(__file__)))
@@ -46,6 +50,8 @@ MODEL_REL = 'data/hankook-tire/ht_2027_model.csv'
 STATE = os.path.join(os.path.expanduser(os.environ.get('SF_LIVE_DIR', '~/sf_live')), '.trade_materials_state.json')
 TRADE_REL = 'data/raw/trade_hs_monthly.csv'
 WB_REL = 'data/raw/wb_rubber_monthly.csv'
+FX_REL = 'data/hankook-tire/ht_fx_summary.csv'          # (161) 매출 동향 원화 환산 — VM export_ht_fx.py 자동
+SALES_REL = 'data/hankook-tire/ht_sales_trend.csv'     # (161, 한타 007 요청) 매출 동향 VM 자동 — 사람이 안 고침
 URL = 'https://apis.data.go.kr/1220000/nitemtrade/getNitemtradeList'
 WB_PAGE = 'https://www.worldbank.org/en/research/commodity-markets'
 WB_FALLBACK = 'https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx'
@@ -283,12 +289,15 @@ def streak_txt(k):
 
 def lag_line():
     """ht_2027_model.csv 시차 줄 → '천연고무 시세 기준 3~6개월 · 합성고무 BD 기준 5~7개월'"""
-    out = []
+    out = {}                      # (161) 같은 원재료 줄이 정정으로 또 있으면 뒤 줄(정정)만
     for r in read_csv(MODEL_REL):
         if len(r) < 6 or r[0] != '시차': continue
         m = re.search(r'(\S+) 기준 합계 ([0-9]+~[0-9]+)개월', r[5])
-        if m: out.append(f'{r[1].split(":")[0].strip()} {m.group(1)} 기준 {m.group(2)}개월')
-    return ('⏳ 손익 반영 시차: ' + ' · '.join(out)) if out else ''
+        if m:
+            name = r[1].split(":")[0].strip()
+            out.pop(name, None)
+            out[name] = f'{name} {m.group(1)} 기준 {m.group(2)}개월'
+    return ('⏳ 손익 반영 시차: ' + ' · '.join(out.values())) if out else ''
 
 
 def wb_msg(wb):
@@ -306,6 +315,111 @@ def wb_msg(wb):
     if lg: L += ['', lg]
     L += ['', '합성고무·부타디엔 단가는 관세청 확정(보통 중순) 뒤 따로', '🔺 오름 / 🔽 내림']
     return '\n'.join(L)
+
+
+# ── (161) 매출 동향 ──
+def q_of(ym):
+    y, m = int(ym[:4]), int(ym[5:])
+    return f'{y}-{(m - 1) // 3 + 1}Q', [f'{y}-{mm:02d}' for mm in range((m - 1) // 3 * 3 + 1, m + 1)]
+
+
+def fx_months():
+    """ht_fx_summary 월평균 → {ym: (원달러, 원유로, 영업일수)}"""
+    out = {}
+    for r in read_csv(FX_REL):
+        if len(r) > 6 and r[0] == '월평균':
+            try: out[r[1]] = (float(r[5]), float(r[6]), int(r[4] or 0))
+            except ValueError: pass
+    return out
+
+
+def sales_calc(trade, fx):
+    """월별 {ym: dict} — usd(합계 $), krw(억원), us·eu(승용 $)"""
+    T = {}
+    for r in trade:
+        if r[1] in ('승용 타이어', '버스·트럭 타이어') and r[3] in ('전체', '미국', 'EU27'):
+            try: T[(r[0], r[1], r[3])] = float(r[4])
+            except ValueError: pass
+    out = {}
+    for ym in sorted({k[0] for k in T}):
+        a, b = T.get((ym, '승용 타이어', '전체')), T.get((ym, '버스·트럭 타이어', '전체'))
+        if not a: continue
+        usd = a + (b or 0)
+        f = fx.get(ym)
+        out[ym] = {'usd': usd, 'krw': usd * f[0] / 1e8 if f else None,
+                   'us': T.get((ym, '승용 타이어', '미국')), 'eu': T.get((ym, '승용 타이어', 'EU27'))}
+    return out
+
+
+def _sum(S, months, k):
+    v = [S.get(m, {}).get(k) for m in months]
+    return None if not v or any(x is None for x in v) else sum(v)
+
+
+def _fxavg(fx, months, i):
+    v = [fx.get(m) for m in months]
+    if not v or any(x is None for x in v): return None
+    d = sum(x[2] or 1 for x in v)
+    return sum(x[i] * (x[2] or 1) for x in v) / d
+
+
+def _pct(a, b):
+    return None if a is None or b in (None, 0) else round((a / b - 1) * 100, 1)
+
+
+def sales_rows(S, fx):
+    """ht_sales_trend.csv 줄 — 월 + 분기누적(그 분기 나온 달까지)"""
+    rows = []
+    def fmt(x, n=0):
+        return '' if x is None else (f'{x:.{n}f}')
+    for ym in sorted(S):
+        s, pm, py = S[ym], ym_add(ym, -1), ym_add(ym, -12)
+        f = fx.get(ym)
+        rows.append(['월', ym, 1, fmt(s['usd']), fmt(s['krw'], 1), fmt(f[0] if f else None, 2), fmt(f[1] if f else None, 2),
+                     fmt(s['us']), fmt(s['eu']),
+                     fmt(_pct(s['usd'], S.get(pm, {}).get('usd')), 1), fmt(_pct(s['usd'], S.get(py, {}).get('usd')), 1),
+                     fmt(_pct(s['krw'], S.get(pm, {}).get('krw')), 1), fmt(_pct(s['krw'], S.get(py, {}).get('krw')), 1), ''])
+        q, ms = q_of(ym)                 # 그 분기 첫 달~이 달 누적 (달마다 한 줄씩 쌓임)
+        full = len(ms) == 3
+        span = f'{int(ms[0][5:])}~{int(ms[-1][5:])}월' if len(ms) > 1 else f'{int(ms[0][5:])}월'
+        pq = [ym_add(m, -3) for m in ms]; yq = [ym_add(m, -12) for m in ms]
+        u, k = _sum(S, ms, 'usd'), _sum(S, ms, 'krw')
+        rows.append(['분기누적', q, len(ms), fmt(u), fmt(k, 1), fmt(_fxavg(fx, ms, 0), 2), fmt(_fxavg(fx, ms, 1), 2),
+                     fmt(_sum(S, ms, 'us')), fmt(_sum(S, ms, 'eu')),
+                     fmt(_pct(u, _sum(S, pq, 'usd')), 1), fmt(_pct(u, _sum(S, yq, 'usd')), 1),
+                     fmt(_pct(k, _sum(S, pq, 'krw')), 1), fmt(_pct(k, _sum(S, yq, 'krw')), 1),
+                     '' if full else f'{span}만 — 전분기·전년도 같은 달 수와 비교'])
+    return rows
+
+
+SALES_HEAD = ['구분', '기간', '달수', '수출합계($)', '원화환산(억원)', '원달러평균(원)', '원유로평균(원)', '승용미국($)', '승용EU27($)',
+              '직전대비_달러(%)', '전년대비_달러(%)', '직전대비_원화(%)', '전년대비_원화(%)', '비고']
+
+
+def sales_lines(S, fx, ym):
+    if ym not in S: return []
+    s, pm, py = S[ym], ym_add(ym, -1), ym_add(ym, -12)
+    g = lambda m, k: S.get(m, {}).get(k)
+    L = ['<b>매출 동향</b> (승용+트럭버스 수출 금액 — 한국 3사 합·한국 공장분)',
+         f'{int(ym[5:])}월 ${s["usd"] / 1e8:,.2f}억{mark(s["usd"], g(pm, "usd"))}(전월){mark(s["usd"], g(py, "usd"))}(전년)']
+    if s['krw'] is not None:
+        L.append(f'   원화 {s["krw"]:,.0f}억원{mark(s["krw"], g(pm, "krw"))}(전월){mark(s["krw"], g(py, "krw"))}(전년)')
+    q, ms = q_of(ym)
+    pq = [ym_add(m, -3) for m in ms]; yq = [ym_add(m, -12) for m in ms]
+    span = f'{int(ms[0][5:])}~{int(ms[-1][5:])}월' if len(ms) > 1 else f'{int(ms[0][5:])}월'
+    u, k = _sum(S, ms, 'usd'), _sum(S, ms, 'krw')
+    L.append(f'{q[-2:]}{q[2:4]} 누적({span}) 달러{mark(u, _sum(S, pq, "usd"))}(전분기){mark(u, _sum(S, yq, "usd"))}(전년)'
+             + (f' · 원화{mark(k, _sum(S, pq, "krw"))}(전분기){mark(k, _sum(S, yq, "krw"))}(전년)' if k is not None else ''))
+    parts = []
+    for key, nm in (('us', '미국'), ('eu', 'EU27')):
+        if s[key] is not None: parts.append(f'{nm} ${s[key] / 1e8:,.2f}억{mark(s[key], g(py, key))}')
+    if parts: L.append('   승용 ' + ' · '.join(parts) + ' (전년)')
+    fu, fe = _fxavg(fx, ms, 0), _fxavg(fx, ms, 1)
+    if fu is not None:
+        L.append(f'환율 {span} 평균 원달러 {fu:,.0f}{mark(fu, _fxavg(fx, pq, 0))}(전분기){mark(fu, _fxavg(fx, yq, 0))}(전년)'
+                 f' · 원유로 {fe:,.0f}{mark(fe, _fxavg(fx, pq, 1))}(전분기){mark(fe, _fxavg(fx, yq, 1))}(전년)')
+    L.append('⚠ 회사 매출 아님 — 3Q26 수출 원화 +12% vs 회사 타이어 매출 +3.7% (해외 공장·판가 차이)')
+    return L
 
 
 def build_msg(trade, wb, ym):
@@ -327,6 +441,12 @@ def build_msg(trade, wb, ym):
                 x = v(ym, item, reg, 5)
                 if x is not None: parts.append(f'{reg} {x / 1000:,.0f}톤{mark(x, v(py, item, reg, 5))}')
             if parts: L.append('   ' + ' · '.join(parts))
+    try:
+        fx = fx_months()
+        sl = sales_lines(sales_calc(trade, fx), fx, ym)
+        if sl: L += [''] + sl
+    except Exception as e:
+        print('  ⚠ 매출 동향 계산 실패(DM 나머지는 그대로):', type(e).__name__, str(e)[:150])
     L.append('')
     L.append('<b>원재료 단가</b> (전월비 · 물량 많은 쪽 — 한국은 SBR·BR·카본블랙 수출국이라 수출 단가)')
     for item in ('천연고무 TSNR', 'SBR', 'BR', '부타디엔', '카본블랙'):
@@ -425,7 +545,13 @@ def main():
         for r in trade2:
             if r[0] == m and r[3] == '전체' and r[1] in ('승용 타이어', '천연고무 TSNR'):
                 print('   ', ' | '.join(r))
-    save_push([(TRADE_REL, to_csv(HEAD, trade2)), (WB_REL, to_csv(WB_HEAD, wb2))],
+    files = [(TRADE_REL, to_csv(HEAD, trade2)), (WB_REL, to_csv(WB_HEAD, wb2))]
+    try:                                           # (161) 매출 동향 csv — 실패해도 나머지는 그대로
+        fx = fx_months()
+        files.append((SALES_REL, to_csv(SALES_HEAD, sales_rows(sales_calc(trade2, fx), fx))))
+    except Exception as e:
+        print('  ⚠ 매출 동향 csv 실패:', type(e).__name__, str(e)[:150])
+    save_push(files,
               f'auto: 타이어 수출·원재료 단가 {t}', a.dry)
 
     st = load_state()
