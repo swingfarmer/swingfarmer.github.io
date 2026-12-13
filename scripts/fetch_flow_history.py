@@ -213,6 +213,13 @@ def main():
             print(f'[{now()}] {i}/{len(stocks)} — 호출 {api.calls}번, 실패 {fail}, {el/60:.1f}분 경과, '
                   f'남은 예상 {el/i*(len(stocks)-i)/60:.1f}분', flush=True)
     print(f'[{now()}] 끝 — 바뀐 종목 {changed}, 실패 {fail}, 호출 {api.calls}번', flush=True)
+    if changed:                       # (162) 개인 수급 유형(🔒 /stock-tools/flow/) 같이 계산 → 같은 push에 들어감
+        try:
+            import flow_analysis
+            aj, hj = flow_analysis.run(PRIV, os.path.join(os.path.dirname(SCRIPT_DIR), 'data/kr/prices'))
+            print(f"[{now()}] 수급 유형 계산 — {len(aj['stocks'])}종목, 주간 기록 {len(hj['dates'])}주", flush=True)
+        except Exception as e:
+            print(f'[{now()}] ⚠ 수급 유형 계산 실패: {e!r}', flush=True)
     if not a.no_push:
         push(changed)
 
