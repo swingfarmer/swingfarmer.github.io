@@ -10,6 +10,7 @@ fetch_flow_history.py — (161) 종목별 투자자 매매동향(일별) 2025-01
   python3 scripts/fetch_flow_history.py             # 없는 종목은 2025-01-02까지 거꾸로, 있는 종목은 최근 30일만 덧붙임 → push
   python3 scripts/fetch_flow_history.py --codes 003490,161390   # 몇 종목만
   python3 scripts/fetch_flow_history.py --no-push   # 파일만
+  python3 scripts/fetch_flow_history.py --stop 20230102   # (162) 과거를 더 늘릴 때만(손으로, nohup) — 이미 받은 종목도 앞쪽만 이어 받음
 ※ 조회 가능 시간 15:40~24:00 (00:00~15:40은 OPSQ2001 TIME LIMIT, 161 확인) — 크론 평일 19:40
 처음 한 번은 오래 걸림(~479종목 × 16번 호출, 20~30분) → nohup으로 돌릴 것. 중간에 끊겨도 다시 돌리면 이어서 함.
 칸: 수량 = 주, 금액 = 백만원. 파일 하나 = 종목 하나, 날짜 오름차순.
@@ -111,7 +112,8 @@ def text_of(rows):
 
 def fetch_code(api, code, have):
     """have = 기존 행(키 YYYYMMDD). 없으면 STOP까지, 있으면 최근 한 쪽만(+빈 곳 있으면 이어서)."""
-    need_back = (not have) or min(have) > '20250103'
+    guard = (datetime.datetime.strptime(STOP, '%Y%m%d') + datetime.timedelta(days=8)).strftime('%Y%m%d')
+    need_back = (not have) or min(have) > guard          # (162) STOP 뒤 첫 주 안에서 시작하면 「다 받음」 — 그보다 늦으면 앞쪽을 더 받음
     d8 = datetime.date.today().strftime('%Y%m%d')
     got = 0
     for _ in range(40):
@@ -168,7 +170,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--codes', default='')
     ap.add_argument('--no-push', action='store_true')
+    ap.add_argument('--stop', default='', help='(162) 이 날짜(YYYYMMDD)까지 거꾸로 받기 — 손으로 과거 늘릴 때만. 평소 크론은 기본 20250102')
     a = ap.parse_args()
+    global STOP
+    if a.stop:
+        STOP = a.stop
     stocks = load_stock_list()
     if a.codes:
         want = set(a.codes.split(','))

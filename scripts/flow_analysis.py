@@ -72,43 +72,54 @@ def calc(rows, end, shares):
             'full': n2 == n,
         }
     w = out['w']
-    # 앞 기간(전환 판단): 3개월 앞 9개월 / 6개월 앞 6개월 — 거래량 며칠치
-    def part(a, b):  # 끝에서 a~b 거래일 전 구간
+    c12 = classify(ind, vol, w, '12M')
+    out.update(pre3=c12['pre3'], pre6=c12['pre6'], conc=c12['conc'], type=c12['type'])
+    # (162) 긴 기간으로 본 유형 — 같은 규칙에서 「12개월」 자리만 18·24개월로(1·3·6개월은 그대로). 그 기간 자료가 다 있을 때만
+    out['views'] = {}
+    for LK in ('18M', '24M'):
+        if w[LK]['full'] and w[LK]['d'] is not None:
+            out['views'][LK] = classify(ind, vol, w, LK)
+    return out
+
+
+def classify(ind, vol, w, LK):
+    """유형 판단. LK = 긴 기간('12M' 기본, 18M·24M = 긴 기간으로 본 유형).
+    앞 기간 = 최근 3개월(6개월)을 뺀 긴 기간 나머지, 쏠림·꾸준함·속도도 그 긴 기간 기준."""
+    L = dict(WIN)[LK]; SL = STRONG[LK]
+    def part(a, b):  # 끝에서 a~b 거래일 전 구간 — 거래량 며칠치
         seg_i = ind[-b:-a] if a else ind[-b:]
         seg_v = vol[-b:-a] if a else vol[-b:]
         if len(seg_i) < (b - a) * 0.8:
             return None
         av = sum(seg_v) / len(seg_v)
         return round(sum(seg_i) / av, 2) if av else 0
-    out['pre3'] = part(60, 240)
-    out['pre6'] = part(120, 240)
-    # 쏠림: 12개월 중 가장 많이 판 20거래일 묶음 ÷ 12개월 순매도
-    seg = ind[-240:]
-    s12 = sum(seg)
+    r = {'pre3': part(60, L), 'pre6': part(120, L)}
+    # 쏠림: 긴 기간 중 가장 많이 판 20거래일 묶음 ÷ 긴 기간 순매도
+    seg = ind[-L:]
+    sl = sum(seg)
     worst = min((sum(seg[i:i + 20]) for i in range(0, max(1, len(seg) - 19))), default=0)
-    out['conc'] = round(worst / s12, 2) if (w['12M']['d'] or 0) <= -2 and worst < 0 else None   # 12개월에 별로 안 팔았으면 쏠림 안 셈(분모가 작아 튐)
-    # 유형
-    d1, d3, d6, d12 = (w[k]['d'] for k in ('1M', '3M', '6M', '12M'))
+    r['conc'] = round(worst / sl, 2) if (w[LK]['d'] or 0) <= -2 and worst < 0 else None   # 별로 안 팔았으면 쏠림 안 셈(분모가 작아 튐)
+    d1, d3, d6, dl = (w[k]['d'] for k in ('1M', '3M', '6M', LK))
     t = 'NONE'
-    if None in (d1, d3, d6, d12):     # 거래정지 등으로 못 셈 → 유형 없음
-        out['type'] = t
-        return out
-    pace3, pace12 = d3 / 60, d12 / 240
-    if (d3 <= -STRONG['3M'] and out['pre3'] is not None and out['pre3'] >= 0) or \
-       (d6 <= -STRONG['6M'] and out['pre6'] is not None and out['pre6'] >= 0):
+    if None in (d1, d3, d6, dl):     # 거래정지 등으로 못 셈 → 유형 없음
+        r['type'] = t
+        return r
+    pace3, pacel = d3 / 60, dl / L
+    if (d3 <= -STRONG['3M'] and r['pre3'] is not None and r['pre3'] >= 0) or \
+       (d6 <= -STRONG['6M'] and r['pre6'] is not None and r['pre6'] >= 0):
         t = 'S_TURN'
-    elif d12 <= -STRONG['12M'] and d3 <= -STRONG['3M'] and pace3 < pace12 * 1.5:
+    elif dl <= -SL and d3 <= -STRONG['3M'] and pace3 < pacel * 1.5:
         t = 'S_ACC'
-    elif d12 <= -STRONG['12M'] and d6 <= -STRONG['6M'] / 2 and d3 < 0 and w['12M']['sw'] >= 0.55 and (out['conc'] or 0) < 0.5:
+    elif dl <= -SL and d6 <= -STRONG['6M'] / 2 and d3 < 0 and w[LK]['sw'] >= 0.55 and (r['conc'] or 0) < 0.5:
         t = 'S_STEADY'
-    elif d12 <= -STRONG['12M'] and (out['conc'] or 0) >= 0.5 and abs(d3) < STRONG['3M'] / 2:
+    elif dl <= -SL and (r['conc'] or 0) >= 0.5 and abs(d3) < STRONG['3M'] / 2:
         t = 'S_BURST'
-    elif d3 >= STRONG['3M'] and out['pre3'] is not None and out['pre3'] <= 0:
+    elif d3 >= STRONG['3M'] and r['pre3'] is not None and r['pre3'] <= 0:
         t = 'B_TURN'
-    elif d12 >= STRONG['12M']:
+    elif dl >= SL:
         t = 'B_STEADY'
-    out['type'] = t
-    return out
+    r['type'] = t
+    return r
 
 
 def peak(rows, end):
@@ -173,7 +184,7 @@ def run(priv, prices_dir):
         now.append({
             'code': code, 'name': meta['name'], 'market': meta['market'], 'sector': meta['sector'],
             'last': rows[-1]['일자'], 'close': int(px), 'type': c['type'], 'w': c['w'],
-            'pre3': c['pre3'], 'pre6': c['pre6'], 'conc': c['conc'],
+            'pre3': c['pre3'], 'pre6': c['pre6'], 'conc': c['conc'], 'views': c['views'],
             'eok3': round(sum(num(x['개인금액']) for x in rows[i3:]) / 100, 1),
             'eok12': round(sum(num(x['개인금액']) for x in rows[i12:]) / 100, 1),
             'take3': taker(rows, i3, end, ind3), 'take12': taker(rows, i12, end, ind12),
