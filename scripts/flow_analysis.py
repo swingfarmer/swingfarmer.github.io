@@ -27,6 +27,8 @@ flow_analysis.py — (162) 종목별 투자자 일별(sf-private data/flow/<코�
   가장 최근 분기 L을 스스로 찾아 162 「본업 좋음」 기준으로 판정 → 새 분기 파일이 들어오면 다음 실행부터 자동으로 바뀜.
   기준: L 영업이익 흑자 · 직전 분기도 흑자 · L 영업이익 전년 같은 분기 +15%↑ · 직전 분기 전년비 0 이상(작년 적자면 통과)
         · 그해 누적 영업이익 전년 누적 +15%↑ · L 매출 전년비 +5%↑. 재무 파일은 코스피200 위주라 일부 종목만.
+  (163 추가) 🟡 최근 회복 = ✅는 아니지만 L만 봐서 좋음: L 영업이익 흑자 · 전년 같은 분기 +15%↑ · 매출 +5%↑
+        (직전 분기·누적은 안 봄 — 대한항공처럼 한 분기 꺾였다 돌아오는 종목. 사용자 163)
 """
 import argparse, csv, glob, json, os, datetime
 
@@ -160,7 +162,8 @@ def taker(rows, a, b, total_ind):
 
 
 def fund_screen(kr_dir):
-    """(163) 본업 판정 — 가장 최근 분기 자동. 반환 (분기 이름 '3Q26', {코드: [통과 bool, L 영업이익, L 전년비, 누적 전년비, 매출 전년비]})."""
+    """(163) 본업 판정 — 가장 최근 분기 자동. 반환 (분기 이름 '3Q26', {코드: [✅ bool, L 영업이익, L 전년비, 누적 전년비, 매출 전년비, 🟡 bool]}).
+    🟡는 ✅가 아닐 때만 참(둘이 겹치지 않음)."""
     Q = {}
     for f in glob.glob(os.path.join(kr_dir, '20??-*.json')):
         y, p = os.path.basename(f)[:-5].split('-', 1)
@@ -197,7 +200,8 @@ def fund_screen(kr_dir):
         o3, o2, oc, r3 = yoy(oL1, oL), yoy(oP1, oP), yoy(sum(ytd1), sum(ytd)), yoy(rL1, rL)
         ok = oL > 0 and oP > 0 and o3 is not None and o3 >= 15 and (o2 is None or o2 >= 0) and oc is not None and oc >= 15 and r3 is not None and r3 >= 5
         rd = lambda v: None if v is None else round(v)
-        out[c] = [bool(ok), oL, rd(o3), rd(oc), rd(r3)]
+        rec = (not ok) and oL > 0 and o3 is not None and o3 >= 15 and r3 is not None and r3 >= 5
+        out[c] = [bool(ok), oL, rd(o3), rd(oc), rd(r3), bool(rec)]
     return '%dQ%02d' % (q, y % 100), out
 
 
@@ -371,7 +375,8 @@ if __name__ == '__main__':
     print(f"기준일 {aj['asof']} · {len(aj['stocks'])}종목 · 주간 기록 {len(hj['dates'])}주")
     for k, n in Counter(s['type'] for s in aj['stocks']).most_common():
         print(f'  {TYPES[k][0]}: {n}')
-    print(f"본업({aj['fundq']}) 판정 {sum(1 for s in aj['stocks'] if s['fund'])}종목 · 좋음 {sum(1 for s in aj['stocks'] if s['fund'] and s['fund'][0])}")
+    print(f"본업({aj['fundq']}) 판정 {sum(1 for s in aj['stocks'] if s['fund'])}종목 · ✅ 좋음 {sum(1 for s in aj['stocks'] if s['fund'] and s['fund'][0])}"
+          f" · 🟡 최근 회복 {sum(1 for s in aj['stocks'] if s['fund'] and s['fund'][5])}")
     if aj['grp']:
         g = aj['grp']
         print(f"업종·테마 {len(g['groups'])}묶음 · 문턱 {g['strong']} (지금 분포로 재면 {g['measured']})")
