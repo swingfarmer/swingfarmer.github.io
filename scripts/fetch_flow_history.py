@@ -223,7 +223,8 @@ def main():
         try:
             import flow_analysis
             aj, hj = flow_analysis.run(PRIV, os.path.join(os.path.dirname(SCRIPT_DIR), 'data/kr/prices'))
-            print(f"[{now()}] 수급 유형 계산 — {len(aj['stocks'])}종목, 주간 기록 {len(hj['dates'])}주", flush=True)
+            print(f"[{now()}] 수급 유형 계산 — {len(aj['stocks'])}종목, 주간 기록 {len(hj['dates'])}주"
+                  f" · 업종·테마 {len((aj.get('grp') or {}).get('groups') or [])}묶음 · 본업 {aj.get('fundq')}", flush=True)
         except Exception as e:
             print(f'[{now()}] ⚠ 수급 유형 계산 실패: {e!r}', flush=True)
     if not a.no_push:

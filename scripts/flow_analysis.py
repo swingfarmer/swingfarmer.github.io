@@ -16,11 +16,23 @@ flow_analysis.py — (162) 종목별 투자자 일별(sf-private data/flow/<코�
   - 유형(위에서부터 먼저 맞는 것 하나): 매도 전환 · 매도 가속 · 꾸준한 매도 · 몰아 팔고 멈춤 · 매수 전환(주의) · 꾸준한 매수 · 뚜렷하지 않음
   - 매주 마지막 거래일마다 같은 계산(그날까지 자료만)을 _history.json에 → 유형이 언제 바뀌었는지. 한 주 = [12개월 유형, 3개월, 12개월, 18개월 기준 유형, 24개월 기준 유형]
 리츠·우선주는 뺌(사용자 162: 투자 생각 없음).
+
+(163) 업종·테마 묶음 — sf-private data/flow/_groups.csv(묶음,코드,종목명 / 한 종목이 여러 묶음에 들어감: 현대건설 = 건설 + 원전)
+  - 묶음 강도 = 묶음 종목들 개인 순매수 금액 합 ÷ 묶음 하루 평균 거래대금(거래량×종가) 합 = 「거래대금 며칠치」.
+    주식 수는 종목마다 값이 달라 그대로 못 더함. 금액이라 큰 종목 몫이 큼(삼성전자가 들어가면 거의 삼성전자).
+  - 유형은 종목과 같은 규칙(classify), 문턱만 GSTRONG — 묶음은 종목끼리 사고팔기가 상쇄돼 값이 작아서
+    163 전 묶음 × 전 주 분포에서 양 끝 약 15%로 따로 정함. 출력 끝에 지금 분포로 다시 잰 값을 찍음(재검토용).
+  - 받아 간 쪽 = 외국인·기관 금액 합 ÷ 개인 순매도 금액.
+(163) 본업 — 공개 data/kr/20YY-qN.json·20YY-annual.json(fetch_dart, 억원, 분기 = 3개월치, 4분기 = 연간 − 1~3분기)에서
+  가장 최근 분기 L을 스스로 찾아 162 「본업 좋음」 기준으로 판정 → 새 분기 파일이 들어오면 다음 실행부터 자동으로 바뀜.
+  기준: L 영업이익 흑자 · 직전 분기도 흑자 · L 영업이익 전년 같은 분기 +15%↑ · 직전 분기 전년비 0 이상(작년 적자면 통과)
+        · 그해 누적 영업이익 전년 누적 +15%↑ · L 매출 전년비 +5%↑. 재무 파일은 코스피200 위주라 일부 종목만.
 """
 import argparse, csv, glob, json, os, datetime
 
 WIN = [('1M', 20), ('3M', 60), ('6M', 120), ('12M', 240), ('18M', 360), ('24M', 480)]   # 18·24개월은 보기용(유형 판단엔 안 씀, 162)
 STRONG = {'1M': 1.5, '3M': 4.0, '6M': 7.0, '12M': 10.0, '18M': 12.0, '24M': 14.0}
+GSTRONG = {'1M': 1.0, '3M': 2.1, '6M': 3.4, '12M': 5.3, '18M': 6.5, '24M': 7.0}   # (163) 묶음 문턱 — 163 전 묶음×전 주 분포 양 끝 약 15%로 박음(None이면 그때그때 분포로). 재검토는 update_list flow-thresholds
 TYPES = {  # 코드: (이름, 설명)
     'S_TURN': ('매도 전환', '앞 기간엔 개인이 사다가 최근 3개월 또는 6개월에 크게 팖'),
     'S_ACC': ('매도 가속', '12개월 내내 팔았고 최근 3개월은 그보다 빠르게 팖'),
@@ -51,7 +63,7 @@ def latest_shares(prices_dir):
     return {c: v.get('shares') for c, v in p.items() if v.get('shares')}
 
 
-def calc(rows, end, shares):
+def calc(rows, end, shares, ST=None):
     """rows: 전 기간 행 목록, end: 이 인덱스까지(포함)만 씀. 결과 dict 또는 None(자료 부족)."""
     if end + 1 < 60:
         return None
@@ -72,20 +84,21 @@ def calc(rows, end, shares):
             'full': n2 == n,
         }
     w = out['w']
-    c12 = classify(ind, vol, w, '12M')
+    c12 = classify(ind, vol, w, '12M', ST)
     out.update(pre3=c12['pre3'], pre6=c12['pre6'], conc=c12['conc'], type=c12['type'])
     # (162) 긴 기간으로 본 유형 — 같은 규칙에서 「12개월」 자리만 18·24개월로(1·3·6개월은 그대로). 그 기간 자료가 다 있을 때만
     out['views'] = {}
     for LK in ('18M', '24M'):
         if w[LK]['full'] and w[LK]['d'] is not None:
-            out['views'][LK] = classify(ind, vol, w, LK)
+            out['views'][LK] = classify(ind, vol, w, LK, ST)
     return out
 
 
-def classify(ind, vol, w, LK):
+def classify(ind, vol, w, LK, ST=None):
     """유형 판단. LK = 긴 기간('12M' 기본, 18M·24M = 긴 기간으로 본 유형).
     앞 기간 = 최근 3개월(6개월)을 뺀 긴 기간 나머지, 쏠림·꾸준함·속도도 그 긴 기간 기준."""
-    L = dict(WIN)[LK]; SL = STRONG[LK]
+    ST = ST or STRONG
+    L = dict(WIN)[LK]; SL = ST[LK]
     def part(a, b):  # 끝에서 a~b 거래일 전 구간 — 거래량 며칠치
         seg_i = ind[-b:-a] if a else ind[-b:]
         seg_v = vol[-b:-a] if a else vol[-b:]
@@ -98,23 +111,23 @@ def classify(ind, vol, w, LK):
     seg = ind[-L:]
     sl = sum(seg)
     worst = min((sum(seg[i:i + 20]) for i in range(0, max(1, len(seg) - 19))), default=0)
-    r['conc'] = round(worst / sl, 2) if (w[LK]['d'] or 0) <= -2 and worst < 0 else None   # 별로 안 팔았으면 쏠림 안 셈(분모가 작아 튐)
+    r['conc'] = round(worst / sl, 2) if (w[LK]['d'] or 0) <= -ST['12M'] / 5 and worst < 0 else None   # 별로 안 팔았으면 쏠림 안 셈(분모가 작아 튐)
     d1, d3, d6, dl = (w[k]['d'] for k in ('1M', '3M', '6M', LK))
     t = 'NONE'
     if None in (d1, d3, d6, dl):     # 거래정지 등으로 못 셈 → 유형 없음
         r['type'] = t
         return r
     pace3, pacel = d3 / 60, dl / L
-    if (d3 <= -STRONG['3M'] and r['pre3'] is not None and r['pre3'] >= 0) or \
-       (d6 <= -STRONG['6M'] and r['pre6'] is not None and r['pre6'] >= 0):
+    if (d3 <= -ST['3M'] and r['pre3'] is not None and r['pre3'] >= 0) or \
+       (d6 <= -ST['6M'] and r['pre6'] is not None and r['pre6'] >= 0):
         t = 'S_TURN'
-    elif dl <= -SL and d3 <= -STRONG['3M'] and pace3 < pacel * 1.5:
+    elif dl <= -SL and d3 <= -ST['3M'] and pace3 < pacel * 1.5:
         t = 'S_ACC'
-    elif dl <= -SL and d6 <= -STRONG['6M'] / 2 and d3 < 0 and w[LK]['sw'] >= 0.55 and (r['conc'] or 0) < 0.5:
+    elif dl <= -SL and d6 <= -ST['6M'] / 2 and d3 < 0 and w[LK]['sw'] >= 0.55 and (r['conc'] or 0) < 0.5:
         t = 'S_STEADY'
-    elif dl <= -SL and (r['conc'] or 0) >= 0.5 and abs(d3) < STRONG['3M'] / 2:
+    elif dl <= -SL and (r['conc'] or 0) >= 0.5 and abs(d3) < ST['3M'] / 2:
         t = 'S_BURST'
-    elif d3 >= STRONG['3M'] and r['pre3'] is not None and r['pre3'] <= 0:
+    elif d3 >= ST['3M'] and r['pre3'] is not None and r['pre3'] <= 0:
         t = 'B_TURN'
     elif dl >= SL:
         t = 'B_STEADY'
@@ -144,6 +157,123 @@ def taker(rows, a, b, total_ind):
     for k, col in (('frg', '외국인'), ('ins', '기관계'), ('pen', '연기금등'), ('etc', '기타법인')):
         r[k] = round(sum(num(x[col]) for x in rows[a:b + 1]) / -total_ind * 100)
     return r
+
+
+def fund_screen(kr_dir):
+    """(163) 본업 판정 — 가장 최근 분기 자동. 반환 (분기 이름 '3Q26', {코드: [통과 bool, L 영업이익, L 전년비, 누적 전년비, 매출 전년비]})."""
+    Q = {}
+    for f in glob.glob(os.path.join(kr_dir, '20??-*.json')):
+        y, p = os.path.basename(f)[:-5].split('-', 1)
+        if p not in ('q1', 'q2', 'q3', 'annual'):
+            continue
+        try:
+            d = json.load(open(f, encoding='utf-8'))
+        except Exception:
+            continue
+        Q[(int(y), p)] = {s['code']: s for s in (d.get('stocks') or d.get('data') or [])}
+    def get(code, y, q, k):
+        if q < 1:
+            y, q = y - 1, q + 4
+        if q <= 3:
+            v = Q.get((y, 'q%d' % q), {}).get(code, {}).get(k)
+            return v
+        a = Q.get((y, 'annual'), {}).get(code, {}).get(k)
+        parts = [get(code, y, i, k) for i in (1, 2, 3)]
+        return None if a is None or None in parts else a - sum(parts)
+    have = sorted([(y, int(p[1])) for y, p in Q if p != 'annual'] + [(y, 4) for y, p in Q if p == 'annual'])
+    if not have:
+        return None, {}
+    y, q = have[-1]
+    yoy = lambda a, b: (b / a - 1) * 100 if a is not None and b is not None and a > 0 else None
+    out = {}
+    codes = set(Q.get((y, 'annual' if q == 4 else 'q%d' % q), {}))
+    for c in codes:
+        oL, oP = get(c, y, q, 'op'), get(c, y, q - 1, 'op')
+        oL1, oP1 = get(c, y - 1, q, 'op'), get(c, y - 1, q - 1, 'op')
+        rL, rL1 = get(c, y, q, 'revenue'), get(c, y - 1, q, 'revenue')
+        ytd = [get(c, y, i, 'op') for i in range(1, q + 1)]; ytd1 = [get(c, y - 1, i, 'op') for i in range(1, q + 1)]
+        if None in (oL, oP, oL1, rL, rL1) or None in ytd or None in ytd1:
+            continue
+        o3, o2, oc, r3 = yoy(oL1, oL), yoy(oP1, oP), yoy(sum(ytd1), sum(ytd)), yoy(rL1, rL)
+        ok = oL > 0 and oP > 0 and o3 is not None and o3 >= 15 and (o2 is None or o2 >= 0) and oc is not None and oc >= 15 and r3 is not None and r3 >= 5
+        rd = lambda v: None if v is None else round(v)
+        out[c] = [bool(ok), oL, rd(o3), rd(oc), rd(r3)]
+    return '%dQ%02d' % (q, y % 100), out
+
+
+def group_rows(members, D):
+    """(163) 묶음 종목 csv를 날짜별로 더함 — 개인 = 개인금액(백만원), 거래량 = 거래대금(거래량×종가, 백만원)."""
+    acc = {}
+    for code in members:
+        p = os.path.join(D, code + '.csv')
+        if not os.path.exists(p):
+            continue
+        for r in csv.DictReader(open(p, encoding='utf-8-sig')):
+            a = acc.setdefault(r['일자'], [0.0, 0.0, 0.0, 0.0])
+            a[0] += num(r['개인금액']); a[1] += num(r['거래량']) * num(r['종가']) / 1e6
+            a[2] += num(r['외국인금액']); a[3] += num(r['기관금액'])
+    return [{'일자': d, '개인': v[0], '거래량': v[1], 'frg': v[2], 'ins': v[3]} for d, v in sorted(acc.items())]
+
+
+def gstrong_from(samples):
+    """전 묶음 × 전 주 강도 분포에서 매도·매수 쪽 끝 약 15% 문턱(두 쪽 평균, 소수 1자리)."""
+    st = {}
+    for k, vs in samples.items():
+        vs = sorted(v for v in vs if v is not None)
+        if len(vs) < 20:
+            return None
+        lo, hi = vs[int(len(vs) * 0.15)], vs[int(len(vs) * 0.85)]
+        st[k] = max(0.1, round((abs(lo) + abs(hi)) / 2, 1))
+    return st
+
+
+def run_groups(D, stock_codes, hist_dates):
+    gp = os.path.join(D, '_groups.csv')
+    if not os.path.exists(gp):
+        return None, None, None
+    G = {}
+    for r in csv.DictReader(open(gp, encoding='utf-8-sig')):
+        if r['코드'] in stock_codes:
+            G.setdefault(r['묶음'], []).append(r['코드'])
+    series = {g: group_rows(m, D) for g, m in G.items()}
+    # 문턱: 박은 값이 없으면 지금 분포로
+    samples = {k: [] for k, _ in WIN}
+    weekly = {}
+    for g, rows in series.items():
+        idx = {}
+        for i, r in enumerate(rows):
+            y, wk, _ = datetime.date.fromisoformat(r['일자']).isocalendar()
+            idx[(y, wk)] = i
+        weekly[g] = sorted(i for i in idx.values() if i >= 239)
+        for i in weekly[g]:
+            c = calc(rows, i, None)
+            for k, _ in WIN:
+                if c['w'][k]['full']:
+                    samples[k].append(c['w'][k]['d'])
+    measured = gstrong_from(samples)
+    ST = GSTRONG or measured or STRONG
+    now, hist = [], {}
+    for g, rows in series.items():
+        end = len(rows) - 1
+        c = calc(rows, end, None, ST)
+        if not c:
+            continue
+        i3 = max(0, end - 59)
+        seg = rows[i3:]; ind3 = sum(x['개인'] for x in seg)
+        take = None
+        if ind3 < 0 and -ind3 >= sum(x['거래량'] for x in seg) / len(seg):
+            take = {'frg': round(sum(x['frg'] for x in seg) / -ind3 * 100), 'ins': round(sum(x['ins'] for x in seg) / -ind3 * 100)}
+        now.append({'name': g, 'codes': G[g], 'last': rows[-1]['일자'], 'type': c['type'], 'w': c['w'],
+                    'pre3': c['pre3'], 'pre6': c['pre6'], 'conc': c['conc'], 'views': c['views'],
+                    'eok3': round(ind3 / 100, 1), 'eok12': round(sum(x['개인'] for x in rows[max(0, end - 239):]) / 100, 1),
+                    'tv': round(sum(x['거래량'] for x in seg) / len(seg) / 100, 1), 'take3': take})
+        for i in weekly[g]:
+            h = calc(rows, i, None, ST)
+            v = h.get('views', {})
+            hist.setdefault(g, {})[rows[i]['일자']] = [h['type'], h['w']['3M']['d'], h['w']['12M']['d'],
+                                                       v['18M']['type'] if '18M' in v else None, v['24M']['type'] if '24M' in v else None]
+    hg = {g: [v.get(d) for d in hist_dates] for g, v in hist.items()}
+    return {'strong': ST, 'measured': measured, 'groups': now}, hg, len(G)
 
 
 def run(priv, prices_dir):
@@ -212,10 +342,18 @@ def run(priv, prices_dir):
             cnt[d] = cnt.get(d, 0) + 1
     dates = sorted(d for d, n in cnt.items() if n >= len(hist) * 0.5)
     hj = {'dates': dates, 'stocks': {c: [v.get(d) for d in dates] for c, v in hist.items()}}
+    # (163) 본업·업종 묶음
+    fq, fund = fund_screen(os.path.dirname(os.path.normpath(prices_dir)))
+    for x in now:
+        x['fund'] = fund.get(x['code'])
+    gj, hg, _ = run_groups(D, {x['code'] for x in now}, dates)
+    if gj is not None:
+        hj['groups'] = hg
     asof = max((x['last'] for x in now), default='')
     aj = {'_설명': 'flow_analysis.py(162)가 만듦 — 개인 수급 유형. 단위: w.*.d = 거래량 며칠치(− 매도), pct = 상장주식 대비 %, '
                   'sw = 순매도 주 비율, eok = 억원, take = 개인 순매도 대비 받아 간 % (frg 외국인·ins 기관계·pen 연기금·etc 기타법인)',
-          'asof': asof, 'strong': STRONG, 'types': {k: list(v) for k, v in TYPES.items()}, 'stocks': now}
+          'asof': asof, 'strong': STRONG, 'types': {k: list(v) for k, v in TYPES.items()}, 'stocks': now,
+          'fundq': fq, 'grp': gj}
     with open(os.path.join(D, '_analysis.json'), 'w', encoding='utf-8') as f:
         json.dump(aj, f, ensure_ascii=False, separators=(',', ':'))
     with open(os.path.join(D, '_history.json'), 'w', encoding='utf-8') as f:
@@ -233,3 +371,9 @@ if __name__ == '__main__':
     print(f"기준일 {aj['asof']} · {len(aj['stocks'])}종목 · 주간 기록 {len(hj['dates'])}주")
     for k, n in Counter(s['type'] for s in aj['stocks']).most_common():
         print(f'  {TYPES[k][0]}: {n}')
+    print(f"본업({aj['fundq']}) 판정 {sum(1 for s in aj['stocks'] if s['fund'])}종목 · 좋음 {sum(1 for s in aj['stocks'] if s['fund'] and s['fund'][0])}")
+    if aj['grp']:
+        g = aj['grp']
+        print(f"업종·테마 {len(g['groups'])}묶음 · 문턱 {g['strong']} (지금 분포로 재면 {g['measured']})")
+        for k, n in Counter(x['type'] for x in g['groups']).most_common():
+            print(f'  묶음 {TYPES[k][0]}: {n}')
