@@ -14,7 +14,7 @@ flow_analysis.py — (162) 종목별 투자자 일별(sf-private data/flow/<코�
   - 꾸준함 = 그 기간 주(5거래일 묶음) 중 개인 순매도 주 비율
   - 쏠림 = 12개월 순매도 중 가장 많이 판 20거래일 묶음 몫 (몰아 팔기 vs 조금씩)
   - 유형(위에서부터 먼저 맞는 것 하나): 매도 전환 · 매도 가속 · 꾸준한 매도 · 몰아 팔고 멈춤 · 매수 전환(주의) · 꾸준한 매수 · 뚜렷하지 않음
-  - 매주 마지막 거래일마다 같은 계산(그날까지 자료만)을 _history.json에 → 유형이 언제 바뀌었는지
+  - 매주 마지막 거래일마다 같은 계산(그날까지 자료만)을 _history.json에 → 유형이 언제 바뀌었는지. 한 주 = [12개월 유형, 3개월, 12개월, 18개월 기준 유형, 24개월 기준 유형]
 리츠·우선주는 뺌(사용자 162: 투자 생각 없음).
 """
 import argparse, csv, glob, json, os, datetime
@@ -202,7 +202,9 @@ def run(priv, prices_dir):
                 continue
             h = calc(rows, i, sh)
             if h:
-                hist.setdefault(code, {})[rows[i]['일자']] = [h['type'], h['w']['3M']['d'], h['w']['12M']['d']]
+                v = h.get('views', {})   # (162) 18·24개월 기준 유형도 주마다 — 그 기간 자료가 없으면 None
+                hist.setdefault(code, {})[rows[i]['일자']] = [h['type'], h['w']['3M']['d'], h['w']['12M']['d'],
+                                                              v['18M']['type'] if '18M' in v else None, v['24M']['type'] if '24M' in v else None]
     # 날짜 목록 = 종목 대부분이 가진 주말 날짜
     cnt = {}
     for v in hist.values():
