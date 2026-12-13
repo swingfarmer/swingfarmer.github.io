@@ -7,10 +7,10 @@ flow_analysis.py — (162) 종목별 투자자 일별(sf-private data/flow/<코�
   fetch_flow_history.py가 받은 뒤 이걸 불러서 같이 push함.
 
 기준 (사용자 162):
-  - 기간 4개: 1개월(20거래일)·3개월(60)·6개월(120)·12개월(240)
+  - 기간: 1개월(20거래일)·3개월(60)·6개월(120)·12개월(240) + 보기용 18개월(360)·24개월(480, 자료가 그만큼 있는 종목만 — full 칸)
   - 강도 = 그 기간 개인 순매수(주) ÷ 그 기간 하루 평균 거래량 = 「거래량 며칠치」(− 매도 / + 매수).
     종목 크기·거래 활발함을 맞춘 값. 상장주식 대비 %도 같이 냄(지금 상장주식수 기준 — 증자·감자 있으면 옛 주는 어긋남).
-  - 「강함」 문턱(162 전 종목 분포 하위·상위 약 15%): 1개월 1.5일 · 3개월 4일 · 6개월 7일 · 12개월 10일치
+  - 「강함」 문턱(162 전 종목 분포 하위·상위 약 15%): 1개월 1.5일 · 3개월 4일 · 6개월 7일 · 12개월 10일 · 18개월 12일 · 24개월 14일치
   - 꾸준함 = 그 기간 주(5거래일 묶음) 중 개인 순매도 주 비율
   - 쏠림 = 12개월 순매도 중 가장 많이 판 20거래일 묶음 몫 (몰아 팔기 vs 조금씩)
   - 유형(위에서부터 먼저 맞는 것 하나): 매도 전환 · 매도 가속 · 꾸준한 매도 · 몰아 팔고 멈춤 · 매수 전환(주의) · 꾸준한 매수 · 뚜렷하지 않음
@@ -19,8 +19,8 @@ flow_analysis.py — (162) 종목별 투자자 일별(sf-private data/flow/<코�
 """
 import argparse, csv, glob, json, os, datetime
 
-WIN = [('1M', 20), ('3M', 60), ('6M', 120), ('12M', 240)]
-STRONG = {'1M': 1.5, '3M': 4.0, '6M': 7.0, '12M': 10.0}
+WIN = [('1M', 20), ('3M', 60), ('6M', 120), ('12M', 240), ('18M', 360), ('24M', 480)]   # 18·24개월은 보기용(유형 판단엔 안 씀, 162)
+STRONG = {'1M': 1.5, '3M': 4.0, '6M': 7.0, '12M': 10.0, '18M': 12.0, '24M': 14.0}
 TYPES = {  # 코드: (이름, 설명)
     'S_TURN': ('매도 전환', '앞 기간엔 개인이 사다가 최근 3개월 또는 6개월에 크게 팖'),
     'S_ACC': ('매도 가속', '12개월 내내 팔았고 최근 3개월은 그보다 빠르게 팖'),
@@ -61,9 +61,12 @@ def calc(rows, end, shares):
     for k, n in WIN:
         n2 = min(n, len(ind))
         s = sum(ind[-n2:]); av = sum(vol[-n2:]) / n2 if n2 else 0
+        zero = sum(1 for v in vol[-n2:] if v <= 0) / n2 if n2 else 1
+        if zero > 0.2:      # (162) 거래정지가 기간의 20% 넘음 → 평균 거래량이 작아 값이 튐(STX −54일치 등) → 안 셈
+            av = 0
         wk = [sum(ind[-n2:][i:i + 5]) for i in range(0, n2, 5)]
         out['w'][k] = {
-            'd': round(s / av, 2) if av else 0,                       # 거래량 며칠치
+            'd': round(s / av, 2) if av else None,                    # 거래량 며칠치 (None = 거래정지가 길어 안 셈)
             'pct': round(s / shares * 100, 3) if shares else None,    # 상장주식 대비 %
             'sw': round(sum(1 for x in wk if x < 0) / len(wk), 2) if wk else 0,  # 순매도 주 비율
             'full': n2 == n,
@@ -83,11 +86,14 @@ def calc(rows, end, shares):
     seg = ind[-240:]
     s12 = sum(seg)
     worst = min((sum(seg[i:i + 20]) for i in range(0, max(1, len(seg) - 19))), default=0)
-    out['conc'] = round(worst / s12, 2) if w['12M']['d'] <= -2 and worst < 0 else None   # 12개월에 별로 안 팔았으면 쏠림 안 셈(분모가 작아 튐)
+    out['conc'] = round(worst / s12, 2) if (w['12M']['d'] or 0) <= -2 and worst < 0 else None   # 12개월에 별로 안 팔았으면 쏠림 안 셈(분모가 작아 튐)
     # 유형
     d1, d3, d6, d12 = (w[k]['d'] for k in ('1M', '3M', '6M', '12M'))
-    pace3, pace12 = d3 / 60, d12 / 240
     t = 'NONE'
+    if None in (d1, d3, d6, d12):     # 거래정지 등으로 못 셈 → 유형 없음
+        out['type'] = t
+        return out
+    pace3, pace12 = d3 / 60, d12 / 240
     if (d3 <= -STRONG['3M'] and out['pre3'] is not None and out['pre3'] >= 0) or \
        (d6 <= -STRONG['6M'] and out['pre6'] is not None and out['pre6'] >= 0):
         t = 'S_TURN'
