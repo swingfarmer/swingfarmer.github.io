@@ -133,6 +133,10 @@ def fetch_code(api, code, have):
         if not need_back and new < len(rows):        # 덧붙이기: 이미 있는 날까지 닿음
             break
         if new == 0:
+            lo = min(have)
+            if need_back and oldest >= lo:            # (162) 최근 쪽은 이미 있음 → 가진 것 맨 앞 전날로 건너뛰어 앞쪽 빈 곳 채움
+                d8 = (datetime.datetime.strptime(lo, '%Y%m%d') - datetime.timedelta(days=1)).strftime('%Y%m%d')
+                continue
             break
         d8 = (datetime.datetime.strptime(oldest, '%Y%m%d') - datetime.timedelta(days=1)).strftime('%Y%m%d')
     return got, True
