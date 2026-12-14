@@ -197,7 +197,7 @@ body.sf-dark .acc-more summary { color: #8ab4e8; }
     </div>
     <div class="info-box" id="depInfo"><b>신용으로 더 살 수 있는 금액</b>(아래 결과 카드)을 계산하는 칸. 보증금률은 <b>사려는 종목</b>의 신용 보증금률(HTS 종목 정보 — 예: 증거금율 40% 종목은 신용 50%). <b>비워 두면 증권사 일정대로 자동</b>: KB 50%(전부 대용, 자기대용융자) · 우리투자 11/30까지 45%(대용 44 + 현금 1), 12/1부터 50%(대용 49 + 현금 1). 대용비율 빈칸 = KB 75%, 그 밖 70%. 숫자를 넣으면 그 값이 우선(다시 비우면 자동으로 돌아감).<br>
       계산 = 둘 중 작은 값 ① 사고 나서도 담보비율이 「매수 가능 담보비율」 이상 = (총담보 − 융자×매수 가능 비율) ÷ ((매수 가능 비율 − 1) × (1 − 현금%)) ② 보증금 한도 = (쓸 수 있는 대용 + 예수금) ÷ 보증금률, 현금% 몫은 예수금으로만. 쓸 수 있는 대용 = 현금 주식 평가 × 대용비율 − (체크 시) 기존 신용 매수금액 × (보증금률 − 현금%).<br>
-      ①은 담보비율 식이라 확실. ②는 <b>KB는 화면 대조함</b>(164: 「신용가능금액(자기대용융자)」과 수십 원 차이 — 현금 주식 × 현재가 × 75% − 기존 신용 매수금액 × 50%, 예수금·신용 주식 이익은 안 셈, 「묶임」 체크 켜야 맞음). 우투 등은 <b>미검증</b> — 주문창 「주문가능금액」과 비교해서 맞춘다.</div>
+      ①은 담보비율 식이라 확실. ②는 <b>KB는 화면 대조함</b>(164: 「신용가능금액(자기대용융자)」과 수십 원 차이 — 현금 주식 × 현재가 × 75% − 기존 신용 매수금액 × 50%, 예수금·신용 주식 이익은 안 셈, 「묶임」 체크 켜야 맞음). 우투는 보증금률만 공지로 확인, 대용 75%·예수금 안 셈은 KB를 빌린 <b>미검증</b> 가정(164: 이 가정이면 우투 화면처럼 0원) — 우투 신용가능금액이 나오는 날 그 화면으로 맞춘다.</div>
     <div class="info-box" id="buyRInfo">신규 신용 매수가 되려면 담보비율이 이 값 이상이어야 한다(규정상 신용 시행 때 140% 이상). 지금처럼 정부 완화로 유지비율만 130%로 내려간 기간엔 매수 기준은 140% 그대로인 곳이 많아서, 130~140% 사이 = <b>반대매매는 안 당하지만 신규 매수는 못 하는 구간</b>. 「매수 최소 순자산」 = 총담보평가금 − 융자가 이 금액 아래면 주문 불가(신용계좌 설정보증금 — 미래에셋 공시 100만원). 증권사 안내·주문 거부 화면과 다르면 그 숫자로 바꿔 넣는다(KB·우투 이 두 칸은 미검증). 기준을 안 쓰려면 순자산 칸을 0으로.</div>
     <div id="buyInWrap" style="display:none;margin:4px 0 6px;font-size:13px"><label style="cursor:pointer"><input type="checkbox" id="aBuyIn"> 융자금 칸에 <b>매수금액</b>을 넣었음 → 융자는 그 <span id="loanRateTxt"></span>%로 계산 <span class="info-btn" onclick="toggleInfo('buyInInfo')">i</span></label></div>
     <div class="info-box" id="buyInInfo">우리투자증권은 신용 매수 때 매수금액의 1%를 현금으로 내고 나머지 99%만 융자로 잡는다. 신용잔고의 「대출금액」을 몰라서 매수금액을 넣었으면 체크(담보비율은 화면과 같게 나오고 소요담보금은 수천 원 다를 수 있음). 「대출금액」을 그대로 넣었으면 체크 해제.</div>
@@ -322,7 +322,7 @@ const BROKERS = {
   KB:     { n: 'KB증권',        ordRate: 100, fee: 0.0045, verified: true,   // fee: 118 추정자산 역산(매도비용 − 거래세 ≈ 평가의 0.0045%)
             dep: [{ from: '', rate: 50, cash: 0, src: 'KB 자기대용융자 — 화면 대조(164)' }], subRate: 75, cashDep: false, depOk: true },   // (164) 「신용가능금액(자기대용융자)」 = (현금 주식 × 현재가 × 75% − 기존 신용 매수금액 × 50%) ÷ 50%, 예수금은 안 셈 — 사용자 화면값과 수십 원 차이(0.001% 미만)
   WOORI:  { n: '우리투자증권',  ordRate: 100, fee: 0.015, loanRate: 99,
-            dep: [{ from: '', rate: 45, cash: 1, src: '우투 공지(대용 44 + 현금 1)' }, { from: '2026-12-01', rate: 50, cash: 1, src: '우투 공지 12월부터(대용 49 + 현금 1)' }] },   // (119) 담보 쪽은 화면과 원 단위 일치(융자원담보·부담보증권(현금 주식 100%)·예수금, 권리평가금 0). 신용 매수 때 1%는 현금으로 내서 융자 = 매수금액의 약 99% → 「융자금 칸에 매수금액」 체크면 ×99%(담보비율 일치, 소요담보금은 수천 원 차이 — 정확히 하려면 신용잔고 「대출금액」을 넣고 체크 해제)
+            dep: [{ from: '', rate: 45, cash: 1, src: '우투 공지(대용 44 + 현금 1)' }, { from: '2026-12-01', rate: 50, cash: 1, src: '우투 공지 12월부터(대용 49 + 현금 1)' }], subRate: 75, cashDep: false },   // (164) 대용 75%·예수금 안 셈은 KB 화면값을 빌린 가정(미검증) — 이 가정이면 지금 「신용가능 0원」이 우투 화면과 같음   // (119) 담보 쪽은 화면과 원 단위 일치(융자원담보·부담보증권(현금 주식 100%)·예수금, 권리평가금 0). 신용 매수 때 1%는 현금으로 내서 융자 = 매수금액의 약 99% → 「융자금 칸에 매수금액」 체크면 ×99%(담보비율 일치, 소요담보금은 수천 원 차이 — 정확히 하려면 신용잔고 「대출금액」을 넣고 체크 해제)
   KIS:    { n: '한국투자증권',  ordRate: 100, fee: 0.015 },
   NH:     { n: 'NH투자증권',    ordRate: 100, fee: 0.015 },
   KIWOOM: { n: '키움증권',      ordRate: 100, fee: 0.015 },
@@ -418,8 +418,10 @@ function calcAcc(a, priceFn) {
   const subVal = ordVal * subR / 100;
   const subLock = a.lockSub !== false ? crdBuyAmt * Math.max(0, dep - depC) / 100 : 0;
   const subFree = Math.max(0, subVal - subLock);
-  const cashD = br.cashDep === false ? 0 : cash;   // (164) KB는 예수금을 보증금으로 안 셈(화면 대조)
-  const capDep = dep > 0 ? Math.min((subFree + cashD) / (dep / 100), cF > 0 ? cashD / cF : Infinity) : Infinity;
+  // (164) cashDep:false = 예수금으로 대용 몫을 메우지 않음(KB 화면 대조) — 대용 몫은 대용으로만, 현금% 몫만 예수금으로
+  const capDep = dep > 0 ? (br.cashDep === false
+      ? Math.min(dep - depC > 0 ? subFree / ((dep - depC) / 100) : Infinity, cF > 0 ? cash / cF : Infinity)
+      : Math.min((subFree + cash) / (dep / 100), cF > 0 ? cash / cF : Infinity)) : Infinity;
   const canMore = buyLim >= 0 ? Math.max(0, Math.floor(Math.min(capRatio, capDep))) : 0;
   return { br, maint, buyR, minNet, dep, depC, depSrc: (a.depRate === '' || a.depRate == null) ? dA.src : '직접 입력', subR, subVal, subLock, subFree, capRatio, capDep, canMore, needBuy, net, buyRoom, netRoom, buyLim, buyBy, canBuy: buyLim >= 0, ordZero: buyLim >= 0 && canMore < BUY_MIN_ORDER,   // (150) 비율은 되는데 보증금이 없어 주문가능 ≈ 0
            dropBuy: stockColl > 0 && buyLim > 0 ? buyLim / stockColl * 100 : null, crdVal, ordVal, ordColl, cash, extra, sub, total, loan, need, ratio,
