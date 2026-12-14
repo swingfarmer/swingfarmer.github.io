@@ -181,6 +181,12 @@ def main():
     ap.add_argument('--codes', default='')
     ap.add_argument('--no-push', action='store_true')
     a = ap.parse_args()
+    import fcntl                       # 처음 채우기(nohup)가 19:30 크론과 겹쳐도 두 개가 같이 돌지 않게
+    lk = open('/tmp/fetch_credit_history.lock', 'w')
+    try:
+        fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print(f'[{now()}] 이미 다른 실행이 돌고 있음 — 이번 건 건너뜀', flush=True); return
     stocks = load_stock_list()
     if a.codes:
         want = set(a.codes.split(','))
