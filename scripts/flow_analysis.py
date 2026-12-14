@@ -348,6 +348,35 @@ def run_groups(D, stock_codes, hist_dates):
     return {'strong': ST, 'measured': measured, 'groups': now}, hg, len(G)
 
 
+SHOOT = 0.10   # (165) 슈팅 = 종가가 전날보다 +10%↑
+
+
+def shoot_of(rows):
+    """(165) 슈팅 위치 — sf-private handoff/src/165_shoot/shoot2.py(통계)와 같은 정의.
+    반환 [1년 저점일, 저점 대비 %, 저점 뒤 슈팅 수 n, 마지막 슈팅 뒤 거래일, 마지막 슈팅일, 6개월(120거래일) 고점 대비 %,
+          최근 120거래일 슈팅 수, 저점 뒤 거래일, 1년 자료 다 있음(1/0), 마지막 슈팅 날 +%]
+    종가 0(거래정지) 줄은 빼고, 하루 ±30.5% 넘는 날(감자·거래재개) 뒤 자료만 봄."""
+    c = [(r['일자'], num(r['종가'])) for r in rows if num(r['종가']) > 0]
+    cut = 0
+    for j in range(1, len(c)):
+        if abs(c[j][1] / c[j - 1][1] - 1) > 0.305:
+            cut = j
+    c = c[cut:]
+    if len(c) < 60:
+        return None
+    t = len(c) - 1
+    a = max(0, t - 250)
+    lo = min(range(a, t + 1), key=lambda j: c[j][1])
+    up = lambda j: j > 0 and c[j][1] / c[j - 1][1] - 1 >= SHOOT
+    sh = [j for j in range(lo + 1, t + 1) if up(j)]
+    n120 = sum(1 for j in range(max(1, t - 120), t + 1) if up(j))
+    hi120 = max(v for _, v in c[max(0, t - 120):t + 1])
+    last = sh[-1] if sh else None
+    return [c[lo][0], round((c[t][1] / c[lo][1] - 1) * 100, 1), len(sh), (t - last) if sh else None,
+            c[last][0] if sh else None, round((c[t][1] / hi120 - 1) * 100, 1), n120, t - lo, 1 if t >= 250 else 0,
+            round((c[last][1] / c[last - 1][1] - 1) * 100, 1) if sh else None]
+
+
 def run(priv, prices_dir):
     D = os.path.join(priv, 'data/flow')
     names = {r['code']: r for r in csv.DictReader(open(os.path.join(D, '_list.csv'), encoding='utf-8-sig'))}
@@ -396,6 +425,7 @@ def run(priv, prices_dir):
             'chg12': round((px / num(rows[i12]['종가']) - 1) * 100, 1) if num(rows[i12]['종가']) else None,
             'peak': pk,
             'tr': trend_of(rows, code, qopen),
+            'shoot': shoot_of(rows),   # (165)
         })
         # 주간 기록: 매주 마지막 거래일, 12개월 창이 찰 때부터
         idx = {}
