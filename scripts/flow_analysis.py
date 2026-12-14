@@ -400,8 +400,10 @@ if __name__ == '__main__':
     print(f"본업({aj['fundq']}) 판정 {sum(1 for s in aj['stocks'] if s['fund'])}종목 · ✅ 좋음 {sum(1 for s in aj['stocks'] if s['fund'] and s['fund'][0])}"
           f" · 🟡 최근 회복 {sum(1 for s in aj['stocks'] if s['fund'] and s['fund'][5])}")
     cr = [s for s in aj['stocks'] if s.get('credit')]
+    longsell = lambda s: (s['w']['12M']['d'] or 0) <= -STRONG['12M'] and (s['w']['3M']['d'] or 0) <= -STRONG['3M'] / 2   # (163) 페이지 crMix·crClean과 같은 조건
     print(f"신용 {len(cr)}종목 · 늘어남 {sum(1 for s in cr if s['credit'][5] == 'UP')} · 줄어듦 {sum(1 for s in cr if s['credit'][5] == 'DOWN')}"
-          f" · 개인 매도+신용 늘어남 {sum(1 for s in cr if s['credit'][5] == 'UP' and (s['w']['3M']['d'] or 0) <= -STRONG['3M'] / 2)}")
+          f" · ⚡ 털린 뒤 신용 유입 {sum(1 for s in cr if s['credit'][5] == 'UP' and longsell(s))}"
+          f" · 🧹 개인·신용 같이 정리 {sum(1 for s in cr if s['credit'][5] == 'DOWN' and longsell(s))}")
     if aj['grp']:
         g = aj['grp']
         print(f"업종·테마 {len(g['groups'])}묶음 · 문턱 {g['strong']} (지금 분포로 재면 {g['measured']})")
