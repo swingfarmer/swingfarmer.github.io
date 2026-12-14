@@ -25,6 +25,9 @@ flow_analysis.py — (162) 종목별 투자자 일별(sf-private data/flow/<코�
   - 받아 간 쪽 = 외국인·기관 금액 합 ÷ 개인 순매도 금액.
 (163) 본업 — 공개 data/kr/20YY-qN.json·20YY-annual.json(fetch_dart, 억원, 분기 = 3개월치, 4분기 = 연간 − 1~3분기)에서
   가장 최근 분기 L을 스스로 찾아 162 「본업 좋음」 기준으로 판정 → 새 분기 파일이 들어오면 다음 실행부터 자동으로 바뀜.
+(163) 신용 — sf-private data/credit/<코드>.csv(fetch_credit_history, 2~3영업일 늦음)에서 마지막 날 융자잔고율·
+  1·3개월(20·60거래일) 융자잔고 주수 변화 %. 「신용 늘어남」 = 3개월 +42%↑, 「줄어듦」 = −27%↓ (163 전 종목 × 5일마다,
+  잔고율 0.2%↑만 모은 분포 양 끝 15%). 잔고율 0.2% 밑은 잔고가 작아 %가 크게 튀므로 늘어남·줄어듦을 안 붙임.
   기준: L 영업이익 흑자 · 직전 분기도 흑자 · L 영업이익 전년 같은 분기 +15%↑ · 직전 분기 전년비 0 이상(작년 적자면 통과)
         · 그해 누적 영업이익 전년 누적 +15%↑ · L 매출 전년비 +5%↑. 재무 파일은 코스피200 위주라 일부 종목만.
   (163 추가) 🟡 최근 회복 = ✅는 아니지만 L만 봐서 좋음: L 영업이익 흑자 · 전년 같은 분기 +15%↑ · 매출 +5%↑
@@ -34,6 +37,7 @@ import argparse, csv, glob, json, os, datetime
 
 WIN = [('1M', 20), ('3M', 60), ('6M', 120), ('12M', 240), ('18M', 360), ('24M', 480)]   # 18·24개월은 보기용(유형 판단엔 안 씀, 162)
 STRONG = {'1M': 1.5, '3M': 4.0, '6M': 7.0, '12M': 10.0, '18M': 12.0, '24M': 14.0}
+CREDIT_UP, CREDIT_DOWN, CREDIT_FLOOR = 42, -27, 0.2   # (163) 신용 3개월 변화 문턱(%) · 잔고율 하한(%)
 GSTRONG = {'1M': 1.0, '3M': 2.1, '6M': 3.4, '12M': 5.3, '18M': 6.5, '24M': 7.0}   # (163) 묶음 문턱 — 163 전 묶음×전 주 분포 양 끝 약 15%로 박음(None이면 그때그때 분포로). 재검토는 update_list flow-thresholds
 TYPES = {  # 코드: (이름, 설명)
     'S_TURN': ('매도 전환', '앞 기간엔 개인이 사다가 최근 3개월 또는 6개월에 크게 팖'),
@@ -205,6 +209,23 @@ def fund_screen(kr_dir):
     return '%dQ%02d' % (q, y % 100), out
 
 
+def credit_of(priv, code):
+    """(163) [마지막 매매일, 잔고율, 3개월 전 잔고율, 1개월 변화%, 3개월 변화%, 'UP'/'DOWN'/None]"""
+    p = os.path.join(priv, 'data/credit', code + '.csv')
+    if not os.path.exists(p):
+        return None
+    r = list(csv.DictReader(open(p, encoding='utf-8')))
+    if len(r) < 2:
+        return None
+    sh = [num(x['융자잔고주']) for x in r]; rt = [num(x['융자잔고율']) for x in r]
+    ch = lambda n: round((sh[-1] / sh[-1 - n] - 1) * 100) if len(r) > n and sh[-1 - n] > 0 else None
+    c1, c3 = ch(20), ch(60)
+    fl = None
+    if c3 is not None and rt[-1] >= CREDIT_FLOOR:
+        fl = 'UP' if c3 >= CREDIT_UP else 'DOWN' if c3 <= CREDIT_DOWN else None
+    return [r[-1]['일자'], round(rt[-1], 2), round(rt[-61], 2) if len(r) > 60 else None, c1, c3, fl]
+
+
 def group_rows(members, D):
     """(163) 묶음 종목 csv를 날짜별로 더함 — 개인 = 개인금액(백만원), 거래량 = 거래대금(거래량×종가, 백만원)."""
     acc = {}
@@ -350,6 +371,7 @@ def run(priv, prices_dir):
     fq, fund = fund_screen(os.path.dirname(os.path.normpath(prices_dir)))
     for x in now:
         x['fund'] = fund.get(x['code'])
+        x['credit'] = credit_of(priv, x['code'])
     gj, hg, _ = run_groups(D, {x['code'] for x in now}, dates)
     if gj is not None:
         hj['groups'] = hg
@@ -357,7 +379,7 @@ def run(priv, prices_dir):
     aj = {'_설명': 'flow_analysis.py(162)가 만듦 — 개인 수급 유형. 단위: w.*.d = 거래량 며칠치(− 매도), pct = 상장주식 대비 %, '
                   'sw = 순매도 주 비율, eok = 억원, take = 개인 순매도 대비 받아 간 % (frg 외국인·ins 기관계·pen 연기금·etc 기타법인)',
           'asof': asof, 'strong': STRONG, 'types': {k: list(v) for k, v in TYPES.items()}, 'stocks': now,
-          'fundq': fq, 'grp': gj}
+          'fundq': fq, 'grp': gj, 'credit_th': {'up': CREDIT_UP, 'down': CREDIT_DOWN, 'floor': CREDIT_FLOOR}}
     with open(os.path.join(D, '_analysis.json'), 'w', encoding='utf-8') as f:
         json.dump(aj, f, ensure_ascii=False, separators=(',', ':'))
     with open(os.path.join(D, '_history.json'), 'w', encoding='utf-8') as f:
@@ -377,6 +399,9 @@ if __name__ == '__main__':
         print(f'  {TYPES[k][0]}: {n}')
     print(f"본업({aj['fundq']}) 판정 {sum(1 for s in aj['stocks'] if s['fund'])}종목 · ✅ 좋음 {sum(1 for s in aj['stocks'] if s['fund'] and s['fund'][0])}"
           f" · 🟡 최근 회복 {sum(1 for s in aj['stocks'] if s['fund'] and s['fund'][5])}")
+    cr = [s for s in aj['stocks'] if s.get('credit')]
+    print(f"신용 {len(cr)}종목 · 늘어남 {sum(1 for s in cr if s['credit'][5] == 'UP')} · 줄어듦 {sum(1 for s in cr if s['credit'][5] == 'DOWN')}"
+          f" · 개인 매도+신용 늘어남 {sum(1 for s in cr if s['credit'][5] == 'UP' and (s['w']['3M']['d'] or 0) <= -STRONG['3M'] / 2)}")
     if aj['grp']:
         g = aj['grp']
         print(f"업종·테마 {len(g['groups'])}묶음 · 문턱 {g['strong']} (지금 분포로 재면 {g['measured']})")
