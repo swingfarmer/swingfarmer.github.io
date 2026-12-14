@@ -10,6 +10,7 @@ fetch_flow_history.py — (161) 종목별 투자자 매매동향(일별) 2025-01
   python3 scripts/fetch_flow_history.py             # 없는 종목은 2025-01-02까지 거꾸로, 있는 종목은 최근 30일만 덧붙임 → push
   python3 scripts/fetch_flow_history.py --codes 003490,161390   # 몇 종목만
   python3 scripts/fetch_flow_history.py --no-push   # 파일만
+  python3 scripts/fetch_flow_history.py --analysis-only   # (164) KIS 안 부름 — 분기 시가(일봉 DB) + 수급 유형 계산 → push
   python3 scripts/fetch_flow_history.py --stop 20230102   # (162) 과거를 더 늘릴 때만(손으로, nohup) — 이미 받은 종목도 앞쪽만 이어 받음
 ※ 조회 가능 시간 15:40~24:00 (00:00~15:40은 OPSQ2001 TIME LIMIT, 161 확인) — 크론 평일 19:40
 처음 한 번은 오래 걸림(~479종목 × 16번 호출, 20~30분) → nohup으로 돌릴 것. 중간에 끊겨도 다시 돌리면 이어서 함.
@@ -166,12 +167,60 @@ def push(n_changed):
           (git('log', '--oneline', '-1').stdout.strip() if not r.returncode else r.stderr.strip()[-300:]))
 
 
+def qstarts(d):
+    """(164) 이번 분기 첫날·직전 분기 첫날 (date)"""
+    q0 = datetime.date(d.year, (d.month - 1) // 3 * 3 + 1, 1)
+    p0 = datetime.date(q0.year - 1, 10, 1) if q0.month == 1 else datetime.date(q0.year, q0.month - 3, 1)
+    return q0, p0
+
+
+def write_qopen():
+    """(164) 일봉 DB(DAILY_PRICES)에서 이번·직전 분기 첫 거래일 시가 → data/flow/_qopen.json {"YYYY-Qn": {코드: [날짜, 시가]}}.
+    flow_analysis가 분기 양봉(종가 > 분기 시가)을 HTS와 같게 판정하려고 읽음 — 파일이 없으면 직전 분기 마지막 종가로 근사."""
+    import json, oracledb
+    q0, p0 = qstarts(datetime.date.today())
+    W = os.path.expanduser('~/wallet')
+    conn = oracledb.connect(user='ADMIN', password=os.environ.get('ORACLE_DB_PASSWORD', ''), dsn='db1007_tp',
+                            config_dir=W, wallet_location=W, wallet_password=os.environ.get('ORACLE_WALLET_PASSWORD', ''))
+    out = {}
+    try:
+        cur = conn.cursor()
+        for st in (p0, q0):
+            key = '%d-Q%d' % (st.year, (st.month - 1) // 3 + 1)
+            cur.execute("""SELECT stock_code, TO_CHAR(trade_date,'YYYY-MM-DD'), open_price FROM daily_prices
+                           WHERE trade_date >= :a AND trade_date < :b ORDER BY trade_date""",
+                        a=datetime.datetime(st.year, st.month, st.day), b=datetime.datetime(st.year, st.month, st.day) + datetime.timedelta(days=15))
+            m = {}
+            for c, d, o in cur:
+                if c not in m and o:
+                    m[c] = [d, int(o)]
+            out[key] = m
+    finally:
+        conn.close()
+    p = os.path.join(PRIV, REL_DIR, '_qopen.json')
+    with open(p, 'w', encoding='utf-8') as f:
+        json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+    print(f'[{now()}] 분기 시가 — ' + ' · '.join(f'{k} {len(v)}종목' for k, v in out.items()), flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--codes', default='')
     ap.add_argument('--no-push', action='store_true')
     ap.add_argument('--stop', default='', help='(162) 이 날짜(YYYYMMDD)까지 거꾸로 받기 — 손으로 과거 늘릴 때만. 평소 크론은 기본 20250102')
+    ap.add_argument('--analysis-only', action='store_true', help='(164) KIS 안 부르고 분기 시가 + 수급 유형 계산만 → push')
     a = ap.parse_args()
+    if a.analysis_only:
+        try:
+            write_qopen()
+        except Exception as e:
+            print(f'[{now()}] ⚠ 분기 시가 못 받음(근사값으로 계산): {e!r}', flush=True)
+        import flow_analysis
+        aj, hj = flow_analysis.run(PRIV, os.path.join(os.path.dirname(SCRIPT_DIR), 'data/kr/prices'))
+        print(f"[{now()}] 수급 유형 계산 — {len(aj['stocks'])}종목 · 4개 합산 칸 {sum(1 for x in aj['stocks'] if x.get('tr'))}종목", flush=True)
+        if not a.no_push:
+            push(1)
+        return
     global STOP
     if a.stop:
         STOP = a.stop
@@ -219,6 +268,11 @@ def main():
             print(f'[{now()}] {i}/{len(stocks)} — 호출 {api.calls}번, 실패 {fail}, {el/60:.1f}분 경과, '
                   f'남은 예상 {el/i*(len(stocks)-i)/60:.1f}분', flush=True)
     print(f'[{now()}] 끝 — 바뀐 종목 {changed}, 실패 {fail}, 호출 {api.calls}번', flush=True)
+    if changed:                       # (164) 분기 시가(일봉 DB) 먼저 — 4개 합산의 분기 양봉 판정용
+        try:
+            write_qopen()
+        except Exception as e:
+            print(f'[{now()}] ⚠ 분기 시가 못 받음(근사값으로 계산): {e!r}', flush=True)
     if changed:                       # (162) 개인 수급 유형(🔒 /stock-tools/flow/) 같이 계산 → 같은 push에 들어감
         try:
             import flow_analysis

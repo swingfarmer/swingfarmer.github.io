@@ -226,6 +226,53 @@ def credit_of(priv, code):
     return [r[-1]['일자'], round(rt[-1], 2), round(rt[-61], 2) if len(r) > 60 else None, c1, c3, fl]
 
 
+def qkey(d):
+    """(164) 'YYYY-MM-DD' → 'YYYY-Qn'"""
+    return '%s-Q%d' % (d[:4], (int(d[5:7]) - 1) // 3 + 1)
+
+
+def trend_of(rows, code, qopen):
+    """(164) 4개 합산용 — 10·40주선(주말 종가 단순평균, 진행 중인 주 포함) · 분기 양봉.
+    분기 시가 = _qopen.json(일봉 DB 그 분기 첫 거래일 시가, VM이 씀), 없으면 직전 분기 마지막 종가(근사 — qs 'a').
+    반환 {w10, w40, up, wk(같은 상태 연속 주수), qo, qb(이번 분기 양봉), qc(분기 시가 대비 %), pb(직전 분기 양봉 / None), qs('d' DB · 'a' 근사)}"""
+    px = [num(r['종가']) for r in rows]; ds = [r['일자'] for r in rows]
+    if len(px) < 200 or px[-1] <= 0:
+        return None
+    wk = []; last = None
+    for i, d in enumerate(ds):
+        k = datetime.date.fromisoformat(d).isocalendar()[:2]
+        if k != last:
+            wk.append(px[i]); last = k
+        else:
+            wk[-1] = px[i]
+    if len(wk) < 41:
+        return None
+    ma = lambda j, n: sum(wk[j - n + 1:j + 1]) / n
+    up_at = lambda j: ma(j, 10) > ma(j, 40)
+    j = len(wk) - 1; up = up_at(j); n = 1
+    while j - n >= 39 and up_at(j - n) == up:
+        n += 1
+    qs = {}
+    for i, d in enumerate(ds):
+        k = qkey(d); q = qs.setdefault(k, [i, i]); q[1] = i
+    keys = sorted(qs)
+    cur = keys[-1]; prev = keys[-2] if len(keys) > 1 else None; prev2 = keys[-3] if len(keys) > 2 else None
+    def qopen_of(k, before):
+        v = (qopen.get(k) or {}).get(code)
+        if v and v[1] > 0:
+            return v[1], 'd'
+        return (px[qs[before][1]], 'a') if before else (None, 'a')
+    qo, src = qopen_of(cur, prev)
+    pb = None
+    if prev:
+        po, _ = qopen_of(prev, prev2)
+        if po:
+            pb = px[qs[prev][1]] > po
+    return {'w10': round(ma(len(wk) - 1, 10)), 'w40': round(ma(len(wk) - 1, 40)), 'up': bool(up), 'wk': n,
+            'qo': int(qo) if qo else None, 'qb': bool(qo and px[-1] > qo), 'qc': round((px[-1] / qo - 1) * 100, 1) if qo else None,
+            'pb': pb, 'qs': src}
+
+
 def group_rows(members, D):
     """(163) 묶음 종목 csv를 날짜별로 더함 — 개인 = 개인금액(백만원), 거래량 = 거래대금(거래량×종가, 백만원)."""
     acc = {}
@@ -305,6 +352,8 @@ def run(priv, prices_dir):
     D = os.path.join(priv, 'data/flow')
     names = {r['code']: r for r in csv.DictReader(open(os.path.join(D, '_list.csv'), encoding='utf-8-sig'))}
     shares = latest_shares(prices_dir)
+    qp = os.path.join(D, '_qopen.json')   # (164) VM fetch_flow_history가 일봉 DB에서 씀
+    qopen = json.load(open(qp, encoding='utf-8')) if os.path.exists(qp) else {}
     now = []
     hist_dates = None
     hist = {}
@@ -346,6 +395,7 @@ def run(priv, prices_dir):
             'chg3': round((px / num(rows[i3]['종가']) - 1) * 100, 1) if num(rows[i3]['종가']) else None,
             'chg12': round((px / num(rows[i12]['종가']) - 1) * 100, 1) if num(rows[i12]['종가']) else None,
             'peak': pk,
+            'tr': trend_of(rows, code, qopen),
         })
         # 주간 기록: 매주 마지막 거래일, 12개월 창이 찰 때부터
         idx = {}
