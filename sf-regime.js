@@ -1,10 +1,11 @@
 /* ============================================================
-   sf-regime.js v1 (115) — 시장 국면 점수 (공포·혼조·과열) 공통 계산
+   sf-regime.js v4 (115~166) — 시장 국면 점수 (공포·혼조·과열) 공통 계산
    - 원래 /today/ 안에 있던 코드(107·108)를 그대로 옮긴 것. /today/ 「🧭 시장 국면」과 /guide/ 「국면별」이 같이 씀.
    - 점수 기준을 바꿀 때는 여기 한 곳만 고친다 → 두 페이지가 같이 바뀜.
    - 지표마다 −2(공포) ~ +2(과열), 평균이 CUT.hot 이상 과열 / CUT.fear 이하 공포 / 그 사이 혼조.
    - (129 v2) 외국인 현물 연속일수 = 코스피 금액(KRX) 기준 (fetch_foreign_flow.py가 수량 → 금액으로 바뀜)
    - (133 v3) 외국인 현물 값 뒤에 「(M/D 마감)」 — 장중 /today/ 수급 칸(오늘 포함·잠정)과 반대로 읽히지 않게. 점수는 그대로 마감 확정값
+   - (166 v4) 「코스피 PER」 → 「코스피 PER·PBR」: 두 10년 백분위 평균으로 점수 (PER만이면 이익 급증 때 공포 쪽으로 쏠림)
    - 필요: /sf-fmt.js (sfNum·sfPct·sfKor·sfDate) — 부를 때만 씀.
    사용: sfRegime().then(R => { R.auto('hot'|'mix'|'fear'), R.avg, R.I(지표 목록), R.S(점수 있는 지표), R.src(원본 json) })
    ============================================================ */
@@ -62,8 +63,13 @@
     // (108) 코스피 PER·신용잔고÷예탁금 — 10년 안 백분위로 점수 (data/dashboard/market_funds.json, fetch_market_funds.py)
     if (mf && mf.latest) {
       var M = mf.latest, eok = function (v) { return sfKor(v * 1e8, 'short'); };
-      if (M.per != null) I.push({ n: '코스피 PER (10년 백분위)', v: sfNum(M.per, 2) + '배 · ' + sfNum(M.per_pct, 0) + '%', s: grade(M.per_pct, [90, 70, 30, 10]),
-        d: '백분위 90↑ +2 · 70↑ +1 · 30~10 −1 · 10↓ −2 · PBR ' + sfNum(M.pbr, 2) + ' (' + sfNum(M.pbr_pct, 0) + '%) · 이익이 갑자기 늘면 PER은 싸 보임(' + sfDate(M.per_date, 'md') + ')' });
+      // (166 v4) PER 백분위만 → PER·PBR 백분위 평균. 이익이 갑자기 늘면(경기 민감주 꼭대기) PER만 싸 보여 공포 쪽으로 쏠림
+      //   (166 확인: 12/11 PER 8.85→7.01 −21%인데 PBR −5.3%·코스피 −5.4% = 이익 갱신, PER 0% vs PBR 83%). PBR 없으면 PER만.
+      if (M.per != null) {
+        var vp = M.pbr_pct != null && M.per_pct != null ? (M.per_pct + M.pbr_pct) / 2 : M.per_pct;
+        I.push({ n: '코스피 PER·PBR (10년 백분위 평균)', v: 'PER ' + sfNum(M.per, 2) + '배 ' + sfNum(M.per_pct, 0) + '% · PBR ' + sfNum(M.pbr, 2) + '배 ' + sfNum(M.pbr_pct, 0) + '% → ' + sfNum(vp, 0) + '%', s: grade(vp, [90, 70, 30, 10]),
+          d: '두 백분위 평균 90↑ +2 · 70↑ +1 · 30~10 −1 · 10↓ −2 · PER만 쓰면 이익이 갑자기 늘 때 싸 보여서 PBR과 평균(166) · ' + sfDate(M.per_date, 'md') + ' KRX' });
+      }
       if (M.lev != null) I.push({ n: '신용잔고 ÷ 예탁금 (10년 백분위)', v: sfPct(M.lev, 1) + ' · ' + sfNum(M.lev_pct, 0) + '%', s: grade(M.lev_pct, [90, 70, 30, 10]),
         d: '백분위 90↑ +2 · 70↑ +1 · 30~10 −1 · 10↓ −2 · 신용 ' + eok(M.credit) + ' ÷ 예탁금 ' + eok(M.dep) + ' · 20일 예탁금 ' + sfPct(M.dep_20d, 1, 1) + ' (' + sfDate(M.funds_date, 'md') + ', 금투협)' });
     }
