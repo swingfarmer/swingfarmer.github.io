@@ -377,6 +377,27 @@ def shoot_of(rows):
             round((c[last][1] / c[last - 1][1] - 1) * 100, 1) if sh else None]
 
 
+def jupo_of(rows):
+    """(166) 주포 판정 — 가장 최근 슈팅(+10%↑ 날, 최근 120거래일 안)의 그 전 60일 외인·기관 누적 순매수 중 큰 쪽 = 주포
+    (둘 다 0 이하면 ''), 슈팅 다음 날부터 최대 5거래일 주포·개인 순매수 ÷ 그 기간 하루 평균 거래량(며칠치).
+    통계 = sf-private handoff/src/166_shoot_foreign/jupo.py(H2): 기관 주포가 슈팅 뒤 5일 팔고 개인이 받으면 약했음.
+    반환 [슈팅일, 주포, 주포 n일 순매수(일치), 개인 n일(일치), n] 또는 None"""
+    c = [r for r in rows if num(r['종가']) > 0]
+    t = len(c) - 1
+    js = [j for j in range(max(61, t - 120), t + 1) if num(c[j]['종가']) / num(c[j - 1]['종가']) - 1 >= SHOOT]
+    if not js:
+        return None
+    j = js[-1]
+    f = sum(num(x['외국인']) for x in c[j - 60:j]); g = sum(num(x['기관계']) for x in c[j - 60:j])
+    who = '' if max(f, g) <= 0 else ('외인' if f >= g else '기관')
+    a = c[j + 1:j + 6]
+    if not a:
+        return [c[j]['일자'], who, None, None, 0]
+    v = sum(num(x['거래량']) for x in a) / len(a) or 1
+    k = '외국인' if who == '외인' else '기관계'
+    return [c[j]['일자'], who, round(sum(num(x[k]) for x in a) / v, 2) if who else None, round(sum(num(x['개인']) for x in a) / v, 2), len(a)]
+
+
 def run(priv, prices_dir):
     D = os.path.join(priv, 'data/flow')
     names = {r['code']: r for r in csv.DictReader(open(os.path.join(D, '_list.csv'), encoding='utf-8-sig'))}
@@ -426,6 +447,7 @@ def run(priv, prices_dir):
             'peak': pk,
             'tr': trend_of(rows, code, qopen),
             'shoot': shoot_of(rows),   # (165)
+            'jupo': jupo_of(rows),     # (166) 주포·슈팅 뒤 5일
         })
         # 주간 기록: 매주 마지막 거래일, 12개월 창이 찰 때부터
         idx = {}
