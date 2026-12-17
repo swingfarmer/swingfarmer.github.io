@@ -33,6 +33,7 @@ KIS Open API로 일봉 + 투자자 매매 수집 → 시그널 판별 → 일자
 import os, sys, json, time, math, glob
 import urllib.request
 from datetime import date, datetime, timedelta
+import official_close           # (168) 16시 뒤 「오늘」 종가 = 애프터마켓 → 15:30 공식 종가로
 
 # ── 설정 ──
 KIS_APP_KEY    = os.environ.get('KIS_APP_KEY', '')
@@ -162,6 +163,7 @@ def fetch_ohlcv(token, code, end_date, mrkt='J'):
         })
     # 날짜 오름차순 정렬
     result.sort(key=lambda x: x['date'])
+    official_close.fix_daily(result, code)   # (168) 오늘 줄 종가 → 공식 종가(가격·이평·신호 전부 이 값으로)
     return result
 
 
@@ -1231,6 +1233,7 @@ def main():
 
     # ── 결과 출력 ──
     print(f'\n{"="*50}')
+    print(official_close.summary())
     print(f'✅ 스크리너 완료 → {out_file}')
     print(f'   보관 중: {len(dates)}일치')
     print()

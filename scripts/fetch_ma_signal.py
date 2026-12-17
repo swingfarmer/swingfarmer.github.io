@@ -77,6 +77,7 @@ DEFAULT_WATCH = ['003490', '000720', '000660', '005930']   # 대한항공·현�
 # telegram
 sys.path.insert(0, SCRIPT_DIR)
 from telegram_helper import send_dm
+import official_close           # (168) 16시 뒤 「오늘」 종가 = 애프터마켓 → 15:30 공식 종가로
 
 
 # ── 종목 로드 ──
@@ -152,6 +153,7 @@ def fetch_weekly_bars(token, code):
                 'low':   int(r.get('stck_lwpr', 0)),
             })
         result.sort(key=lambda x: x['date'])
+        official_close.fix_latest(result, code)   # (168) 이번 주 봉 종가 → 공식 종가(10주선÷종가 비율도 이 값으로)
         return result
     except Exception as e:
         return []
@@ -661,6 +663,7 @@ def main():
         send_dm(msg)
         if i < len(msgs) - 1:
             time.sleep(0.3)
+    print(official_close.summary())
     print(f'\n✅ 완료: {date_label} (텔레그램 {len(msgs)}건 발송)')
 
     if conn:

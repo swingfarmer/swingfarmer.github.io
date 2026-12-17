@@ -22,6 +22,7 @@ from datetime import date, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch_daily_prices as base          # 토큰·목록·KIS 호출·지갑 설정 같이 씀
 import fetch_sector_prices as fsp          # (145) 업종지수 호출(FHKUP03500100)·업종 목록
+import official_close           # (168) 16시 뒤 「오늘」 종가 = 애프터마켓 → 15:30 공식 종가로
 import oracledb
 
 WANT_FULL = {'W': 400, 'M': 600}           # 처음 채울 때 최대 봉 수(월봉 600 = 50년 → 상장부터 전부)
@@ -111,6 +112,7 @@ def main():
                 time.sleep(base.CALL_DELAY)
             if err:
                 errs.append(f"{s['name']}({p})"); continue
+            official_close.fix_latest(rows, s['code'])   # (168) 이번 주·달 봉 종가 → 공식 종가(업종·지수는 애프터마켓 없음)
             saved += save(conn, p, s['code'], rows)
         if i % 50 == 0:
             print(f'  [{i}/{len(stocks)}] {saved}건', flush=True)
@@ -132,6 +134,7 @@ def main():
     for r in cur.fetchall():
         print(f'   {r[0]}: {r[1]}행 · {r[2]}종목 · {r[3]} ~ {r[4]}')
     cur.close(); conn.close()
+    print(official_close.summary())
     print(f'✅ 주봉·월봉 수집 완료: {saved}건 저장/갱신' + (f' · ❌ 실패 {len(errs)}: {", ".join(errs[:10])}' if errs else ''))
 
 

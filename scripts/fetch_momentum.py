@@ -22,6 +22,7 @@ import os, sys, json, time
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from collections import defaultdict
+import official_close           # (168) 16시 뒤 「오늘」 종가 = 애프터마켓 → 15:30 공식 종가로
 
 # ── 설정 ──
 KIS_APP_KEY    = os.environ.get('KIS_APP_KEY', '')
@@ -106,6 +107,7 @@ def fetch_daily_prices(token, code, days=50):
             v = safe_int(row.get('acml_vol', '0'))
             if d and c:
                 prices.append({'date': d, 'close': c, 'volume': v})
+        official_close.fix_daily(prices, code)   # (168) 15:40 뒤 실행이면 오늘 줄이 애프터마켓 가격 → 공식 종가
         return prices  # 최신순
     except:
         return []
@@ -409,6 +411,7 @@ def main():
             _update_history(output, 'monthly')
 
     print(f'\n{"="*50}')
+    print(official_close.summary())
     print(f'✅ 모멘텀 분석 완료 → {OUT_DIR}/')
 
 

@@ -25,6 +25,7 @@ KIS Open API 주봉 데이터로 5주 이동평균선 돌파/이탈 판정.
 import os, sys, json, time
 import urllib.request
 from datetime import date, datetime, timedelta
+import official_close           # (168) 16시 뒤 「오늘」 종가 = 애프터마켓 → 15:30 공식 종가로
 
 # ── 설정 ──
 KIS_APP_KEY    = os.environ.get('KIS_APP_KEY', '')
@@ -136,6 +137,7 @@ def fetch_weekly(token, code, end_date):
             'close': safe_int(r.get('stck_clpr')),
         })
     result.sort(key=lambda x: x['date'])
+    official_close.fix_latest(result, code)   # (168) 이번 주 봉 종가 → 공식 종가
     return result
 
 
@@ -363,6 +365,7 @@ def main():
 
     msg = '\n'.join(lines)
     send_telegram(msg)
+    print(official_close.summary())
     print(f'\n✅ 저장 완료: {date_label}')
 
 
