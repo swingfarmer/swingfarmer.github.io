@@ -111,6 +111,36 @@ def text_of(rows):
     return buf.getvalue()
 
 
+def official_closes(day=None):
+    """(167) 그날 15:30 공식 종가 — fetch_prices 15:50 파일(data/kr/prices/날짜.json, 12/2부터 공식 종가).
+    이 API(FHPTJ04160001)의 「오늘」 종가(stck_clpr)는 16시 뒤 받으면 애프터마켓 가격이라(150 규칙, 167 확인:
+    12/11 32,100 → 다음 날 31,300으로 바뀜) 오늘 줄 종가만 이 값으로 덮어씀. 지난 날은 다음 실행 때 API가 공식 값으로 다시 줌."""
+    day = day or datetime.date.today().isoformat()
+    path = os.path.join(SCRIPT_DIR, '..', 'data', 'kr', 'prices', f'{day}.json')
+    try:
+        import json
+        with open(path, encoding='utf-8') as f:
+            J = json.load(f)
+        if J.get('updated') != day:
+            return {}
+        return {c: int(v['price']) for c, v in (J.get('prices') or {}).items() if v and v.get('price')}
+    except Exception:
+        return {}
+
+
+def fix_today_close(have, code, oc, day=None):
+    """have의 오늘 줄 종가를 공식 종가로. 바꿨으면 True."""
+    key = (day or datetime.date.today().isoformat()).replace('-', '')
+    r = have.get(key)
+    if r is None or code not in oc:
+        return False
+    v = str(oc[code])
+    if r.get('종가') == v:
+        return False
+    r['종가'] = v
+    return True
+
+
 def fetch_code(api, code, have):
     """have = 기존 행(키 YYYYMMDD). 없으면 STOP까지, 있으면 최근 한 쪽만(+빈 곳 있으면 이어서)."""
     guard = (datetime.datetime.strptime(STOP, '%Y%m%d') + datetime.timedelta(days=8)).strftime('%Y%m%d')
@@ -239,12 +269,16 @@ def main():
     api = Kis()
     t0 = time.time()
     changed = fail = streak = 0
-    print(f'[{now()}] 시작 — {len(stocks)}종목', flush=True)
+    oc = official_closes()          # (167) 오늘 줄 종가 = 15:30 공식 종가
+    fixed = 0
+    print(f'[{now()}] 시작 — {len(stocks)}종목 · 오늘 공식 종가 {len(oc)}종목 읽음', flush=True)
     for i, s in enumerate(stocks, 1):
         path = os.path.join(out_dir, f"{s['code']}.csv")
         have = load(path)
         before = text_of(have) if have else ''
         got, ok = fetch_code(api, s['code'], have)
+        if fix_today_close(have, s['code'], oc):
+            fixed += 1
         if not ok:
             fail += 1
             streak += 1
@@ -267,7 +301,7 @@ def main():
             el = time.time() - t0
             print(f'[{now()}] {i}/{len(stocks)} — 호출 {api.calls}번, 실패 {fail}, {el/60:.1f}분 경과, '
                   f'남은 예상 {el/i*(len(stocks)-i)/60:.1f}분', flush=True)
-    print(f'[{now()}] 끝 — 바뀐 종목 {changed}, 실패 {fail}, 호출 {api.calls}번', flush=True)
+    print(f'[{now()}] 끝 — 바뀐 종목 {changed}, 실패 {fail}, 호출 {api.calls}번, 오늘 종가 공식값으로 고침 {fixed}', flush=True)
     if changed:                       # (164) 분기 시가(일봉 DB) 먼저 — 4개 합산의 분기 양봉 판정용
         try:
             write_qopen()
