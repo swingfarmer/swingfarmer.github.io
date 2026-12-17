@@ -12,6 +12,8 @@ fetch_flow_history.py — (161) 종목별 투자자 매매동향(일별) 2025-01
   python3 scripts/fetch_flow_history.py --no-push   # 파일만
   python3 scripts/fetch_flow_history.py --analysis-only   # (164) KIS 안 부름 — 분기 시가(일봉 DB) + 수급 유형 계산 → push
   python3 scripts/fetch_flow_history.py --stop 20230102   # (162) 과거를 더 늘릴 때만(손으로, nohup) — 이미 받은 종목도 앞쪽만 이어 받음
+  python3 scripts/fetch_flow_history.py --dir data/flow_long --stop 20080102   # (168) 긴 과거는 따로 폴더에 — data/flow(사이트·분석이 읽음)는 안 건드림.
+        처음엔 data/flow 파일을 복사해 시작하고 그 앞쪽만 받음. 분기 시가·수급 유형 계산 안 함. 끊겨도 다시 돌리면 이어서(nohup, 21:45~24:00).
 ※ 조회 가능 시간 15:40~24:00 (00:00~15:40은 OPSQ2001 TIME LIMIT, 161 확인) — 크론 평일 19:40
 처음 한 번은 오래 걸림(~479종목 × 16번 호출, 20~30분) → nohup으로 돌릴 것. 중간에 끊겨도 다시 돌리면 이어서 함.
 칸: 수량 = 주, 금액 = 백만원. 파일 하나 = 종목 하나, 날짜 오름차순.
@@ -27,6 +29,7 @@ from fetch_screener import load_stock_list
 PRIV = os.path.expanduser(os.environ.get('SF_PRIV_DIR', '~/sf-private'))
 REL_DIR = 'data/flow'
 STOP = '20250102'
+LONG = False     # (168) --dir 로 긴 과거를 따로 받는 중
 PATH = '/uapi/domestic-stock/v1/quotations/investor-trade-by-stock-daily'
 TR = 'FHPTJ04160001'
 DELAY = 0.07
@@ -141,13 +144,16 @@ def fix_today_close(have, code, oc, day=None):
     return True
 
 
+MAX_PAGES = 40   # (168) 한 종목 최대 호출 수(30거래일씩) — --dir 긴 과거 받기 땐 400
+
+
 def fetch_code(api, code, have):
     """have = 기존 행(키 YYYYMMDD). 없으면 STOP까지, 있으면 최근 한 쪽만(+빈 곳 있으면 이어서)."""
     guard = (datetime.datetime.strptime(STOP, '%Y%m%d') + datetime.timedelta(days=8)).strftime('%Y%m%d')
     need_back = (not have) or min(have) > guard          # (162) STOP 뒤 첫 주 안에서 시작하면 「다 받음」 — 그보다 늦으면 앞쪽을 더 받음
     d8 = datetime.date.today().strftime('%Y%m%d')
     got = 0
-    for _ in range(40):
+    for _ in range(MAX_PAGES):
         rows = api.page(code, d8)
         if rows is None:
             return got, False
@@ -168,7 +174,10 @@ def fetch_code(api, code, have):
         if new == 0:
             lo = min(have)
             if need_back and oldest >= lo:            # (162) 최근 쪽은 이미 있음 → 가진 것 맨 앞 전날로 건너뛰어 앞쪽 빈 곳 채움
-                d8 = (datetime.datetime.strptime(lo, '%Y%m%d') - datetime.timedelta(days=1)).strftime('%Y%m%d')
+                nd = (datetime.datetime.strptime(lo, '%Y%m%d') - datetime.timedelta(days=1)).strftime('%Y%m%d')
+                if nd == d8:                          # (168) 그 앞을 물어도 같은 줄만 옴 = API가 더 옛날은 안 줌 → 끝
+                    break
+                d8 = nd
                 continue
             break
         d8 = (datetime.datetime.strptime(oldest, '%Y%m%d') - datetime.timedelta(days=1)).strftime('%Y%m%d')
@@ -184,7 +193,7 @@ def push(n_changed):
         print('바뀐 것 없음 — push 안 함'); return
     git('add', REL_DIR)
     r = git('-c', 'user.name=swingfarmer-vm', '-c', 'user.email=vm@swingfarmer.local',
-            'commit', '-q', '-m', f'auto: 종목별 투자자 일별 {datetime.date.today()} ({n_changed}종목)')
+            'commit', '-q', '-m', f'auto: 종목별 투자자 일별{" (긴 과거 " + REL_DIR + ")" if LONG else ""} {datetime.date.today()} ({n_changed}종목)')
     if r.returncode:
         print('❌ commit 실패:', (r.stderr or r.stdout).strip()[-300:]); return
     r = pull_rebase(git)
@@ -238,6 +247,7 @@ def main():
     ap.add_argument('--codes', default='')
     ap.add_argument('--no-push', action='store_true')
     ap.add_argument('--stop', default='', help='(162) 이 날짜(YYYYMMDD)까지 거꾸로 받기 — 손으로 과거 늘릴 때만. 평소 크론은 기본 20250102')
+    ap.add_argument('--dir', default='', help='(168) 다른 폴더(sf-private 기준, 예: data/flow_long)에 쌓기 — data/flow는 안 건드림')
     ap.add_argument('--analysis-only', action='store_true', help='(164) KIS 안 부르고 분기 시가 + 수급 유형 계산만 → push')
     a = ap.parse_args()
     if a.analysis_only:
@@ -251,9 +261,15 @@ def main():
         if not a.no_push:
             push(1)
         return
-    global STOP
+    global STOP, REL_DIR, LONG, MAX_PAGES
     if a.stop:
         STOP = a.stop
+    seed_dir = None
+    if a.dir and a.dir.strip('/') != REL_DIR:
+        seed_dir = os.path.join(PRIV, REL_DIR)
+        REL_DIR, LONG, MAX_PAGES = a.dir.strip('/'), True, 400
+        if not a.stop:
+            print('❌ --dir 은 --stop 과 같이 (예: --stop 20080102)'); sys.exit(1)
     stocks = load_stock_list()
     if a.codes:
         want = set(a.codes.split(','))
@@ -261,7 +277,7 @@ def main():
     out_dir = os.path.join(PRIV, REL_DIR)
     os.makedirs(out_dir, exist_ok=True)
     # 종목 목록(이름·시장·업종) — 분석 때 이름 붙이기용
-    if not a.codes:
+    if not a.codes and not LONG:
         with open(os.path.join(out_dir, '_list.csv'), 'w', encoding='utf-8') as f:
             f.write('code,name,market,sector\n')
             for s in stocks:
@@ -275,7 +291,11 @@ def main():
     for i, s in enumerate(stocks, 1):
         path = os.path.join(out_dir, f"{s['code']}.csv")
         have = load(path)
-        before = text_of(have) if have else ''
+        if not have and seed_dir:          # (168) 긴 과거: data/flow에 있는 최근 쪽을 복사해 시작 → 앞쪽만 받음
+            have = load(os.path.join(seed_dir, f"{s['code']}.csv"))
+            before = ''
+        else:
+            before = text_of(have) if have else ''
         got, ok = fetch_code(api, s['code'], have)
         if fix_today_close(have, s['code'], oc):
             fixed += 1
@@ -302,12 +322,12 @@ def main():
             print(f'[{now()}] {i}/{len(stocks)} — 호출 {api.calls}번, 실패 {fail}, {el/60:.1f}분 경과, '
                   f'남은 예상 {el/i*(len(stocks)-i)/60:.1f}분', flush=True)
     print(f'[{now()}] 끝 — 바뀐 종목 {changed}, 실패 {fail}, 호출 {api.calls}번, 오늘 종가 공식값으로 고침 {fixed}', flush=True)
-    if changed:                       # (164) 분기 시가(일봉 DB) 먼저 — 4개 합산의 분기 양봉 판정용
+    if changed and not LONG:          # (164) 분기 시가(일봉 DB) 먼저 — 4개 합산의 분기 양봉 판정용
         try:
             write_qopen()
         except Exception as e:
             print(f'[{now()}] ⚠ 분기 시가 못 받음(근사값으로 계산): {e!r}', flush=True)
-    if changed:                       # (162) 개인 수급 유형(🔒 /stock-tools/flow/) 같이 계산 → 같은 push에 들어감
+    if changed and not LONG:          # (162) 개인 수급 유형(🔒 /stock-tools/flow/) 같이 계산 → 같은 push에 들어감
         try:
             import flow_analysis
             aj, hj = flow_analysis.run(PRIV, os.path.join(os.path.dirname(SCRIPT_DIR), 'data/kr/prices'))
