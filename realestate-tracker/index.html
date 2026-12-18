@@ -627,18 +627,38 @@ function wNum(v){return (v===''||v==null||isNaN(+v))?null:+v;}
 function wInit(){
   if(wInited)return; wInited=true;
   var bm=loadBookmarks(); if(Object.keys(bm).length){var b=document.getElementById('wImport');b.hidden=false;b.textContent='🔖 브라우저 즐겨찾기 가져오기 ('+Object.keys(bm).length+')';}
-  Promise.all([
-    fetch(API_ROOT+'/settings/re_watch').then(function(r){return r.json();}).catch(function(){return null;}),
-    fetch(API_ROOT+'/settings/re_watch_log').then(function(r){return r.json();}).catch(function(){return null;})
-  ]).then(function(res){
-    try{W=res[0]&&res[0].value?JSON.parse(res[0].value):null;}catch(e){W=null;}
+  wStatus('목록 불러오는 중…');
+  // (169) 141부터 /api/settings 읽기가 관리자 토큰 필요 — 토큰 없이 읽어 401 → 빈 목록으로 보였고, 그 상태에서 저장하면 기존 목록이 지워질 수 있었음
+  wToken().then(function(t){
+    var h=t?{headers:{Authorization:'Bearer '+t}}:{};
+    return Promise.all([
+      fetch(API_ROOT+'/settings/re_watch',h).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}),
+      fetch(API_ROOT+'/settings/re_watch_log',h).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
+    ]);
+  }).then(function(res){
+    wLoadOk=res[0]!==null;
+    try{W=res[0]&&res[0].value?JSON.parse(res[0].value):null;}catch(e){W=null;wLoadOk=false;}
     if(!W||!W.items)W={v:1,items:[]};
     try{WLOG=res[1]&&res[1].value?JSON.parse(res[1].value):null;}catch(e){WLOG=null;}
-    if(res[0]===null)wStatus('⚠️ 서버 연결 실패 — 목록을 못 불러옴');
+    if(!wLoadOk)wStatus('⚠️ 목록을 못 불러옴(관리자 로그인 필요) — 이 상태에선 저장 안 함(기존 목록 보호)');else wStatus('');
     wRenderCards(); wRenderLog(); W.items.forEach(wLoadStats);
   });
 }
+// (169) 로그인 확인을 최대 10초 기다린 뒤 토큰(없으면 null)
+function wToken(){
+  return new Promise(function(res){
+    var n=0;(function tick(){
+      var a=window._sfAuth;
+      if(!a||(!a.currentUser&&!a.authStateReady)){ if(++n>20)return res(null); return setTimeout(tick,500); }
+      (a.authStateReady?a.authStateReady():Promise.resolve()).then(function(){
+        return a.currentUser?a.currentUser.getIdToken():null;
+      }).then(res,function(){res(null);});
+    })();
+  });
+}
+var wLoadOk=false;
 function wSave(msg){
+  if(!wLoadOk){wStatus('⚠️ 목록을 못 불러온 상태라 저장 안 함 — 로그인 확인 후 새로고침');return Promise.resolve(false);}
   wStatus('저장 중…');
   return sfApiFetch(API_ROOT+'/settings/re_watch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:JSON.stringify(W)})})
     .then(function(r){wStatus(r.ok?(msg||'저장됨')+' · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'⚠️ 저장 실패: '+((r.data&&r.data.error)||r.status));return r.ok;});
