@@ -76,7 +76,14 @@ def save(conn, period, code, rows):
     if not rows:
         return 0
     cur = conn.cursor()
-    cur.executemany(MERGE, [{'p': period, 'c': code, 'd': r['date'], 'op': r['open'], 'hi': r['high'], 'lo': r['low'],
+    if period == 'M':
+        # (169) 진행 중인 달의 월봉 날짜 = 그 주 마지막 거래일이라 금요일마다 같은 달 줄이 새로 생겼음
+        #       (12월 대한항공: 12/01·12/04·12/11·12/18 네 줄, 12/11은 168 전 애프터마켓 종가) → 가장 최근 봉의 달에서 다른 날짜 줄을 지움
+        d = max(r['date'] for r in rows)
+        cur.execute("""DELETE FROM period_prices WHERE period = 'M' AND stock_code = :c
+                       AND trade_date >= TRUNC(:d, 'MM') AND trade_date < ADD_MONTHS(TRUNC(:d, 'MM'), 1) AND trade_date <> :d""",
+                    {'c': code, 'd': d})
+    cur.executemany(MERGE,[{'p': period, 'c': code, 'd': r['date'], 'op': r['open'], 'hi': r['high'], 'lo': r['low'],
                              'cl': r['close'], 'vol': r['volume'], 'amt': r.get('amount')} for r in rows])
     conn.commit(); cur.close()
     return len(rows)
