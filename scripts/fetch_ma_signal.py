@@ -208,7 +208,7 @@ def load_watch_etfs():
         for line in open(os.path.join(SCRIPT_DIR, 'etf_list.csv'), encoding='utf-8'):
             pt = line.strip().split(',')
             if len(pt) >= 2 and not line.startswith('#'):
-                rows.append((pt[0].strip(), pt[1].strip()))
+                rows.append((pt[0].strip(), pt[1].strip(), pt[2].strip() if len(pt) > 2 else ''))
     except Exception:
         return []
     if want == 'all':
@@ -523,7 +523,7 @@ def _detail_lines(name, st, signals, code):
 
 def build_telegram_msgs(date_label, watch, states, signals, sectors=(), etfs=()):
     """① 관심 종목 — 자세히(종목마다 3~4줄). (169) ② 지수·업종·ETF — 한 줄씩, 상승장/아님으로 묶어 한 통 더.
-    sectors = [(코드, 이름)] → states 키 'IX'+코드(값 ×100) · etfs = [(코드, 이름)] → 'EF'+코드."""
+    sectors = [(코드, 이름)] → states 키 'IX'+코드(값 ×100) · etfs = [(코드, 이름, 구분)] → 'EF'+코드."""
     md = date_label[5:].replace("-", "/")
     lines = [f'📐 <b>나만의 지표 — {md} 주봉</b>',
              '10주선 ÷ 종가 (낮을수록 과열) · 상승장 = 10주선 > 40주선',
@@ -536,32 +536,42 @@ def build_telegram_msgs(date_label, watch, states, signals, sectors=(), etfs=())
         lines += _detail_lines(name, st, signals, code) + ['']
     msgs = ['\n'.join(lines).rstrip()]
 
-    items = [('IX' + c, n) for c, n in sectors] + [('EF' + c, n) for c, n in etfs]
-    if not items:
+    # (169) 순서: ① 시장 지수(코스피·코스닥 + 대표지수 ETF) 고정 순서 → ② 업종지수 → ③ ETF. ②③은 상승장(과열 순) 먼저, 그다음 아님(40주선에 가까운 순)
+    TOP = ('0001', '1001')
+    g_idx = [('IX' + c, n) for c in TOP for cc, n in sectors if cc == c] + [('EF' + c, n) for c, n, cat in etfs if cat == '대표지수']
+    g_sec = [('IX' + c, n) for c, n in sectors if c not in TOP]
+    g_etf = [('EF' + c, n) for c, n, cat in etfs if cat != '대표지수']
+    if not (g_idx or g_sec or g_etf):
         return msgs
-    ups, downs, miss = [], [], []
-    for key, name in items:
-        st = states.get(key)
-        if not st or st.get('pct40') is None:
-            miss.append(name); continue
-        (ups if st.get('uptrend') else downs).append((key, name, st))
+    miss = []
     def one(key, name, st):
         up = bool(st.get('uptrend'))
         n = '%d주%s' % (st.get('streak40', 0), ' 이상' if st.get('streak40_capped') else '째')
-        t = f"{_h.escape(name)} <b>{st['ratio']:.1f}%</b> · 40주선 {st['pct40']:.1f}% {'위' if up else '아래'} {n}"
+        t = f"{'🔺' if up else '🔽'} {_h.escape(name)} <b>{st['ratio']:.1f}%</b> · 40주선 {st['pct40']:.1f}% {'위' if up else '아래'} {n}"
         if not st.get('above_5wma'):
             t += ' · 5주선 아래'
         for sg in [x for x in signals if x.get('code') == key]:
             t += ' · ' + SIGNAL_TXT.get(sg['signal_type'], sg['signal_type'])
         return t
-    ups.sort(key=lambda x: x[2]['ratio'])            # 상승장: 과열(10주선÷종가 낮은) 순
-    downs.sort(key=lambda x: -x[2]['pct40'])          # 아님: 40주선에 가까운(전환에 가까운) 순
+    def block(title, group, keep_order):
+        rows = []
+        for key, name in group:
+            st = states.get(key)
+            if not st or st.get('pct40') is None:
+                miss.append(name); continue
+            rows.append((key, name, st))
+        if not rows:
+            return []
+        if not keep_order:
+            ups = sorted([x for x in rows if x[2].get('uptrend')], key=lambda x: x[2]['ratio'])       # 상승장: 과열 순
+            dns = sorted([x for x in rows if not x[2].get('uptrend')], key=lambda x: -x[2]['pct40'])  # 아님: 전환에 가까운 순
+            rows = ups + dns
+            title += f" — 상승장 {len(ups)} · 아님 {len(dns)}"
+        return ['', f'<b>{title}</b>'] + [one(*x) for x in rows]
     l2 = [f'📊 <b>지수·업종·ETF — {md} 주봉</b>',
-          '앞 숫자 = 10주선 ÷ 종가 · 40주선 % = 10주선이 40주선의 몇 % · 위/아래로 바뀐 지 몇 주째', '',
-          f'🔺 <b>상승장 ({len(ups)})</b> — 과열 순']
-    l2 += [one(*x) for x in ups] or ['(없음)']
-    l2 += ['', f'🔽 <b>상승장 아님 ({len(downs)})</b> — 전환에 가까운 순']
-    l2 += [one(*x) for x in downs] or ['(없음)']
+          '앞 숫자 = 10주선 ÷ 종가 · 40주선 % = 10주선이 40주선의 몇 % · 위/아래로 바뀐 지 몇 주째',
+          '업종·ETF는 🔺상승장(과열 순) 먼저, 🔽아님(전환에 가까운 순) 다음']
+    l2 += block('시장', g_idx, True) + block('업종지수', g_sec, False) + block('ETF', g_etf, False)
     if miss:
         l2 += ['', '값 없음(못 받음·주봉 40개 안 됨): ' + _h.escape(', '.join(miss))]
     msgs.append('\n'.join(l2))
@@ -722,7 +732,7 @@ def main():
         print(f'   지수·업종: {len(sector_states)}/{len(sectors)}개')
     etfs = [] if args.only else load_watch_etfs()
     etf_states = {}
-    for ecode, ename in etfs:
+    for ecode, ename, _cat in etfs:
         k = 'EF' + ecode
         bars = fetch_weekly_bars(token, ecode)
         time.sleep(CALL_DELAY)
