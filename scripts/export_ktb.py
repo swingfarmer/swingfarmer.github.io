@@ -103,6 +103,12 @@ def main():
         json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp, OUT)
     log(f"💾 data/bond/ktb_curve.json ({os.path.getsize(OUT)//1024}KB)")
+    try:   # (170) 한미 금리차 csv — 이 파일 + ust_curve.json으로 계산(외부 호출 없음)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import export_rate_gap
+        export_rate_gap.main()
+    except Exception as e:
+        log(f"⚠ 한미 금리차 저장 실패: {e}")
 
 
 if __name__ == "__main__":

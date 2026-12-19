@@ -42,6 +42,9 @@ INDICATORS = {
     "^TYX":   {"name": "미국 30년물",      "cat": "us_rate", "unit": "%"},
     # 원유
     "CL=F":   {"name": "WTI 원유",    "cat": "commodity", "unit": "$/bbl"},
+    # (170 매크로분석 011 요청 ②) 달러인덱스·구리 — 기록 키 DXY·HGF. 처음 도는 날 market_history 빈 날을 야후 일봉으로 한 번 채움(fill_new_keys)
+    "DX-Y.NYB": {"name": "달러인덱스",  "cat": "fx",        "unit": "pt",    "key": "DXY", "fill": True},
+    "HG=F":   {"name": "구리 선물",    "cat": "commodity", "unit": "$/lb", "fill": True},
     # 한국 지수
     "^KS11":  {"name": "코스피",       "cat": "kr_index", "unit": "pt"},
     "^KQ11":  {"name": "코스닥",       "cat": "kr_index", "unit": "pt"},
@@ -124,6 +127,7 @@ def fetch_indicator(ticker_str, meta):
 
         result = {
             "ticker": ticker_str,
+            "key": hist_key(ticker_str),
             "name": meta["name"],
             "cat": meta["cat"],
             "unit": meta["unit"],
@@ -139,6 +143,44 @@ def fetch_indicator(ticker_str, meta):
         print(f"  ❌ {ticker_str} ({meta['name']}): {e}")
         traceback.print_exc()
         return None
+
+
+def hist_key(t):
+    """market_history 키: 티커에서 특수문자 제거(^GSPC → GSPC, CL=F → CLF, 005930.KS → 005930), meta에 key가 있으면 그것(DX-Y.NYB → DXY)."""
+    m = INDICATORS.get(t) or {}
+    return m.get("key") or t.replace("^", "").replace("=", "").replace(".KS", "")
+
+
+def fill_new_keys(history):
+    """(170) 새로 넣은 지표(INDICATORS에 "fill": True — DXY·HGF)가 기록 날짜 중 비어 있으면 야후 일봉으로 그 날 종가를 한 번 채움.
+    빈 날이 5일 이하면(평소: 휴장·하루 실패) 안 부름 → 처음 넣은 날만 호출. 미국 지표라 기록 날짜(KST)와 같은 날짜의 야후 종가가 없으면 그 앞 거래일 값."""
+    if not history:
+        return 0
+    filled = 0
+    first = history[0]["date"]
+    for t, meta in INDICATORS.items():
+        if not meta.get("fill"):      # 새로 넣은 지표만 — 옛 지표의 빈 날(휴장 등)은 건드리지 않음
+            continue
+        k = hist_key(t)
+        miss = [h for h in history[:-1] if h.get(k) is None]
+        if len(miss) <= 5:
+            continue
+        try:
+            df = yf.Ticker(t).history(start=first, auto_adjust=False)
+            closes = {d.strftime("%Y-%m-%d"): round(float(v), 4) for d, v in df["Close"].items() if v == v}
+        except Exception as e:
+            print(f"  ⚠ {t} 지난 기록 채우기 실패: {e}")
+            continue
+        days = sorted(closes)
+        n = 0
+        for h in miss:
+            prev = [d for d in days if d <= h["date"]]
+            if prev and (datetime.strptime(h["date"], "%Y-%m-%d") - datetime.strptime(prev[-1], "%Y-%m-%d")).days <= 5:
+                h[k] = closes[prev[-1]]; n += 1
+        print(f"  ↺ {t}({k}) 지난 기록 빈 날 {len(miss)}일 중 {n}일 채움(야후 일봉)")
+        filled += n
+        time.sleep(DELAY)
+    return filled
 
 
 def load_rates():
@@ -177,6 +219,7 @@ def append_history(entry):
     history = [h for h in history if h.get("date") != today]
     history.append(entry)
     history.sort(key=lambda x: x["date"])
+    fill_new_keys(history)
 
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(history, f, ensure_ascii=False, indent=1)
@@ -220,8 +263,7 @@ def main():
     hist_entry = {"date": now.strftime("%Y-%m-%d")}
     for ind in indicators:
         # 키: 티커에서 특수문자 제거 (^GSPC → GSPC, CL=F → CLF, 005930.KS → 005930)
-        key = ind["ticker"].replace("^", "").replace("=", "").replace(".KS", "")
-        hist_entry[key] = ind["price"]
+        hist_entry[hist_key(ind["ticker"])] = ind["price"]
     if rates:
         for k in ["USD_KRW", "JPY100_KRW", "CNY_KRW", "GOLD_KRW_G"]:
             if rates.get(k):
