@@ -31,6 +31,7 @@ TARGETS = [
     ("data/bond/ust_list.json",            "미국채 목록",       "daily",   0),
     ("data/bond/ktb_curve.json",           "한국 금리(ECOS)",   "weekday", 0),
     ("data/macro/kr_us_rate_gap.csv",      "한미 금리차(170)",  "weekday", 0),
+    ("data/macro/macro_monthly.csv",       "거시 월별(170)",    "weekly",  9),
     # 미국 ETF
     ("data/us_etf.json",                   "미국 ETF",          "weekday", 0),
     ("data/us/index_map.json",             "미국 지수 히트맵",  "weekday", 0),   # (088) 월~토 07:20 — 월요일은 금요일 종가 다시 저장(월요일 경고 방지)
