@@ -159,6 +159,40 @@ def fetch_weekly_bars(token, code):
         return []
 
 
+def fetch_sector_weekly(token, code):
+    """(169) 업종·지수 주봉 — KIS 업종 차트(FHKUP03500100, fetch_sector_prices와 같은 호출). 값은 ×100 정수로 바꿔 계산
+    (이평선을 정수로 반올림하는 코드라 지수 소수점이 묻히지 않게) — 화면에 쓸 땐 ÷100."""
+    import fetch_sector_prices as fsp
+    rows, err = fsp.fetch_paged(token, code, 98, 'W')
+    if err or not rows:
+        return []
+    out = [{'date': r['date'].strftime('%Y%m%d'), 'close': int(round(r['close'] * 100)),
+            'high': int(round(r['high'] * 100)), 'low': int(round(r['low'] * 100))} for r in rows if r['close'] > 0]
+    out.sort(key=lambda x: x['date'])
+    return out
+
+
+def load_watch_sectors():
+    """(169) watch.json 「sectors」: 업종지수 코드(scripts/sector_list.csv) → [(코드, 이름)]"""
+    try:
+        with open(WATCH_FILE, encoding='utf-8') as f:
+            codes = [str(c).zfill(4) for c in ((json.load(f) or {}).get('sectors') or [])]
+    except Exception:
+        return []
+    names = {}
+    try:
+        for line in open(os.path.join(SCRIPT_DIR, 'sector_list.csv'), encoding='utf-8'):
+            pt = line.strip().split(',')
+            if len(pt) >= 3 and not line.startswith('#'):
+                nm, mk = pt[1].strip(), pt[2].strip()
+                # KRX·코스피200 섹터는 이름에 이미 구분이 있음(KRX 헬스케어·K헬스케어), 나머지는 「코스피 의약품」「코스닥 제약」
+                names[pt[0].strip()] = nm if (mk in ('KRX', '코스피200') or nm.startswith(mk) or nm.startswith('KOSPI')) else f'{mk} {nm}'
+    except Exception:
+        pass
+    fix = {'0001': '코스피', '1001': '코스닥'}
+    return [(c, fix.get(c) or names.get(c, c)) for c in codes]
+
+
 # ── 이동평균 ──
 def add_ma(bars):
     for i, bar in enumerate(bars):
@@ -430,18 +464,27 @@ SIGNAL_TXT = {'ratio_80': '80 아래로 들어옴(과열 시작)', 'ratio_70': '
               'break_1st': '⚡ 30%+ 오른 뒤 5주선 1차 이탈', 'break_2nd': '💥 30%+ 오른 뒤 5주선 2차 이탈'}
 
 
-def build_telegram_msgs(date_label, watch, states, signals):
-    """watch = [(code, name)], states = {code: state}, signals = [sig] — 관심 종목만 한 통."""
+def build_telegram_msgs(date_label, watch, states, signals, sectors=()):
+    """watch = [(code, name)], states = {code: state}, signals = [sig] — 관심 종목만 한 통.
+    (169) sectors = [(코드, 이름)] → 아래 「지수·업종」 칸(states 키 'IX'+코드, 값은 ×100이라 ÷100으로 씀)"""
     lines = [f'📐 <b>나만의 지표 — {date_label[5:].replace("-", "/")} 주봉</b>',
              '10주선 ÷ 종가 (낮을수록 과열) · 상승장 = 10주선 > 40주선',
              '40주선 = 10주선이 40주선의 몇 % 자리(100 넘으면 위) · 위·아래 몇 주째', '']
-    for code, name in watch:
-        st = states.get(code)
+    items = [(c, n, c, False) for c, n in watch]
+    if sectors:
+        items.append(None)
+        items += [('IX' + c, n, 'IX' + c, True) for c, n in sectors]
+    for item in items:
+        if item is None:
+            lines.append('── 지수·업종 ──'); lines.append(''); continue
+        code, name, key, ix = item
+        st = states.get(key)
         if not st:
-            lines.append(f'<b>{name}</b> — 수집 목록 밖(값 없음)')
+            lines.append(f'<b>{name}</b> — ' + ('못 받음(값 없음)' if ix else '수집 목록 밖(값 없음)'))
             lines.append('')
             continue
-        lines.append((f"<b>{name}</b> {st['close']:,} · <b>{st['ratio']:.1f}%</b> " + BUCKET_TXT.get(st['ratio_bucket'], '')).rstrip())
+        cl = f"{st['close'] / 100:,.2f}" if ix else f"{st['close']:,}"
+        lines.append((f"<b>{name}</b> {cl} · <b>{st['ratio']:.1f}%</b> " + BUCKET_TXT.get(st['ratio_bucket'], '')).rstrip())
         sub = ['상승장' if st.get('uptrend') else '상승장 아님', '5주선 ' + ('위' if st.get('above_5wma') else '아래')]
         if st.get('threshold_hit'):
             sub.append(f"30%+ 라이드 중(이탈 {st.get('break_count', 0)}회)")
@@ -593,6 +636,24 @@ def main():
     print(f'   30%+ 라이드: {summary["active_rides"]}개')
     print(f'   신규 시그널: {len(all_signals)}건')
 
+    # ── (169) 지수·업종 (watch.json 「sectors」) — 전체 통계·DB에는 안 넣고 상태 이어 가기·텔레그램만 ──
+    sectors = [] if args.only else load_watch_sectors()
+    sector_states, sector_signals = {}, []
+    for scode, sname in sectors:
+        k = 'IX' + scode
+        bars = fetch_sector_weekly(token, scode)
+        if len(bars) < 10:
+            print(f'  ⚠ 지수·업종 {sname}({scode}) 주봉 못 받음'); continue
+        st, sigs = analyze_stock(bars, prev_states.get(k, {}))
+        if st is None:
+            continue
+        new_states[k] = st
+        sector_states[k] = dict(st, name=sname, scale=100)
+        for sg in sigs:
+            sg['code'] = k; sg['name'] = sname; sector_signals.append(sg)
+    if sectors:
+        print(f'   지수·업종: {len(sector_states)}/{len(sectors)}개')
+
     # ── 관심종목 현황 수집 ──
     watch = load_watch(stocks if not args.only else load_stock_list())
     if args.only:
@@ -607,7 +668,7 @@ def main():
 
     if args.dry:
         print('\n── (dry) 텔레그램으로 갈 글 ──')
-        for m in build_telegram_msgs(date_label, watch, new_states, all_signals):
+        for m in build_telegram_msgs(date_label, watch, new_states, all_signals + sector_signals, sectors):
             print(m)
         for s_ in all_signals:
             print(f"  [{s_['signal_type']}] {s_['name']} ratio={s_.get('ratio','')}")
@@ -624,10 +685,11 @@ def main():
         'summary': summary,
         'signals': all_signals,
         'watchlist': watchlist_states,
+        'sectors': sector_states,   # (169) 지수·업종 — close·이평선은 ×100
         'all_states': {code: {
             'name': next((s['name'] for s in stocks if s['code'] == code), code),
             **st
-        } for code, st in new_states.items()},
+        } for code, st in new_states.items() if not code.startswith('IX')},
     }
     with open(LATEST_FILE, 'w', encoding='utf-8') as f:
         json.dump(output, f, ensure_ascii=False, indent=1)
@@ -658,7 +720,7 @@ def main():
     push_priv(date_label)
 
     # ── 텔레그램 (봇 DM만, 관심 종목만 — 147) ──
-    msgs = build_telegram_msgs(date_label, watch, new_states, all_signals)
+    msgs = build_telegram_msgs(date_label, watch, new_states, all_signals + sector_signals, sectors)
     for i, msg in enumerate(msgs):
         send_dm(msg)
         if i < len(msgs) - 1:
