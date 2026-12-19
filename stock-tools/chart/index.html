@@ -126,6 +126,7 @@ html.sc-embed .sc-recent { margin-top:5px; }
     일봉은 평일 20:10에 그날 봉이 들어옴(장중 봉 없음), 종목당 약 3년. 주봉·월봉은 따로 받은 긴 기간(월봉은 상장부터, 매주 금 21:35 갱신) + 최근은 일봉으로 묶어서 이어 붙임. 분기봉·연봉은 월봉을 묶은 것.<br>
     <b>지수·업종</b> 한국투자증권 업종지수(코스피 0xxx · 코스닥 1xxx, 0001 = 코스피 종합 · 1001 = 코스닥 종합) — 평일 20:15 수집(/sector/ 페이지·업종 알림과 같은 표). 업종 목록은 거래소 업종지수 그대로라 2026 업종 개편 뒤 없어진 코스닥 업종은 안 나옴. 지수 거래량은 그 업종 종목 거래량 합(천 주 단위일 수 있음).<br>
     <b>HTS와 다른 점</b> 거래량 막대는 「매수·매도 거래량」 대신 전 봉보다 올랐으면 빨강·내렸으면 파랑(체결 방향 자료가 없음). 공매도 칸은 아직 자료를 안 모아서 없음. 평균 종류·첫 값 처리가 조금 달라 지표 소수점이 다를 수 있음.<br>
+    <b>국내 ETF (169)</b> 대표지수·업종 ETF 27개(<code>scripts/etf_list.csv</code>) — 이름이나 「ETF」「반도체」처럼 찾기. 일봉 매일 15:42, 주봉·월봉 금요일 21:35. 1분 실시간은 없음(오늘 봉은 15:42 뒤). 더 넣고 싶으면 Claude에게 말하면 됨.<br>
     <b>미국 주식 (160)</b> 「애플」「AAPL」「SPY」처럼 찾기 — S&amp;P500·나스닥100 종목은 목록에 나오고, 없는 티커(ETF 등)도 영문으로 치면 「직접」으로 나옴. 처음 보는 종목은 「＋ 수집 목록에 넣기」(관리자) → VM이 10분 안에 과거 일봉(약 12년, 2014~)을 받고 그 뒤 화~토 07:10(미국장 마감 뒤)마다 새 봉. 한국투자증권 해외주식 기간별시세 · 수정주가 · 달러 · 일봉만(주·월·분기·연봉은 일봉을 묶음). 처음부터 SPY·QQQ·DAL은 들어 있음.<br>
     <b>설정 저장</b> 이 브라우저에 자동 저장. 다른 기기에서도 쓰려면 오른쪽 아래 저장 버튼(계정 저장).
   </div>
@@ -298,9 +299,9 @@ let IDX = null;
 async function loadIdx(){
   if(IDX) return IDX;
   const get = (u, g) => fetch(u).then(r => r.ok ? r.text() : '').catch(() => '').then(t => t.split('\n').filter(l => /^[0-9A-Z]{6},/.test(l)).map(l => { const p = l.split(','); return { c:p[0], n:(p[1]||'').trim(), g: g + ' · ' + (p[2]||'').trim(), m:g }; }));
-  const [a, b, c, sx] = await Promise.all([get('/scripts/kospi200_list.csv','코스피'), get('/scripts/kospi_mid_list.csv','코스피'), get('/scripts/kosdaq_list.csv','코스닥'),
-    fetch('/scripts/sector_list.csv').then(r => r.ok ? r.text() : '').catch(() => '')]);
-  IDX = sectorIdx(sx).concat(a, b, c, await usIdx());
+  const [a, b, c, sx, e] = await Promise.all([get('/scripts/kospi200_list.csv','코스피'), get('/scripts/kospi_mid_list.csv','코스피'), get('/scripts/kosdaq_list.csv','코스닥'),
+    fetch('/scripts/sector_list.csv').then(r => r.ok ? r.text() : '').catch(() => ''), get('/scripts/etf_list.csv','ETF')]);   // (169) ETF 27개
+  IDX = sectorIdx(sx).concat(a, b, c, e.map(x => Object.assign(x, { al:'ETF ' + x.g })), await usIdx());
   return IDX;
 }
 // (160) 미국 — S&P500·나스닥100 구성(data/us/index_map.json) + 차트에서 추가한 종목(관리자 목록) + 한글 별칭. 코드는 「US:티커」
@@ -879,7 +880,7 @@ function legend(i){
 // ── (158) 화면 나누기 ──
 // 부모(한 칸 페이지): 칸마다 iframe(같은 페이지 ?embed=칸번호) — 칸별 {code, tf}는 S.panes, 지표 설정·내 화면은 S.cfg·S.mine 하나를 같이 씀
 const FR = [];   // 칸 iframe
-const FRAME_V = '160d';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
+const FRAME_V = '169a';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
 function lsSave(){ try{ if(window.CALC_KEY) localStorage.setItem('sf_' + window.CALC_KEY + '_v2', JSON.stringify(clone(S))); }catch(e){} }   // sf-slots 자동 저장과 같은 자리
 function nPane(){ return S.lay === '4' ? 4 : S.lay === '1' ? 0 : 2; }
 function fillPanes(){

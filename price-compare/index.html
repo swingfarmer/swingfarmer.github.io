@@ -206,9 +206,11 @@ let chartMode='pct', showBenchmark=true, showVolume=false, priceChart=null;
 const CHART_COLORS=['#3b82f6','#ef4444','#22c55e','#eab308','#a855f7','#f97316','#06b6d4','#ec4899','#14b8a6','#f43f5e'];
 const BENCH_COLORS={KOSPI:'rgba(255,255,255,.35)',KOSDAQ:'rgba(168,85,247,.35)'};
 
+var etfCodes=new Set();   // (169)
 async function loadStockMap(){
   async function parseCSV(url,market){try{const r=await fetch(url);const t=await r.text();for(const l of t.split('\n')){const s=l.trim();if(!s||s.startsWith('#'))continue;const p=s.split(',');if(p.length>=2)stockMap[p[0].trim()]={name:p[1].trim(),sector:p.length>=3?p[2].trim():'',market};}}catch(e){}}
   await Promise.all([parseCSV('/scripts/kospi200_list.csv','KOSPI'),parseCSV('/scripts/kospi_mid_list.csv','KOSPI'),parseCSV('/scripts/kosdaq_list.csv','KOSDAQ')]);
+  try{const t=await (await fetch('/scripts/etf_list.csv')).text();t.split('\n').forEach(l=>{const c=l.split(',')[0].trim();if(/^[0-9A-Z]{6}$/.test(c))etfCodes.add(c);});}catch(e){}   // (169) ETF는 일봉 DB에 같이 있지만 여기선 뺌
   renderPicker();
 }
 
@@ -277,7 +279,7 @@ async function fetchData(){
     const res=await fetch(`${API}/prices/daily/changes?from=${from}&to=${to}`);const json=await res.json();
     const im={};(json.data||[]).forEach(d=>{if(d.stock_code==='KS11')im.KOSPI=d.change_pct||0;if(d.stock_code==='KQ11')im.KOSDAQ=d.change_pct||0;});
     window._indexMap=im;
-    allData=(json.data||[]).filter(d=>d.stock_code!=='KS11'&&d.stock_code!=='KQ11').filter(d=>{if(!d.start_date)return false;return(new Date(d.start_date)-new Date(from))/86400000<=5;}).map(d=>{const i=stockMap[d.stock_code]||{};const m=i.market||'';const b=m==='KOSDAQ'?(im.KOSDAQ||0):(im.KOSPI||0);return{...d,name:i.name||d.stock_code,market:m,sector:i.sector||'',excess_pct:Math.round(((d.change_pct||0)-b)*100)/100,avg_trade_amount:d.avg_trade_amount||0};});
+    allData=(json.data||[]).filter(d=>d.stock_code!=='KS11'&&d.stock_code!=='KQ11'&&!etfCodes.has(d.stock_code)).filter(d=>{if(!d.start_date)return false;return(new Date(d.start_date)-new Date(from))/86400000<=5;}).map(d=>{const i=stockMap[d.stock_code]||{};const m=i.market||'';const b=m==='KOSDAQ'?(im.KOSDAQ||0):(im.KOSPI||0);return{...d,name:i.name||d.stock_code,market:m,sector:i.sector||'',excess_pct:Math.round(((d.change_pct||0)-b)*100)/100,avg_trade_amount:d.avg_trade_amount||0};});
     buildSectorFilter();updateSummary();renderCards();
     document.getElementById('note').textContent=`기간: ${from} → ${to} · ${allData.length}종목 · Oracle DAILY_PRICES`;
   }catch(e){document.getElementById('cardGrid').innerHTML=`<div class="loading">❌ ${e.message}</div>`;}

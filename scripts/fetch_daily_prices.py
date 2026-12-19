@@ -11,6 +11,7 @@ cron (150~): 평일 15:42 — vm/crontab.txt. 16시 뒤엔 오늘 봉이 애프�
 사용법:
   python3 scripts/fetch_daily_prices.py            # 최근 5거래일
   python3 scripts/fetch_daily_prices.py --days 20  # 최근 20거래일
+  python3 scripts/fetch_daily_prices.py --etf-only --backfill 1100   # (169) ETF만 과거치(약 4년 반, 상장부터)
 """
 import os, sys, csv, json, time
 import urllib.request
@@ -38,6 +39,7 @@ SCRIPT_DIR  = os.path.dirname(os.path.abspath(__file__))
 KOSPI_LIST  = os.path.join(SCRIPT_DIR, 'kospi200_list.csv')
 KOSDAQ_LIST = os.path.join(SCRIPT_DIR, 'kosdaq_list.csv')
 KOSPI_MID_LIST = os.path.join(SCRIPT_DIR, 'kospi_mid_list.csv')   # (145) 코스피 5천억~1조, 수집만
+ETF_LIST    = os.path.join(SCRIPT_DIR, 'etf_list.csv')         # (169) ETF — 일봉·주봉·월봉·차트만(스크리너·알림 안 섞임)
 WALLET_DIR  = os.path.expanduser('~/wallet')
 CALL_DELAY  = 0.06
 
@@ -205,6 +207,7 @@ def main():
     parser.add_argument('--backfill', type=int, default=0,
                         help='(145) 종목마다 최근 N거래일까지 과거치 채우기(100개씩 나눠 받음) — 예: --backfill 750 (약 3년)')
     parser.add_argument('--force-today', action='store_true', help='(150) 16시 뒤에도 오늘 봉 저장(애프터마켓 가격일 수 있음)')
+    parser.add_argument('--etf-only', action='store_true', help='(169) scripts/etf_list.csv만(지수 KS11·KQ11도 건너뜀)')
     args = parser.parse_args()
     if args.backfill:
         args.days = max(args.days, args.backfill)
@@ -221,7 +224,9 @@ def main():
 
     kospi = load_stocks(KOSPI_LIST)
     kosdaq = load_stocks(KOSDAQ_LIST)
-    all_stocks = kospi + load_stocks(KOSPI_MID_LIST) + kosdaq
+    all_stocks = kospi + load_stocks(KOSPI_MID_LIST) + kosdaq + load_stocks(ETF_LIST)   # (169) ETF는 맨 뒤
+    if args.etf_only:
+        all_stocks = load_stocks(ETF_LIST)
 
     print(f'📊 DAILY_PRICES 일일 수집: {datetime.now().strftime("%Y-%m-%d %H:%M")}')
     print(f'   기간: {start_date} ~ {end_date} (최근 {args.days}거래일)')
@@ -268,10 +273,10 @@ def main():
     # ── KOSPI·KOSDAQ 지수 (네이버 금융 → yfinance 폴백) ──
     import xml.etree.ElementTree as ET
 
-    for nv_sym, yf_sym, db_code, label in [
+    for nv_sym, yf_sym, db_code, label in ([] if args.etf_only else [
         ('KOSPI', '^KS11', 'KS11', 'KOSPI'),
         ('KOSDAQ', '^KQ11', 'KQ11', 'KOSDAQ'),
-    ]:
+    ]):
         idx_rows = []
 
         # 1차: 네이버 금융 차트 API (인증 불필요, 당일 데이터 즉시)

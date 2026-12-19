@@ -15,6 +15,7 @@
   python3 scripts/fetch_period_prices.py --code 003490 --full   # 한 종목만
   python3 scripts/fetch_period_prices.py --only sector --full     # (145) 업종·지수만(scripts/sector_list.csv) — 코드는 IX+업종코드(IX0001 = 코스피, IX1001 = 코스닥)
   python3 scripts/fetch_period_prices.py --only stock             # 종목만
+  python3 scripts/fetch_period_prices.py --only etf --full        # (169) ETF만(scripts/etf_list.csv) 처음 채우기
 """
 import os, sys, time, argparse
 from datetime import date, timedelta
@@ -89,12 +90,31 @@ def save(conn, period, code, rows):
     return len(rows)
 
 
+def etf_close_fix(conn, code, rows, period):
+    """(169) ETF는 공식 종가 파일(data/kr/prices)에 없음 → 가장 최근 봉 종가를 일봉 DB(15:42 수집 = 15:30 종가)의 그 주·그 달 마지막 날 값으로."""
+    if not rows:
+        return 0
+    last = max(rows, key=lambda r: r['date'])
+    cur = conn.cursor()
+    cur.execute("SELECT MAX(trade_date) FROM daily_prices WHERE stock_code = :c", {'c': code})
+    row = cur.fetchone()
+    dd = row[0].date() if row and row[0] and hasattr(row[0], 'date') else (row[0] if row else None)
+    ok = dd and dd >= last['date'] and ((dd - last['date']).days < 7 if period == 'W' else (dd.year, dd.month) == (last['date'].year, last['date'].month))
+    if ok:
+        cur.execute("SELECT close_price FROM daily_prices WHERE stock_code = :c AND trade_date = :d", {'c': code, 'd': dd})
+        r2 = cur.fetchone()
+        if r2 and r2[0] and r2[0] != last['close']:
+            last['close'] = r2[0]; cur.close(); return 1
+    cur.close()
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--init', action='store_true')
     ap.add_argument('--full', action='store_true')
     ap.add_argument('--code', default='')
-    ap.add_argument('--only', choices=['stock', 'sector'], default='')
+    ap.add_argument('--only', choices=['stock', 'sector', 'etf'], default='')
     a = ap.parse_args()
 
     conn = connect()
@@ -103,13 +123,16 @@ def main():
         print('✅ period_prices 표 준비됨')
         return
 
-    stocks = [] if a.only == 'sector' else base.load_stocks(base.KOSPI_LIST) + base.load_stocks(base.KOSPI_MID_LIST) + base.load_stocks(base.KOSDAQ_LIST)
+    stocks = [] if a.only in ('sector', 'etf') else base.load_stocks(base.KOSPI_LIST) + base.load_stocks(base.KOSPI_MID_LIST) + base.load_stocks(base.KOSDAQ_LIST)
+    etfs = [] if a.only in ('sector', 'stock') else base.load_stocks(base.ETF_LIST)   # (169)
+    etf_codes = {s['code'] for s in etfs}
+    stocks = stocks + etfs
     if a.code:
         stocks = [s for s in stocks if s['code'] == a.code] or [{'code': a.code, 'name': a.code}]
-    sectors = [] if (a.only == 'stock' or a.code) else fsp.load_sectors()
+    sectors = [] if (a.only in ('stock', 'etf') or a.code) else fsp.load_sectors()
     token = base.get_access_token()
     print(f'📊 주봉·월봉 수집 {"처음 채우기" if a.full else "최근"} — {len(stocks)}종목 + 업종·지수 {len(sectors)}개', flush=True)
-    saved, errs = 0, []
+    saved, errs, etf_fixed = 0, [], 0
     for i, s in enumerate(stocks, 1):
         for p in ('W', 'M'):
             if a.full:
@@ -120,6 +143,8 @@ def main():
             if err:
                 errs.append(f"{s['name']}({p})"); continue
             official_close.fix_latest(rows, s['code'])   # (168) 이번 주·달 봉 종가 → 공식 종가(업종·지수는 애프터마켓 없음)
+            if s['code'] in etf_codes:
+                etf_fixed += etf_close_fix(conn, s['code'], rows, p)   # (169)
             saved += save(conn, p, s['code'], rows)
         if i % 50 == 0:
             print(f'  [{i}/{len(stocks)}] {saved}건', flush=True)
@@ -142,6 +167,8 @@ def main():
         print(f'   {r[0]}: {r[1]}행 · {r[2]}종목 · {r[3]} ~ {r[4]}')
     cur.close(); conn.close()
     print(official_close.summary())
+    if etfs:
+        print(f'   (169) ETF {len(etfs)}개 — 이번 봉 종가를 일봉 DB 값으로 바꾼 것 {etf_fixed}개')
     print(f'✅ 주봉·월봉 수집 완료: {saved}건 저장/갱신' + (f' · ❌ 실패 {len(errs)}: {", ".join(errs[:10])}' if errs else ''))
 
 
