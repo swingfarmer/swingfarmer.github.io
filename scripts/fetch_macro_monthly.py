@@ -1,7 +1,8 @@
 """(170 매크로분석 011 요청 ② ①④⑤ + ③ 정책금리 차) 거시 월별 표 → data/macro/macro_monthly.csv (공개 통계만)
   ① 외환보유액(ECOS 732Y001 항목 99 합계, 천달러 → 억달러)
   ③ 한·미 정책금리(ECOS 902Y006 KR·US) → 차(한 − 미). 10년·2/3년 금리차 일별은 export_rate_gap.py(kr_us_rate_gap.csv)
-  ④ 수출 전체 = 관세청 품목별 API(HS 2자리 01~97 총계 합 — 총괄 API는 서비스키 미등록 403) · 반도체 = HS 8542 총계
+  ④ 수출 전체 = 관세청 품목별 API(HS 2자리 01~97 총계 합 — 총괄 API는 서비스키 미등록 403) · 집적회로 = HS 8542 총계
+     (칸 이름 「집적회로8542」 — 산업부 「반도체」는 무역협회 MTI 831 분류라 HS 품목 API로는 같은 값을 못 만듦, 기사 숫자와 비교하지 말 것)
      10일 단위 속보는 API 없음(산업부·관세청 보도자료뿐) → 안 함
      (170 첫 실행 대조) 2026-11 전체 1,216.5억달러 = 산업부 발표 1,216.4억 ✓ · HS 8542(집적회로)는 457.7억 — 산업부 「반도체」 629.8억은 정의가 넓음(SSD·개별소자 등 포함), 같은 값이 아님
   ⑤ 미국 CPI(BLS CUUR0000SA0 원지수·CUSR0000SA0 계절조정)·비농업 고용(BLS CES0000000001, 천 명)·실업률(ECOS 902Y021 USA)
@@ -21,9 +22,13 @@ OUT = os.path.join(D, 'data/macro/macro_monthly.csv')
 START = '2010-01'
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; SwingFarmer/1.0)'}
 RAW = ['외환보유액_억달러', '한국_기준금리', '미국_정책금리', '한국_CPI', '미국_CPI', '미국_CPI_SA', '미국_비농업_천명', '미국_실업률',
-       '수출_전체_억달러', '수출_반도체8542_억달러', '하이일드_스프레드']
-CALC = ['정책금리차_한미', '한국_CPI_전년비', '미국_CPI_전년비', '미국_CPI_SA_전월비', '미국_비농업_증감_천명', '반도체_비중']
+       '수출_전체_억달러', '수출_집적회로8542_억달러', '하이일드_스프레드']
+CALC = ['정책금리차_한미', '한국_CPI_전년비', '미국_CPI_전년비', '미국_CPI_SA_전월비', '미국_비농업_증감_천명', '집적회로8542_비중']
 COLS = ['월'] + RAW + CALC
+# (170 매크로분석 011 요청 ③) 칸 이름 바꿈 — 산업부 「반도체」(MTI 831, 무역협회 분류)와 헷갈려서. 옛 파일 칸은 읽을 때 새 이름으로 옮김
+RENAME = {'수출_반도체8542_억달러': '수출_집적회로8542_억달러', '반도체_비중': '집적회로8542_비중'}
+# 결측 표시(-9 등)가 숫자로 오는 칸 — 0 아래면 빈칸(170: ECOS 902Y021 미국 실업률 2025-10 = -9, 미 셧다운으로 미발표)
+NONNEG = ['외환보유액_억달러', '한국_CPI', '미국_CPI', '미국_CPI_SA', '미국_비농업_천명', '미국_실업률', '수출_전체_억달러', '수출_집적회로8542_억달러', '하이일드_스프레드']
 
 
 def http(url, data=None, timeout=40):
@@ -116,12 +121,14 @@ def main():
         if not os.environ.get(k):
             sys.exit(f'❌ {k} 없음 — . ~/.env_secrets 먼저')
     old_text = open(OUT, encoding='utf-8-sig').read() if os.path.exists(OUT) else ''
-    rows = {r['월']: r for r in csv.DictReader(io.StringIO(old_text))} if old_text else {}
+    rows = {r['월']: {RENAME.get(k, k): v for k, v in r.items()} for r in csv.DictReader(io.StringIO(old_text))} if old_text else {}
     today = date.today(); end = today.strftime('%Y-%m')
     def put(col, data, f=lambda v: v):
         n = 0
         for m, v in data.items():
             if m < START or m > end:
+                continue
+            if col in NONNEG and v < 0:
                 continue
             r = rows.setdefault(m, {'월': m})
             nv = f(v)
@@ -173,10 +180,15 @@ def main():
     for m in want:
         try:
             t, s = customs_total(m)
-            put('수출_전체_억달러', {m: t}, lambda v: round(v / 1e8, 1)); put('수출_반도체8542_억달러', {m: s}, lambda v: round(v / 1e8, 1))
-            log.append(f'④ 관세청 {m}: 전체 {t / 1e8:,.1f}억달러 · 반도체 {s / 1e8:,.1f}억달러')
+            put('수출_전체_억달러', {m: t}, lambda v: round(v / 1e8, 1)); put('수출_집적회로8542_억달러', {m: s}, lambda v: round(v / 1e8, 1))
+            log.append(f'④ 관세청 {m}: 전체 {t / 1e8:,.1f}억달러 · 집적회로(8542) {s / 1e8:,.1f}억달러')
         except Exception as e:
             bad.append(f'④ 관세청 {m} 실패({str(e)[:60]})')
+    # 결측 표시가 이미 들어간 칸 비우기
+    for r in rows.values():
+        for c in NONNEG:
+            if (num(r.get(c)) or 0) < 0:
+                log.append(f"{r['월']} {c} {r[c]} → 빈칸(결측 표시)"); r[c] = ''
     # 계산 칸
     ms = sorted(rows)
     def g(m, c):
@@ -190,7 +202,7 @@ def main():
             x, y = g(m, c), g(ym_add(m, -12), c); setc(cc, (x / y - 1) * 100 if x and y else None)
         x, y = g(m, '미국_CPI_SA'), g(ym_add(m, -1), '미국_CPI_SA'); setc('미국_CPI_SA_전월비', (x / y - 1) * 100 if x and y else None)
         x, y = g(m, '미국_비농업_천명'), g(ym_add(m, -1), '미국_비농업_천명'); setc('미국_비농업_증감_천명', x - y if x is not None and y is not None else None, 0)
-        x, y = g(m, '수출_반도체8542_억달러'), g(m, '수출_전체_억달러'); setc('반도체_비중', x / y * 100 if x and y else None, 1)
+        x, y = g(m, '수출_집적회로8542_억달러'), g(m, '수출_전체_억달러'); setc('집적회로8542_비중', x / y * 100 if x and y else None, 1)
     s = io.StringIO(); w = csv.DictWriter(s, COLS, lineterminator='\n', extrasaction='ignore'); w.writeheader()
     for m in ms:
         w.writerow({c: rows[m].get(c, '') for c in COLS})
