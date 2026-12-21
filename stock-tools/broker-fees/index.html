@@ -23,9 +23,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #1F4E78; }
 .btn.sm { padding: 4px 9px; font-size: 11.5px; }
 .btn.del { color: #b91c1c; }
 .g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; }
+.g5 { display: grid; grid-template-columns: 1.4fr 1fr 1fr 0.8fr 1fr; gap: 8px 10px; }
 .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
 .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
-@media (max-width: 760px) { .g4, .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .g5, .g4, .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .fld label { display: block; font-size: 11.5px; color: #555; font-weight: 600; margin-bottom: 3px; }
 .fld .h { font-size: 10.5px; color: #888; margin-top: 2px; line-height: 1.4; }
 .sec { font-size: 12.5px; font-weight: 700; color: #1F4E78; margin: 14px 0 6px; padding-top: 10px; border-top: 1px dashed #e5e9f0; }
@@ -85,7 +86,7 @@ body.sf-dark .btn.del { color: #f87171 !important; }
 <span class="info-btn" onclick="toggleInfo('saveInfo')">i</span></p>
 <div class="info-box" id="saveInfo">
   <b>저장</b> — 이 브라우저에는 칸을 바꿀 때마다 자동 저장. 다른 기기(폰)에서도 보려면 오른쪽 아래 💾 버튼 → 「현재 상태 저장」으로 계정에 한 번 저장하세요(이름 예: 「내 계좌들」). 고친 뒤에는 같은 칸에 덮어쓰기.<br>
-  계좌번호·비밀번호는 적지 마세요. 이 페이지는 관리자 로그인에서만 열리지만, 수수료 조건만 적는 곳이에요.<br>
+  전체 계좌번호·비밀번호는 적지 마세요. 같은 증권사 계좌(예: 일반 계좌 vs 수수료 무료 계좌) 구분은 「계좌 끝 4자리」 칸으로 — 전체 번호를 붙여 넣어도 끝 4자리만 남아요. 이 페이지는 관리자 로그인에서만 열리지만, 수수료 조건만 적는 곳이에요.<br>
   <b>수수료율 칸</b>은 % 숫자만(예: 0.015). 「유관기관 제비용」은 무료 이벤트여도 따로 붙는 경우가 많아요(국내 주식 0.0036% 안팎 — 증권사 안내 확인).
 </div>
 
@@ -117,7 +118,7 @@ window.slSetState = function(d){ if (window.bfSetState) window.bfSetState(d); };
   var LS = 'sf_bf_state_v1';
   var uid = function(){ return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
   function newAcc(){
-    return { id: uid(), name: '', broker: 'KB증권', type: '종합(위탁)', opened: '',
+    return { id: uid(), name: '', broker: 'KB증권', type: '종합(위탁)', acct: '', opened: '',
       kr: { mode: 'promo', rate: '', fees: true, start: '', end: '', after: '', cond: '' },
       us: { rate: '', fx: '', end: '', after: '', cond: '' },
       credit: { tiers: [{ d: '1~7일', r: '' }, { d: '8~15일', r: '' }, { d: '16~30일', r: '' }, { d: '31~60일', r: '' }, { d: '61~90일', r: '' }, { d: '91일~', r: '' }], loan: '', note: '' },
@@ -148,7 +149,8 @@ window.slSetState = function(d){ if (window.bfSetState) window.bfSetState(d); };
   function usNow(a){ var u = a.us, d = dday(u.end); if (d != null && d < 0) return { r: num(u.after), s: '우대 끝남' }; return { r: num(u.rate), s: u.end ? '우대 ~' + u.end : '' }; }
   function crRange(a){ var v = (a.credit.tiers || []).map(function(t){ return num(t.r); }).filter(function(x){ return x != null; }); return v.length ? [Math.min.apply(null, v), Math.max.apply(null, v)] : null; }
   var pct = function(v, d){ return v == null ? '—' : sfNum(v, d == null ? '~4' : d) + '%'; };
-  function label(a){ return (a.name || a.broker || '이름 없음') + (a.type && a.type !== '종합(위탁)' ? ' · ' + a.type : ''); }
+  function last4(v){ return String(v == null ? '' : v).replace(/\D/g, '').slice(-4); }   // 계좌번호는 끝 4자리만 저장
+  function label(a){ return (a.name || a.broker || '이름 없음') + (a.type && a.type !== '종합(위탁)' ? ' · ' + a.type : '') + (a.acct ? ' · ****' + a.acct : ''); }
 
   function renderSum(){
     if (!accs.length){ $('sumTbl').innerHTML = '<tr><td class="empty">아직 계좌가 없어요 — 「＋ 계좌 추가」</td></tr>'; $('best').innerHTML = ''; return; }
@@ -199,7 +201,7 @@ window.slSetState = function(d){ if (window.bfSetState) window.bfSetState(d); };
       var tiers = (c.tiers || []).map(function(t, j){ return '<tr><td><input type="text" data-p="credit.tiers.' + j + '.d" value="' + esc(t.d) + '" placeholder="기간"></td><td><input type="text" data-p="credit.tiers.' + j + '.r" value="' + esc(t.r) + '" placeholder="연 %" inputmode="decimal" style="text-align:right"></td><td><button class="btn sm del" data-act="tierDel" data-j="' + j + '" title="이 구간 빼기">✕</button></td></tr>'; }).join('');
       return '<details class="acc" data-acc="' + i + '"' + (a.open ? ' open' : '') + '><summary>' + esc(label(a)) + ' ' + ddPill(d, k.mode) +
         '<span class="tools"><button class="btn sm" data-act="up" title="위로">▲</button><button class="btn sm" data-act="down" title="아래로">▼</button><button class="btn sm" data-act="dup" title="복사해서 새 계좌">복사</button><button class="btn sm del" data-act="del">삭제</button></span></summary><div class="body">' +
-        '<div class="g4">' + fld('이름(별칭)', 'name', a.name, { ph: '예: KB 신용, 토스 해외' }) + fld('증권사', 'broker', a.broker, { sel: BROKERS }) + fld('계좌 종류', 'type', a.type, { sel: TYPES }) + fld('개설일', 'opened', a.opened, { date: 1 }) + '</div>' +
+        '<div class="g5">' + fld('이름(별칭)', 'name', a.name, { ph: '예: KB 신용, 토스 해외' }) + fld('증권사', 'broker', a.broker, { sel: BROKERS }) + fld('계좌 종류', 'type', a.type, { sel: TYPES }) + fld('계좌 끝 4자리', 'acct', a.acct, { ph: '예: 1234', h: '끝 4자리만 저장' }) + fld('개설일', 'opened', a.opened, { date: 1 }) + '</div>' +
         '<div class="sec">🇰🇷 국내 주식 매매 수수료 <span class="info-btn" onclick="toggleInfo(\'kInfo' + i + '\')">i</span></div>' +
         '<div class="info-box" id="kInfo' + i + '">「평생 무료(우대)」는 종료일이 없거나 조건만 있는 경우, 「기간 우대」는 종료일이 있는 이벤트. 종료일을 넣으면 위 표에 D-day가 떠요. 「끝난 뒤 수수료율」은 우대가 끝나면 자동으로 바뀌는 기본 수수료(보통 온라인 0.015% 안팎 — 증권사·매체마다 다름).</div>' +
         '<div class="g4">' + fld('수수료 형태', 'kr.mode', k.mode, { sel: MODES }) + fld('수수료율 (%)', 'kr.rate', k.rate, { num: 1, ph: '예: 0 또는 0.0036', h: '무료면 0' }) + fld('우대 시작일', 'kr.start', k.start, { date: 1 }) + fld('우대 종료일', 'kr.end', k.end, { date: 1, h: d == null ? '' : d >= 0 ? 'D-' + d : '끝남' }) +
@@ -226,11 +228,13 @@ window.slSetState = function(d){ if (window.bfSetState) window.bfSetState(d); };
       box.addEventListener('toggle', function(){ accs[i].open = box.open; save(); });
       box.querySelectorAll('[data-p]').forEach(function(el){
         var ev = el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'date' ? 'change' : 'input';
+        if (el.dataset.p === 'acct'){ el.setAttribute('inputmode', 'numeric'); el.addEventListener('blur', function(){ el.value = accs[i].acct || ''; }); }
         el.addEventListener(ev, function(){
-          setPath(accs[i], el.dataset.p, el.type === 'checkbox' ? el.checked : el.value);
+          if (el.dataset.p === 'acct' && el.value.replace(/\D/g, '').length > 4) el.value = last4(el.value);   // 전체 번호를 붙여 넣으면 바로 끝 4자리로
+          setPath(accs[i], el.dataset.p, el.type === 'checkbox' ? el.checked : el.dataset.p === 'acct' ? last4(el.value) : el.value);
           save(); renderSum();
           var p = el.dataset.p;
-          if (p === 'name' || p === 'broker' || p === 'type' || p === 'kr.end' || p === 'kr.mode'){ var sm = box.querySelector('summary'); var a = accs[i]; sm.firstChild.textContent = label(a) + ' '; var pill = sm.querySelector('.pill'); if (pill) pill.outerHTML = ddPill(dday(a.kr.end), a.kr.mode); }
+          if (p === 'name' || p === 'acct' || p === 'broker' || p === 'type' || p === 'kr.end' || p === 'kr.mode'){ var sm = box.querySelector('summary'); var a = accs[i]; sm.firstChild.textContent = label(a) + ' '; var pill = sm.querySelector('.pill'); if (pill) pill.outerHTML = ddPill(dday(a.kr.end), a.kr.mode); }
         });
       });
       box.querySelectorAll('[data-act]').forEach(function(b){
@@ -254,7 +258,7 @@ window.slSetState = function(d){ if (window.bfSetState) window.bfSetState(d); };
   function getState(){ return { v: 1, accs: JSON.parse(JSON.stringify(accs)) }; }
   function setState(d){
     if (!d || !Array.isArray(d.accs)) return;
-    accs = d.accs.map(function(a){ var n = newAcc(); return Object.assign(n, a, { kr: Object.assign(n.kr, a.kr || {}), us: Object.assign(n.us, a.us || {}), credit: Object.assign(n.credit, a.credit || {}, { tiers: Array.isArray((a.credit || {}).tiers) ? a.credit.tiers : n.credit.tiers }) }); });
+    accs = d.accs.map(function(a){ var n = newAcc(); return Object.assign(n, a, { acct: last4(a.acct), kr: Object.assign(n.kr, a.kr || {}), us: Object.assign(n.us, a.us || {}), credit: Object.assign(n.credit, a.credit || {}, { tiers: Array.isArray((a.credit || {}).tiers) ? a.credit.tiers : n.credit.tiers }) }); });
     renderList();
   }
   var saveT = null;
