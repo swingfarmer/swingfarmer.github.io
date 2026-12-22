@@ -135,6 +135,7 @@ function timeAgo(isoStr) {
   } catch(e) { return ''; }
 }
 
+function escHTML(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }   // (174) 제목의 <갤럽> 같은 꺾쇠가 사라지지 않게
 function decodeHTML(str) {
   var txt = document.createElement('textarea');
   txt.innerHTML = str;
@@ -173,10 +174,10 @@ function renderCategory(cat) {
 
   var html = '';
   items.forEach(function(item) {
-    var title = decodeHTML(item.title || '');
-    html += '<a href="' + (item.link || '#') + '" target="_blank" rel="noopener" class="news-item">' +
+    var title = escHTML(decodeHTML(item.title || ''));
+    html += '<a href="' + (/^https?:/.test(item.link || '') ? escHTML(item.link) : '#') + '" target="_blank" rel="noopener" class="news-item">' +
       '<div class="news-content"><div class="news-title">' + title + '</div>' +
-      '<div><span class="news-source">' + (item.source || '') + '</span></div></div>' +
+      '<div><span class="news-source">' + escHTML(item.source) + '</span></div></div>' +
       '<div class="news-time">' + timeAgo(item.pubDate) + '</div></a>';
   });
   container.innerHTML = html;

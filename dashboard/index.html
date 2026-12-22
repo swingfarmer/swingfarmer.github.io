@@ -582,15 +582,16 @@ function renderNews(newsData) {
   var html = '<div class="news-section section">';
   html += '<div class="section-title">📰 주요 뉴스 <span style="font-size:11px;color:var(--text-dim);font-weight:400">경제 · 증시 · 속보</span></div>';
   html += '<div class="news-list">';
+  var clean = function(t) { var x = document.createElement('textarea'); x.innerHTML = t || ''; return x.value.replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };   // (174) 제목 꺾쇠
   items.forEach(function(n) {
     var timeStr = '';
     if (n.pubDate) {
       var d = new Date(n.pubDate);
       timeStr = (d.getMonth()+1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
     }
-    html += '<a href="' + n.link + '" target="_blank" class="news-item">' +
+    html += '<a href="' + (/^https?:/.test(n.link || '') ? clean(n.link) : '#') + '" target="_blank" class="news-item">' +
       '<span class="news-cat">' + (CAT_LABELS[n.cat]||n.cat) + '</span>' +
-      '<span class="news-title">' + n.title + '</span>' +
+      '<span class="news-title">' + clean(n.title) + '</span>' +
       '<span class="news-time">' + timeStr + '</span></a>';
   });
   html += '</div></div>';

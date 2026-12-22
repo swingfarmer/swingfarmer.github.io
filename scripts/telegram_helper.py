@@ -7,7 +7,7 @@
 - DM: TELEGRAM_CHAT_ID (봇 주인만)
 - 채널: TELEGRAM_CHANNEL_ID (@swingfarmer) — 현재 미사용
 """
-import os, json, urllib.request
+import os, re, json, html, urllib.request, urllib.error
 
 BOT_TOKEN  = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 BOT2_TOKEN = os.environ.get('TELEGRAM_BOT2_TOKEN', '')
@@ -24,18 +24,28 @@ def _send(chat_id, text, parse_mode='HTML', bot_token=None):
     if not token or not chat_id:
         return False
     url = f'https://api.telegram.org/bot{token}/sendMessage'
-    body = json.dumps({
-        'chat_id': chat_id,
-        'text': text,
-        'parse_mode': parse_mode,
-        'disable_web_page_preview': True,
-    }).encode('utf-8')
+    data = {'chat_id': chat_id, 'text': text, 'disable_web_page_preview': True}
+    if parse_mode:
+        data['parse_mode'] = parse_mode
+    body = json.dumps(data).encode('utf-8')
     req = urllib.request.Request(url, data=body, headers={
         'Content-Type': 'application/json',
     })
     try:
         urllib.request.urlopen(req, timeout=10)
         return True
+    except urllib.error.HTTPError as e:
+        try:
+            why = str(json.loads(e.read().decode('utf-8')).get('description', ''))[:200]
+        except Exception:
+            why = ''
+        print(f'  ⚠ 텔레그램 전송 실패 ({chat_id}): {e} {why}')
+        if e.code == 400 and parse_mode:      # (174) 서식 오류·너무 긴 글 → 서식 빼고(4천 자까지) 한 번 더, 알림이 통째로 사라지지 않게
+            plain = html.unescape(re.sub(r'</?(?:b|strong|i|em|u|s|code|pre|a)(?:\s[^<>]*)?>', '', text))
+            ok = _send(chat_id, plain if len(plain) <= 4000 else plain[:3990] + '\n… (잘림)', None, token)
+            print('  ↪ 서식 빼고 다시 보냄: ' + ('성공' if ok else '실패'))
+            return ok
+        return False
     except Exception as e:
         print(f'  ⚠ 텔레그램 전송 실패 ({chat_id}): {e}')
         return False

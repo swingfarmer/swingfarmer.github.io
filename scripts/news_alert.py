@@ -33,6 +33,7 @@
   TELEGRAM_CHAT_ID     — 텔레그램 채팅 ID
 """
 import requests
+import html
 import json
 import os
 import re
@@ -604,9 +605,10 @@ def format_telegram(category, items):
     for i, it in enumerate(items, 1):
         score = it.get("_score", 0)
         source = it.get("source", "")
-        src_tag = f" [{source}]" if source else ""
-        lines.append(f"{i}. {it['title']}{src_tag}")
-        lines.append(it["link"])
+        src_tag = f" [{html.escape(source, quote=False)}]" if source else ""
+        # (174) 제목의 「<9>」·「<갤럽>」을 텔레그램이 HTML 태그로 읽어 그 묶음 전체가 400으로 안 갔음 → 꺾쇠·& 바꿔서 보냄
+        lines.append(f"{i}. {html.escape(it['title'], quote=False)}{src_tag}")
+        lines.append(html.escape(it["link"], quote=False))
         lines.append("")
     return "\n".join(lines)
 
