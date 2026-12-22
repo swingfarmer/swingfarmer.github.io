@@ -393,20 +393,69 @@ def re_map():
     finally:
         cur.close(); conn.close()
 
-@app.route('/api/realestate/extra')
-def re_extra():
-    """토지 LND·단독다가구 DET·상업업무용 COM 거래 목록 (scripts/fetch_re_extra.py) — 최근 3,000건"""
-    areas = _re_areas(); prop = request.args.get('prop', 'LND')
-    if not areas or prop not in ('LND', 'DET', 'COM'): return jsonify({'error': 'area·prop 필요'}), 400
-    years = max(1, min(int(request.args.get('years', 3)), 10))
+# 토지 LND·단독다가구 DET·상업업무용 COM (scripts/fetch_re_extra.py → RE_EXTRA)
+_X_CLS = {   # 갈래: 토지 = 대지·농지·임야·그 밖 / 상업 = 사무실·상가(그 밖 포함) / 단독 = 단독·다가구
+    'LND': "CASE WHEN kind='대' THEN '대지' WHEN kind IN ('전','답','과수원') THEN '농지' WHEN kind='임야' THEN '임야' ELSE '그 밖' END",
+    'COM': "CASE WHEN kind LIKE '업무%' THEN 'OFC' ELSE 'SHP' END",
+    'DET': "NVL(kind,'-')"}
+
+def _x_where(prop):
+    """공통 조건 → (안쪽 SELECT, 바인드). jb = 지번이 다 나온 것만(별표가 있거나 없으면 NULL), u = 평당 계산용 면적"""
+    areas = _re_areas()
     aw, p = _re_area_sql(areas)
+    years = max(1, min(int(request.args.get('years', 3)), 10))
+    ts = [t for t in request.args.get('t', 'S,J,W').split(',') if t in ('S', 'J', 'W')] or ['S']
+    p.update(prop=prop, yf=datetime.now().year - years)
+    p.update({f't{i}': t for i, t in enumerate(ts)})
+    w = f"prop_type=:prop AND {aw} AND deal_year>=:yf AND deal_type IN ({','.join(f':t{i}' for i in range(len(ts)))})"
+    amt = "CASE WHEN deal_type='S' THEN price ELSE deposit END"
+    for k, col, op in (('pmin', amt, '>='), ('pmax', amt, '<='), ('amin', 'bldg_m2', '>='), ('amax', 'bldg_m2', '<=')):
+        v = request.args.get(k)
+        if v and not (prop == 'LND' and k[0] == 'a'):
+            w += f' AND {col}{op}:{k}'; p[k] = float(v)
+    return f"""SELECT region, dong, CASE WHEN jibun IS NULL OR jibun LIKE '%*%' THEN NULL ELSE jibun END jb, jibun, kind, {_X_CLS[prop]} cls, zoning,
+        deal_type, land_m2, bldg_m2, floor_no, {amt} amt, NVL(monthly_rent,0) mr, deal_year*10000+deal_month*100+deal_day ymd, build_year, is_share,
+        {'bldg_m2' if prop == 'COM' else 'land_m2'} u FROM re_extra WHERE {w}""", p
+
+@app.route('/api/realestate/xsum')
+def re_xsum():
+    """묶음 요약(건수 제한 없음): rows=[구,동,지번(가려졌으면 null),갈래,거래유형,건수,1년건수,최근계약일,최근금액,최근월세,최근면적,㎡당 가운데값(만원, 지분 뺌),준공] + names={구|동|지번: 건물이름}"""
+    prop = request.args.get('prop', 'LND')
+    if prop not in _X_CLS or not _re_areas(): return jsonify({'error': 'area·prop 필요'}), 400
+    sql, p = _x_where(prop)
+    now = datetime.now()
     conn = get_conn(); cur = conn.cursor()
     try:
         cur.arraysize = 1000
-        cur.execute(f"""SELECT * FROM (SELECT deal_type, region, dong, jibun, kind, zoning, land_m2, bldg_m2, floor_no, price, deposit, monthly_rent,
-              deal_year*10000+deal_month*100+deal_day ymd, build_year, is_share, COUNT(*) OVER () tot
-            FROM re_extra WHERE prop_type=:prop AND {aw} AND deal_year>=:yf ORDER BY deal_year DESC, deal_month DESC, deal_day DESC) WHERE ROWNUM<=3000""",
-            dict(p, prop=prop, yf=datetime.now().year - years))
+        cur.execute(f"""SELECT region, dong, jb, cls, deal_type, COUNT(*), SUM(CASE WHEN ymd>=:cut THEN 1 ELSE 0 END), MAX(ymd),
+              MAX(CASE WHEN rn=1 THEN amt END), MAX(CASE WHEN rn=1 THEN mr END), MAX(CASE WHEN rn=1 THEN u END),
+              MEDIAN(CASE WHEN deal_type='S' AND is_share IS NULL AND u>0 THEN amt/u END), MAX(build_year)
+            FROM (SELECT q.*, ROW_NUMBER() OVER (PARTITION BY region, dong, jb, cls, deal_type ORDER BY ymd DESC, amt DESC) rn FROM ({sql}) q)
+            GROUP BY region, dong, jb, cls, deal_type""", dict(p, cut=(now.year - 1) * 10000 + now.month * 100 + now.day))
+        rows = [list(r) for r in cur.fetchall()]
+        names = {}
+        if prop == 'COM':
+            aw, ap = _re_area_sql(_re_areas())
+            try:
+                cur.execute(f"SELECT region, dong, jibun, name FROM re_addr WHERE {aw}", ap)
+                names = {'|'.join(r[:3]): r[3] for r in cur.fetchall()}
+            except Exception as e:
+                print(f'⚠️ re_addr 못 읽음: {e}')
+        return jsonify({'rows': rows, 'names': names})
+    finally:
+        cur.close(); conn.close()
+
+@app.route('/api/realestate/xlist')
+def re_xlist():
+    """한 묶음의 거래 목록(최신 1,000건): area=구:동 하나 + jb=지번(없으면 지번이 가려진 것만)"""
+    prop = request.args.get('prop', 'LND')
+    if prop not in _X_CLS or not _re_areas(): return jsonify({'error': 'area·prop 필요'}), 400
+    sql, p = _x_where(prop); jb = request.args.get('jb', '')
+    if jb: p['jb'] = jb
+    conn = get_conn(); cur = conn.cursor()
+    try:
+        cur.arraysize = 1000
+        cur.execute(f"SELECT * FROM (SELECT q.*, COUNT(*) OVER () tot FROM ({sql}) q WHERE {'jb=:jb' if jb else 'jb IS NULL'} ORDER BY ymd DESC, amt DESC) WHERE ROWNUM<=1000", p)
         d = rows_to_list(cur, cur.fetchall())
         return jsonify({'total': d[0]['tot'] if d else 0, 'data': d})
     finally:

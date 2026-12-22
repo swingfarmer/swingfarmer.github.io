@@ -152,8 +152,9 @@ def parse_comm_trade(xml_str, rname):
             cancel = t('cdealType') or t('해제여부')
             if cancel == 'O': continue
             items.append(('COM','S', rname, t('umdNm') or t('법정동'),
-                t('buildNm') or t('건물명') or t('offiNm') or '',
-                float(t('excluUseAr') or t('전용면적') or '0'),
+                # (175) 이 API엔 건물 이름이 없고 면적 칸은 buildingAr — 예전엔 없는 칸을 읽어 이름 빈칸·면적 0이었음. 이름 자리엔 지번
+                ('지번 ' + t('jibun')) if t('jibun') else '',
+                float((t('buildingAr') or t('excluUseAr') or '0').replace(',', '')),
                 str(t('floor') or t('층'))[:10],
                 amt_int, None, None,
                 t('dealYear') or t('년'), t('dealMonth') or t('월'),

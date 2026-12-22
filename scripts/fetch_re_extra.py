@@ -19,12 +19,13 @@ from re_api import api_call
 API_KEY = os.environ.get('DATA_GO_KR_KEY', '')
 B = 'http://apis.data.go.kr/1613000/'
 HANAM, BUNDANG, SEJONG, YDP = ('41450', '하남시'), ('41135', '성남분당구'), ('36110', '세종시'), ('11560', '영등포구')
+SEOUL5 = [('11470', '양천구'), ('11170', '용산구'), ('11650', '서초구'), ('11680', '강남구'), ('11710', '송파구')]   # 큰 지도에 켜 둔 동네가 있는 구
 # 종류키: (화면 종류, 이름, 주소, 지우고 다시 넣을 거래유형, 지역)
 KINDS = {
     'land':    ('LND', '토지 매매',         B + 'RTMSDataSvcLandTrade/getRTMSDataSvcLandTrade', ['S'], [HANAM, BUNDANG, SEJONG]),
     'house':   ('DET', '단독·다가구 매매',   B + 'RTMSDataSvcSHTrade/getRTMSDataSvcSHTrade',     ['S'], [SEJONG, BUNDANG, HANAM]),
     'houserent': ('DET', '단독·다가구 전월세', B + 'RTMSDataSvcSHRent/getRTMSDataSvcSHRent',      ['J', 'W'], [SEJONG, BUNDANG, HANAM]),
-    'comm':    ('COM', '상업·업무용 매매',   B + 'RTMSDataSvcNrgTrade/getRTMSDataSvcNrgTrade',   ['S'], [YDP]),
+    'comm':    ('COM', '상업·업무용 매매',   B + 'RTMSDataSvcNrgTrade/getRTMSDataSvcNrgTrade',   ['S'], [YDP] + SEOUL5 + [HANAM, BUNDANG, SEJONG]),
 }
 COLS = ['prop_type', 'deal_type', 'region', 'dong', 'jibun', 'kind', 'zoning', 'land_m2', 'bldg_m2', 'floor_no', 'price', 'deposit',
         'monthly_rent', 'deal_year', 'deal_month', 'deal_day', 'build_year', 'is_share']
