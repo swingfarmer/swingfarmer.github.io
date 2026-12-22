@@ -135,4 +135,12 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    finally:                                    # (172) 다가오는 날짜 알림(수수료 우대·카드·통신)도 같이 — 따로 돌아서 한쪽이 실패해도 다른 쪽은 나감
+        import os, subprocess, sys
+        sys.stdout.flush()
+        try:
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'deadline_alert.py')], timeout=120)
+        except Exception as e:
+            print('❌ 다가오는 날짜 알림:', type(e).__name__)

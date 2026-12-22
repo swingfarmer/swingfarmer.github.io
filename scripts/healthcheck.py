@@ -95,6 +95,9 @@ TARGETS = [
     # 매크로
     ("data/macro/sector_etf.json",         "매크로 비교",       "weekday", 0),
 ]
+# (172) 다가오는 날짜 알림 — 매일 09:00 세금 알림 뒤에 같이 돎(보낼 게 없어도 다시 씀). 첫 파일이 12/23 09:00에 생겨서 그날부터 봄
+if time.strftime('%Y-%m-%d') >= '2026-12-23':
+    TARGETS.append(("~/sf_state/deadline_alert.json", "다가오는 날짜 알림", "daily", 0))
 
 # 중복 제거
 seen = set()
@@ -334,7 +337,7 @@ def check_memory():
 import hashlib
 HASH_STATE = os.path.expanduser("~/.sf_healthcheck_state.json")
 HASH_DAYS = 3
-HASH_SKIP = {"data/bond/ust_list.json"}          # 월말 기준 목록이라 한 달 내내 같음
+HASH_SKIP = {"data/bond/ust_list.json", "~/sf_state/deadline_alert.json"}          # 월말 기준 목록이라 한 달 내내 같음
 VOLATILE_KEYS = {"updated", "generated", "last_updated", "checked_at", "updated_at", "fetched_at", "ts"}
 
 def load_hash_state():
