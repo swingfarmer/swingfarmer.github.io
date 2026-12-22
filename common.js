@@ -492,12 +492,26 @@ window.sfApiFetch = function(url, opts) {
   // ---------- 3-2. 넘치는 표 가로 스크롤 (078) ----------
   // 표가 화면보다 넓은데 가로 스크롤 영역이 없으면 표만 감싸서 스크롤되게 함 (주로 모바일).
   // 실제로 넘칠 때만 동작하고, 이미 스크롤되는 상자 안에 있으면 건드리지 않음.
+  // (171) 폰에서 글이 긴 칸이 좁게 눌려 9줄 넘게 길어지면 표를 넓혀(560px 이상) 옆으로 밀어 보게 함 (PC에서는 안 돎)
+  function widenTallTable(tb) {
+    if (tb.sfWide || tb.style.minWidth || getComputedStyle(tb).display !== 'table') return;
+    var rows = tb.rows, n = Math.min(rows.length, 40);
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < rows[r].cells.length; c++) {
+        var cell = rows[r].cells[c];
+        if (cell.offsetHeight < 150 || cell.offsetWidth > 180 || cell.textContent.trim().length < 15) continue;
+        var cs = getComputedStyle(cell), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5;
+        if (cell.offsetHeight / lh >= 9) { tb.sfWide = true; tb.style.minWidth = Math.max(560, tb.offsetWidth + 260) + 'px'; return; }
+      }
+    }
+  }
   function fixTableOverflow() {
     var tables = document.querySelectorAll('table');
     for (var i = 0; i < tables.length; i++) {
       var tb = tables[i], par = tb.parentElement;
       if (!par || par.classList.contains('sf-table-scroll') || tb.closest('#sf-header, .sf-no-scroll-wrap')) continue;
       if (tb.offsetParent === null) continue;                 // 숨겨진 탭 안의 표는 보일 때 다시 검사
+      if (window.innerWidth <= 600) widenTallTable(tb);
       if (tb.scrollWidth <= par.clientWidth + 1) continue;    // 안 넘침
       var el = par, scrolls = false;
       for (var d = 0; el && d < 4 && el !== document.body; d++, el = el.parentElement) {
