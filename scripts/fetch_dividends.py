@@ -326,6 +326,15 @@ def main():
         'stocks': results,
     }
 
+    # (171) 크론으로 돌리게 되면서: DART 한도·장애로 크게 줄면 저장 안 함(기존 파일 보호)
+    try:
+        with open(OUTPUT_FILE, encoding='utf-8') as f:
+            old = json.load(f)['stats']['dividend_stocks']
+    except Exception:
+        old = 0
+    if old and div_count < old * 0.8:
+        print(f'❌ 배당 종목 {div_count}개 < 기존 {old}개의 80% — 저장 안 함'); sys.exit(1)
+
     os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
     with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:
         json.dump(output, f, ensure_ascii=False, indent=1)

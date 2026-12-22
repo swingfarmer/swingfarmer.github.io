@@ -1737,5 +1737,239 @@ def vm_log():
     resp.headers['Cache-Control'] = 'no-store'
     return resp
 
+# ══ (171) DB·자료 한눈에 — /status/ 「🗃 DB·자료」 탭. 관리자만, 읽기만(SELECT 전용, 이름은 DB 목록에 있는 것만, 한 번에 100줄) ══
+#   GET /api/db                                   표 목록(통계 줄 수·용량·칸 이름) + 한도 대비 용량
+#   GET /api/db?t=표&what=last                     그 표의 마지막 날짜 (10분 기억)
+#   GET /api/db?t=표&col=칸&q=값&from=&to=&page=0   최근 줄부터 100줄. q: 글자는 「들어 있음」, 숫자·날짜는 「같음」
+#   GET /api/db?what=files / &dir=폴더             VM에 파일로 쌓는 자료(공개 data · sf-private data · 준실시간) 폴더별 요약 / 파일 목록
+#   GET /api/db?what=file&dir=폴더&f=파일           csv 끝 60줄
+DB_NAME_OK = _re.compile(r'^[A-Z][A-Z0-9_]{1,60}$')
+DB_DATE_FIRST = ('TRADE_DATE', 'PRICE_DATE', 'RATE_DATE', 'SIGNAL_DATE', 'BASE_DATE', 'GOLD_DATE', 'DEAL_DATE', 'UPDATED_AT', 'CREATED_AT')
+DB_PAGE = 100
+_db_cache = {}
+
+
+def _db_schema(cur):
+    """{표: [(칸, 형식)…]} — 10분 기억. 여기 있는 이름만 SQL에 들어감"""
+    c = _db_cache.get('schema')
+    if c and time.time() - c[0] < 600:
+        return c[1]
+    cur.execute("""SELECT c.table_name, c.column_name, c.data_type FROM user_tab_columns c
+                   JOIN user_tables t ON t.table_name = c.table_name ORDER BY c.table_name, c.column_id""")
+    d = {}
+    for t, col, ty in cur.fetchall():
+        if DB_NAME_OK.match(t) and _re.match(r'^[A-Z][A-Z0-9_$#]*$', col) and not t.startswith(('DBTOOLS', 'SYS_')):
+            d.setdefault(t, []).append((col, ty.split('(')[0]))
+    _db_cache['schema'] = (time.time(), d)
+    return d
+
+
+def _db_datecol(cols):
+    """줄을 최근 순으로 세울 칸 (표현식, 이름, 형식)"""
+    names = {c: ty for c, ty in cols}
+    if 'DEAL_YEAR' in names and 'DEAL_MONTH' in names and 'DEAL_DAY' in names:      # 실거래가 — 연·월·일이 나뉘어 있음
+        return 'TO_NUMBER(deal_year)*10000+TO_NUMBER(deal_month)*100+TO_NUMBER(deal_day)', '거래일', 'YMD'
+    for c in DB_DATE_FIRST:
+        if c in names:
+            return c, c, names[c]
+    for c, ty in cols:
+        if ty in ('DATE', 'TIMESTAMP') or c.endswith('_DATE'):
+            return c, c, ty
+    return None
+
+
+def _db_cell(v):
+    if v is None:
+        return None
+    if hasattr(v, 'read'):
+        v = v.read(1, 300) if not isinstance(v, bytes) else v
+    if isinstance(v, bytes):
+        return '(파일)'
+    if isinstance(v, datetime):
+        return v.strftime('%Y-%m-%d') if (v.hour, v.minute, v.second) == (0, 0, 0) else v.strftime('%Y-%m-%d %H:%M')
+    if isinstance(v, (int, float)):
+        return v
+    v = str(v)
+    return v if len(v) <= 300 else v[:300] + '…'
+
+
+def _db_ymd(v):
+    return f'{v // 10000}-{v // 100 % 100:02d}-{v % 100:02d}'
+
+
+def _data_dirs():
+    h = os.path.expanduser('~')
+    return {'공개': os.path.join(h, 'swingfarmer.github.io', 'data'), '비공개': os.path.join(h, 'sf-private', 'data'), '준실시간': SF_LIVE}
+
+
+def _data_dir(key):
+    """'비공개/flow' → 실제 폴더 (정해진 세 곳 밖이면 None)"""
+    top, _, sub = key.partition('/')
+    base = _data_dirs().get(top)
+    if not base:
+        return None
+    base = os.path.realpath(base); full = os.path.realpath(os.path.join(base, sub))
+    return full if (full == base or full.startswith(base + os.sep)) and os.path.isdir(full) else None
+
+
+@app.route('/api/db')
+@require_admin_read
+def db_view():
+    what = request.args.get('what') or ''
+    if what in ('files', 'file'):
+        out = _db_files(what)
+    else:
+        try:
+            out = _db_tables(what)
+        except oracledb.Error as e:
+            m = str(e)
+            slow = 'DPY-4024' in m or 'DPI-1067' in m or 'ORA-03136' in m
+            out = ({'error': '시간이 너무 걸려 멈췄음 — 조건을 넣어 좁혀 주세요.' if slow else 'DB 오류: ' + m.split(chr(10))[0][:200]}, 504 if slow else 500)
+    if isinstance(out, tuple):
+        return jsonify(out[0]), out[1]
+    resp = jsonify(out)
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+def _db_tables(what):
+    conn = get_conn()
+    try:
+        conn.call_timeout = 20000                     # 한 번 물을 때 20초까지 — 큰 표를 통째로 읽다 VM이 묶이지 않게
+        cur = conn.cursor()
+        sch = _db_schema(cur)
+        t = (request.args.get('t') or '').upper()
+        if not t:
+            cur.execute("""SELECT t.table_name, t.num_rows, TO_CHAR(t.last_analyzed, 'YYYY-MM-DD') FROM user_tables t""")
+            st = {r[0]: r for r in cur.fetchall()}
+            mb = {}
+            cur.execute("""SELECT NVL(i.table_name, s.segment_name), SUM(s.bytes)/1048576 FROM user_segments s
+                           LEFT JOIN user_indexes i ON i.index_name = s.segment_name GROUP BY NVL(i.table_name, s.segment_name)""")
+            for n, v in cur.fetchall():
+                mb[n] = float(v or 0)
+            cap = None
+            try:
+                cur.execute("SELECT SUM(bytes)/1048576 FROM dba_data_files WHERE tablespace_name <> 'SAMPLESCHEMA'")
+                cap = float(cur.fetchone()[0] or 0)
+            except oracledb.Error:
+                pass
+            return {'tables': [{'t': n, 'rows': st.get(n, (n, None, None))[1], 'stat': st.get(n, (n, None, None))[2], 'mb': round(mb.get(n, 0), 1),
+                                'cols': [c for c, _ in cols], 'date': (_db_datecol(cols) or (None, None))[1]} for n, cols in sch.items()],
+                    'cap_mb': round(cap) if cap else None, 'limit_mb': 20480}
+        if t not in sch:
+            return {'error': '없는 표'}, 404
+        cols = sch[t]; types = dict(cols); dc = _db_datecol(cols)
+        if what == 'last':
+            c = _db_cache.get('last:' + t)
+            if c and time.time() - c[0] < 600:
+                return {'t': t, 'last': c[1]}
+            last = None
+            if dc:
+                cur.execute(f'SELECT MAX({dc[0]}) FROM "{t}"')
+                v = cur.fetchone()[0]
+                last = _db_ymd(int(v)) if v is not None and dc[2] == 'YMD' else _db_cell(v)
+            _db_cache['last:' + t] = (time.time(), last)
+            return {'t': t, 'last': last}
+        where, bind = [], {}
+        col = (request.args.get('col') or '').upper(); q = (request.args.get('q') or '').strip()[:60]
+        if q:
+            if col not in types:
+                return {'error': '없는 칸'}, 400
+            ty = types[col]
+            if ty in ('NUMBER', 'FLOAT'):
+                try:
+                    bind['q'] = float(q.replace(',', ''))
+                except ValueError:
+                    return {'error': f'{col}은 숫자 칸 — 숫자를 넣어 주세요.'}, 400
+                where.append(f'{col} = :q')
+            elif ty in ('DATE', 'TIMESTAMP'):
+                try:
+                    bind['q'] = datetime.strptime(q[:10], '%Y-%m-%d')
+                except ValueError:
+                    return {'error': '날짜는 2026-12-22처럼 넣어 주세요.'}, 400
+                where.append(f'TRUNC({col}) = :q')
+            elif ty in ('BLOB', 'RAW', 'LONG'):
+                return {'error': '찾을 수 없는 칸'}, 400
+            else:
+                bind['q'] = q
+                where.append(f"UPPER({col}) LIKE '%'||UPPER(:q)||'%'")
+        for k, op in (('from', '>='), ('to', '<=')):
+            v = (request.args.get(k) or '').strip()
+            if v and dc:
+                try:
+                    d = datetime.strptime(v[:10], '%Y-%m-%d')
+                except ValueError:
+                    return {'error': '날짜는 2026-12-22처럼 넣어 주세요.'}, 400
+                b = 'd_' + k
+                if dc[2] == 'YMD':
+                    bind[b] = d.year * 10000 + d.month * 100 + d.day; where.append(f'{dc[0]} {op} :{b}')
+                elif dc[2] in ('DATE', 'TIMESTAMP'):
+                    bind[b] = d; where.append(f'{dc[0]} >= :{b}' if k == 'from' else f'{dc[0]} < :{b} + 1')
+                else:
+                    bind[b] = v[:10]; where.append(f'{dc[0]} {op} :{b}')
+        try:
+            page = max(0, min(1000, int(request.args.get('page', 0))))
+        except ValueError:
+            page = 0
+        sel = ', '.join(c for c, ty in cols if ty not in ('BLOB', 'RAW', 'LONG'))
+        sql = f'SELECT {sel} FROM "{t}"' + (' WHERE ' + ' AND '.join(where) if where else '') + (f' ORDER BY {dc[0]} DESC NULLS LAST' if dc else '') + \
+              f' OFFSET {page * DB_PAGE} ROWS FETCH NEXT {DB_PAGE + 1} ROWS ONLY'
+        cur.execute(sql, bind)
+        head = [c[0] for c in cur.description]
+        rows = [[_db_cell(v) for v in r] for r in cur.fetchall()]
+        return {'t': t, 'cols': head, 'types': [types.get(c) for c in head], 'rows': rows[:DB_PAGE], 'more': len(rows) > DB_PAGE, 'page': page}
+    finally:
+        conn.close()
+
+
+def _db_files(what):
+    key = request.args.get('dir') or ''
+    if not key:                                       # 폴더별 요약
+        out = []
+        for top, base in _data_dirs().items():
+            base = os.path.realpath(base)
+            for root, ds, fs in os.walk(base):
+                ds[:] = sorted(d for d in ds if not d.startswith('.'))
+                fs = [f for f in fs if not f.startswith('.') and not f.endswith('.tmp')]
+                if not fs:
+                    continue
+                sts = [os.stat(os.path.join(root, f)) for f in fs if os.path.isfile(os.path.join(root, f))]
+                if not sts:
+                    continue
+                rel = os.path.relpath(root, base)
+                title = ''
+                try:
+                    with open(os.path.join(root, 'README.md'), encoding='utf-8') as fp:
+                        title = _re.sub(r'^#+\s*(data/\S+\s*[—-]+\s*)?', '', fp.readline().strip())[:60]
+                except OSError:
+                    pass
+                out.append({'dir': top + ('' if rel == '.' else '/' + rel), 'title': title, 'n': len(sts), 'kb': round(sum(x.st_size for x in sts) / 1024),
+                            'mtime': datetime.fromtimestamp(max(x.st_mtime for x in sts)).strftime('%Y-%m-%d %H:%M')})
+        return {'dirs': out}
+    full = _data_dir(key)
+    if not full:
+        return {'error': '없는 폴더'}, 404
+    if what == 'files':
+        fs = []
+        for f in sorted(os.listdir(full)):
+            p = os.path.join(full, f)
+            if os.path.isfile(p) and not f.startswith('.') and not f.endswith('.tmp'):
+                st = os.stat(p)
+                fs.append({'f': f, 'kb': round(st.st_size / 1024, 1), 'mtime': datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M')})
+        return {'dir': key, 'files': fs[:3000]}
+    f = request.args.get('f') or ''
+    p = os.path.realpath(os.path.join(full, f))
+    if os.path.dirname(p) != full or not os.path.isfile(p) or not p.endswith('.csv'):
+        return {'error': 'csv만 볼 수 있음'}, 404
+    import csv as _csv, collections
+    with open(p, encoding='utf-8-sig', errors='replace', newline='') as fp:
+        rd = _csv.reader(fp)
+        head = next(rd, [])
+        tail, n = collections.deque(maxlen=60), 0
+        for r in rd:
+            tail.append([c[:200] for c in r]); n += 1
+    return {'dir': key, 'f': f, 'cols': head, 'rows': list(tail)[::-1], 'n': n}
+
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=False)

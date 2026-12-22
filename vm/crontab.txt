@@ -27,6 +27,10 @@
 2,17,32,47 9-15 * * 1-5 cd ~/swingfarmer.github.io && python3 scripts/export_watch_prices.py >> ~/logs/export_watch_prices.log 2>&1
 # 관심 종목 시세 — 그날 종가 저장 평일 15:41 (152: 장중 1분 수집이 15:40에 끝난 바로 뒤. 🔒 리서치 노트 그래프(research/live-path.js)가 그날 종가를 21:10 대신 이때부터 그림. 15:47 실행은 값이 같으면 그냥 넘어감)
 41 15 * * 1-5 cd ~/swingfarmer.github.io && python3 scripts/export_watch_prices.py >> ~/logs/export_watch_prices.log 2>&1
+# [봇1] 관심 종목 공시 알림(DART) — 평일 07:03~18:53 10분마다. 잠정실적·계약·자사주·증자·소송·배당 등은 바로, 나머지는 19:10에 묶어서 (171)
+#   종목 = sf-private data/live/watch.json(codes + disclosure_extra) + /today/ ⭐ 매수 관심
+3-53/10 7-18 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/dart_alert.py >> ~/logs/dart_alert.log 2>&1
+10 19 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/dart_alert.py --digest >> ~/logs/dart_alert.log 2>&1
 # 공개 레포 자동 받기 — 2분마다 홀수 분(:01·:03…, 짝수 분 정각·auto_push 08:04·21:10 피함, 116에서 5분→2분). GitHub에 새 커밋이 있을 때만 pull(Claude가 직접 push → 사용자 git pull 생략). 받은 시각만 로그에 남음 (116)
 1-59/2 * * * * cd ~/swingfarmer.github.io && git fetch -q origin main && (git merge-base --is-ancestor origin/main HEAD || { date '+\%F \%T'; git pull -q --rebase --autostash; }) >> ~/logs/pub_pull.log 2>&1
 
@@ -212,6 +216,8 @@
 40 16 28-31 * * [ "$(date -d tomorrow +\%m)" != "$(date +\%m)" ] && . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/quarter_candle.py >> ~/logs/quarter_candle.log 2>&1
 # DART 재무 — 연간 — 4/5 09:00
 0 9 5 4 * . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_dart.py --period annual >> ~/cron.log 2>&1
+# 배당 캘린더(DART 배당, 최근 3년) → data/dividends.json — 4/10 09:00 (171: 손으로 돌리던 것. 사업보고서 마감 뒤, 재무 4/5와 날짜 띄움 — DART 하루 2만 건 중 약 2,300건)
+0 9 10 4 * . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_dividends.py --years 3 >> ~/logs/fetch_dividends.log 2>&1
 # DART 재무 — 1분기 — 5/20 09:00
 0 9 20 5 * . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_dart.py --period q1 >> ~/cron.log 2>&1
 # DART 재무 — 2분기 — 8/20 09:00

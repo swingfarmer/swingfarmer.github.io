@@ -60,6 +60,7 @@ footer{text-align:center;margin-top:40px;color:#999;font-size:12px}
 </style>
 
 <script src="/sf-fmt.js?v=4"></script>
+<script src="/sf-yearly.js?v=1"></script>
 <link rel="stylesheet" href="/auth-guard.css?v=4">
 <script type="module" src="/auth-guard.js?v=8"></script>
 </head>
@@ -388,7 +389,7 @@ new Chart(document.getElementById('drawdownChart'), {
 
 // 표 렌더링
 const tbody = document.getElementById('drawdownTbody');
-tbody.innerHTML = drawdownData.map((d, i) => {
+function renderDrawdown() { tbody.innerHTML = drawdownData.map((d, i) => {
   const cell = v => v === null
     ? '<td style="padding:7px 8px;text-align:center;color:#ccc;border-bottom:1px solid #eee">-</td>'
     : `<td style="padding:7px 8px;text-align:center;color:#dc2626;font-weight:600;border-bottom:1px solid #eee">${v}%</td>`;
@@ -398,6 +399,8 @@ tbody.innerHTML = drawdownData.map((d, i) => {
     ${cell(d.sp)}${cell(d.nasdaq)}${cell(d.kospi)}
   </tr>`;
 }).join('');
+}
+renderDrawdown();
 
 // === 연간 수익률 데이터 (연말 종가 기준, 가격 수익률) ===
 const returnData = [
@@ -457,7 +460,7 @@ new Chart(document.getElementById('returnChart'), {
 
 // 수익률 표 렌더링
 const rtbody = document.getElementById('returnTbody');
-rtbody.innerHTML = returnData.map((d, i) => {
+function renderReturn() { rtbody.innerHTML = returnData.map((d, i) => {
   const cell = v => {
     const color = v >= 0 ? '#10b981' : '#dc2626';
     const sign = v > 0 ? '+' : '';
@@ -469,6 +472,24 @@ rtbody.innerHTML = returnData.map((d, i) => {
     ${cell(d.sp)}${cell(d.nasdaq)}${cell(d.kospi)}
   </tr>`;
 }).join('');
+}
+renderReturn();
+
+// (171) 끝난 해는 사이트 종가 기록에서 저절로 추가 (수익률·낙폭 둘 다)
+sfYearly(returnData[returnData.length - 1].year, ['GSPC', 'IXIC', 'KS11']).then(rows => {
+  if (!rows.length) return;
+  rows.forEach(r => {
+    returnData.push({ year: r.year, sp: r.GSPC.ret, nasdaq: r.IXIC.ret, kospi: r.KS11.ret });
+    drawdownData.push({ year: r.year, sp: Math.round(r.GSPC.mdd), nasdaq: Math.round(r.IXIC.mdd), kospi: Math.round(r.KS11.mdd) });
+  });
+  renderDrawdown(); renderReturn();
+  [['drawdownChart', drawdownData], ['returnChart', returnData]].forEach(([id, D]) => {
+    const c = Chart.getChart(id); if (!c) return;
+    c.data.labels = D.map(d => d.year);
+    ['sp', 'nasdaq', 'kospi'].forEach((k, i) => { c.data.datasets[i].data = D.map(d => d[k]); });
+    c.update();
+  });
+}).catch(() => {});
 </script>
 
 <script src="/common.js?v=30"></script>

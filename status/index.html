@@ -15,7 +15,8 @@ body.sf-dark .status-table td{border-bottom-color:#2c333f!important}
 body.sf-dark .cycle-tag{background-color:#232a35!important}
 </style>
 <style>
-:root { --sf-max-w: 800px; }
+:root { --sf-max-w: 1000px; }
+body { max-width: 1000px; margin: 0 auto; padding: 20px; }
 .summary-bar {
   display:flex; gap:16px; flex-wrap:wrap; margin-bottom:24px;
   padding:16px 20px; border-radius:12px;
@@ -70,8 +71,39 @@ body.sf-dark .summary-bar { background:#1e242e; }
   .status-table th, .status-table td { padding:6px 6px; }
   .hide-mobile { display:none; }
 }
-/* (098) 다크 — 라이트용 밝은 배경이 그대로 남던 것 */
-body.sf-dark #btnHistory[style*="--sf-surface"]{background:#1e242e!important;color:#c2c2c2!important}
+/* (171) 🗃 DB·자료 탭 */
+.dbv-cap { font-size:13px; margin-bottom:14px; }
+.dbv-bar { height:8px; border-radius:4px; background:color-mix(in srgb, var(--sf-border) 60%, var(--sf-surface)); overflow:hidden; margin-top:6px; }
+.dbv-bar i { display:block; height:100%; background:var(--sf-brand); }
+.dbv h2 { font-size:15px; margin:22px 0 4px; }
+.dbv .note { font-size:12px; color:var(--sf-text-dim); margin:0 0 10px; }
+.dbv tr.pick { cursor:pointer; }
+.dbv tr.on td { background:color-mix(in srgb, var(--sf-brand) 10%, var(--sf-surface)); }
+.dbv .sub { font-size:11px; color:var(--sf-text-dim); font-family:monospace; }
+.dbv-box { margin:14px 0; padding:14px; border:1px solid var(--sf-border); border-radius:10px; background:var(--sf-surface); }
+.dbv-box .head { display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:700; font-size:14px; margin-bottom:10px; }
+.dbv-form { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; align-items:center; font-size:12.5px; }
+.dbv-form input, .dbv-form select { width:auto; padding:6px 8px; font-size:13px; border:1px solid var(--sf-border); border-radius:6px; background:var(--sf-surface); color:var(--sf-text); }
+.dbv-form input[type=text] { width:150px; }
+.dbv-btn { padding:6px 12px; font-size:12.5px; border:1px solid var(--sf-border); border-radius:6px; background:var(--sf-surface); color:var(--sf-text); cursor:pointer; }
+.dbv-btn.go { background:var(--sf-brand); color:#fff; border-color:var(--sf-brand); }
+.dbv-btn:disabled { opacity:.4; cursor:default; }
+.dbv-rows { max-height:520px; overflow:auto; border:1px solid var(--sf-border); border-radius:6px; }
+.dbv-rows table { width:max-content; min-width:100%; border-collapse:collapse; font-size:12px; }
+.dbv-rows th { position:sticky; top:0; z-index:2; background:var(--sf-bg); text-align:left; padding:6px 9px; font-size:11px; white-space:nowrap; border-bottom:1px solid var(--sf-border); }
+.dbv-rows td { padding:5px 9px; border-bottom:1px solid var(--sf-border); white-space:nowrap; max-width:320px; overflow:hidden; text-overflow:ellipsis; }
+.dbv-rows th.n { text-align:right; }
+.dbv-rows td.n { text-align:right; font-variant-numeric:tabular-nums; }
+.dbv-files { display:flex; flex-wrap:wrap; gap:6px; max-height:240px; overflow:auto; }
+.dbv-err { color:#dc2626; font-size:13px; padding:10px 0; }
+body.sf-dark .dbv-err { color:#f87171; }
+body.sf-dark .dbv-rows th { background:#1a2433!important; }
+body.sf-dark .dbv-box { background:#1e242e; border-color:#2c333f; }
+body.sf-dark .dbv-rows, body.sf-dark .dbv-rows td { border-color:#2c333f; }
+body.sf-dark .dbv-rows td { background:#1e242e; }
+body.sf-dark .dbv-rows tr:nth-child(2n) td { background:#232a35; }
+body.sf-dark .dbv-btn:not(.go) { background:#26303d; color:#dedede; border-color:#3a4350; }
+body.sf-dark .dbv tr.on td { background:#26364d!important; }
 </style>
 
 <script src="/sf-fmt.js?v=4"></script>
@@ -90,9 +122,10 @@ body.sf-dark #btnHistory[style*="--sf-surface"]{background:#1e242e!important;col
 <h1>🔧 시스템 상태</h1>
 <p class="desc">데이터 수집 파이프라인 상태 모니터링 — 매일 21:30 자동 체크</p>
 
-<div style="display:flex;gap:8px;margin-bottom:20px;">
-  <button id="btnCurrent" onclick="showTab('current')" style="padding:8px 16px;border:1px solid var(--sf-border);border-radius:6px;background:var(--sf-brand);color:#fff;font-weight:600;font-size:13px;cursor:pointer;font-family:var(--sf-font);">현재 상태</button>
-  <button id="btnHistory" onclick="showTab('history')" style="padding:8px 16px;border:1px solid var(--sf-border);border-radius:6px;background:var(--sf-surface);color:var(--sf-text-dim);font-weight:600;font-size:13px;cursor:pointer;font-family:var(--sf-font);">일자별 히스토리</button>
+<div class="tabs">
+  <button class="tab active" data-tab="current" onclick="showTab('current')">수집 상태</button>
+  <button class="tab" data-tab="history" onclick="showTab('history')">히스토리</button>
+  <button class="tab" data-tab="db" onclick="showTab('db')">🗃 DB·자료</button>
 </div>
 
 <div id="tabCurrent">
@@ -134,17 +167,32 @@ body.sf-dark #btnHistory[style*="--sf-surface"]{background:#1e242e!important;col
   </div>
 </div>
 
+<div id="tabDb" class="dbv" style="display:none">
+  <p class="note">VM의 오라클 DB와 파일로 쌓는 자료를 로그인한 관리자만 봅니다. <b>보기만</b> 되고 고치거나 지우는 기능은 없습니다. 줄을 누르면 아래에 내용이 열립니다.</p>
+  <div id="dbvCap" class="dbv-cap"></div>
+  <h2>오라클 DB 표</h2>
+  <p class="note">줄 수는 DB가 며칠에 한 번 세어 둔 대략 값입니다. 「마지막」은 표 안에서 가장 최근 날짜입니다.</p>
+  <div id="dbvTables" class="loading">DB 목록 읽는 중…</div>
+  <div id="dbvDetail"></div>
+  <h2>파일로 쌓는 자료</h2>
+  <p class="note">수급·신용·대차·종목 숫자는 DB가 아니라 파일입니다. 폴더를 누르고 파일을 고르면 csv는 최근 60줄이 보입니다.</p>
+  <div id="dbvDirs" class="loading">파일 목록 읽는 중…</div>
+  <div id="dbvFile"></div>
+</div>
+
 <script src="/common.js?v=30"></script>
 <script>
 function showTab(name) {
-  document.getElementById('tabCurrent').style.display = name === 'current' ? '' : 'none';
-  document.getElementById('tabHistory').style.display = name === 'history' ? '' : 'none';
-  document.getElementById('btnCurrent').style.background = name === 'current' ? 'var(--sf-brand)' : 'var(--sf-surface)';
-  document.getElementById('btnCurrent').style.color = name === 'current' ? '#fff' : 'var(--sf-text-dim)';
-  document.getElementById('btnHistory').style.background = name === 'history' ? 'var(--sf-brand)' : 'var(--sf-surface)';
-  document.getElementById('btnHistory').style.color = name === 'history' ? '#fff' : 'var(--sf-text-dim)';
+  ['current', 'history', 'db'].forEach(function(n){
+    document.getElementById('tab' + n.charAt(0).toUpperCase() + n.slice(1)).style.display = n === name ? '' : 'none';
+    document.querySelector('.tab[data-tab="' + n + '"]').classList.toggle('active', n === name);
+  });
   if (name === 'history' && !window._histLoaded) loadHistory();
+  if (name === 'db' && window.dbOpen) window.dbOpen();
 }
+function tabFromHash() { var h = location.hash.slice(1); if (h === 'history' || h === 'db') showTab(h); }
+window.addEventListener('hashchange', tabFromHash);
+window.addEventListener('DOMContentLoaded', tabFromHash);
 
 function loadHistory() {
   fetch('/data/status_history.json?t=' + Date.now())
@@ -238,6 +286,153 @@ function render(d) {
   body.innerHTML = html;
 }
 
+})();
+</script>
+
+<script>
+/* (171) 🗃 DB·자료 — api_server /api/db (관리자·읽기 전용) */
+(function(){
+'use strict';
+var API = 'https://swingfarmer.duckdns.org/api/db', $ = function(i){ return document.getElementById(i); };
+var T_DESC = {
+  DAILY_PRICES:'국내 주식·지수·ETF 일봉', PERIOD_PRICES:'국내 주봉·월봉', US_DAILY_PRICES:'미국 주식 일봉(차트에 넣은 종목)', SECTOR_PRICES:'업종지수 일봉',
+  REAL_ESTATE:'실거래가(아파트·오피스텔·상업용)', EXCHANGE_RATES:'환율(수출입은행)', INTEREST_RATES:'금리(한국은행)', GOLD_PRICES:'금시세',
+  OIL_INTL_PRICES:'국제유가(오피넷 — 약관상 화면으로만)', FUTURES_INVESTOR:'선물 투자자별', MA_SIGNALS:'이평선 시그널 기록',
+  POSTS:'커뮤니티 글', COMMENTS:'커뮤니티 댓글', CATEGORIES:'커뮤니티 분류', ATTACHMENTS:'첨부 파일 목록', NOTES:'투자 메모', NOTE_CATEGORIES:'투자 메모 분류', USER_SETTINGS:'화면 설정(관심 부동산 등)' };
+var D_DESC = {
+  '공개':'지표·환율·배당 등 요약', '공개/bond':'미국채·국채 금리', '공개/dashboard':'대시보드(풋콜·증시자금·분기봉)', '공개/kr':'분기·연간 재무제표(DART)', '공개/kr/etf':'국내 ETF', '공개/kr/momentum':'모멘텀',
+  '공개/kr/momentum/hist/monthly':'모멘텀 월간 지난 기록', '공개/kr/momentum/hist/weekly':'모멘텀 주간 지난 기록', '공개/kr/prices':'날짜별 종가', '공개/kr/screener':'스크리너', '공개/kr/weekly_ma':'5주선', '공개/krx':'KRX 투자자·업종·시총 순위', '공개/krx/hist':'KRX 날짜별 기록',
+  '공개/macro':'매크로 비교·금리차·월별 거시', '공개/us':'미국 지수 종목', '공개/wealth':'가계자산 정부 통계',
+  '비공개/broker_track':'증권사 적중 기록', '비공개/credit':'종목별 신용잔고', '비공개/divergence':'이격도 자료', '비공개/flow':'종목별 투자자 수급', '비공개/flow_long':'종목별 수급 긴 과거',
+ '비공개/lending':'관심 종목 대차잔고', '비공개/live':'관심 종목 시세·공시 기록',
+  '비공개/ma_signal':'이평선 시그널', '비공개/macro':'국제수지', '비공개/quarter_candle':'분기봉', '비공개/raw':'리서치 원자료', '비공개/raw/hh_survey':'가계금융복지조사 원본', '비공개/raw/nbs':'국민대차대조표 원본', '비공개/shoot':'슈팅 패턴 결과', '준실시간':'장중 시세(VM 안에만)' };
+function esc(v){ return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+var titles = {};
+function dname(d, t){ if (t) titles[d] = t.replace(/\s*추적 데이터.*$/, ''); return D_DESC[d] || titles[d] || d; }      // 종목 폴더 이름은 그 폴더 README 첫 줄에서
+function size(kb){ return kb >= 1024 ? sfNum(kb / 1024, 1) + ' MB' : sfNum(kb) + ' KB'; }
+function fail(el, e){ el.className = ''; el.innerHTML = '<div class="dbv-err">⚠ ' + esc(e.message || e) + '</div>'; }
+
+function get(q){
+  var a = window._sfAuth;
+  var ready = a && a.authStateReady ? a.authStateReady() : Promise.resolve();
+  return ready.then(function(){
+    var u = window._sfAuth && window._sfAuth.currentUser;
+    if (!u) throw new Error('로그인하면 보입니다.');
+    return u.getIdToken();
+  }).then(function(t){ return fetch(API + '?' + new URLSearchParams(q), { headers: { Authorization: 'Bearer ' + t } }); })
+    .then(function(r){ return r.json().catch(function(){ throw new Error('서버 응답 오류 (' + r.status + ')'); }).then(function(d){ if (!r.ok) throw new Error(d.error || '오류 ' + r.status); return d; }); });
+}
+
+/* 종목 이름 ↔ 코드 */
+var names = {}, codes = {};
+var namesP = null;
+function loadNames(){
+  if (!namesP) namesP = Promise.all(['kospi200_list', 'kosdaq_list', 'kospi_mid_list'].map(function(f){
+    return fetch('/scripts/' + f + '.csv').then(function(r){ return r.ok ? r.text() : ''; }).catch(function(){ return ''; });
+  })).then(function(ts){ ts.join('\n').split('\n').forEach(function(l){ var p = l.split(','); if (/^[0-9][0-9A-Z]{5}$/.test(p[0])) { names[p[0]] = p[1]; codes[(p[1] || '').replace(/\s/g, '').toUpperCase()] = p[0]; } }); });
+  return namesP;
+}
+
+function grid(cols, rows, types){
+  var num = cols.map(function(c, i){ return types ? types[i] === 'NUMBER' || types[i] === 'FLOAT' : rows.length > 0 && rows.every(function(r){ return !r[i] || /^-?[\d,.]+%?$/.test(r[i]); }); });
+  return '<div class="dbv-rows"><table class="sf-no-stick"><thead><tr>' + cols.map(function(c, i){ return '<th' + (num[i] ? ' class="n"' : '') + '>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    (rows.length ? rows.map(function(r){ return '<tr>' + cols.map(function(c, i){
+      var v = r[i], t = esc(v);
+      if (/^(STOCK_CODE|종목코드)$/.test(c) && names[v]) t += ' <span class="sub">' + esc(names[v]) + '</span>';
+      return '<td' + (num[i] ? ' class="n"' : '') + (String(v || '').length > 40 ? ' title="' + t + '"' : '') + '>' + (v == null || v === '' ? '<span class="sub">-</span>' : t) + '</td>'; }).join('') + '</tr>'; }).join('')
+      : '<tr><td colspan="' + cols.length + '">맞는 줄이 없습니다.</td></tr>') + '</tbody></table></div>';
+}
+
+/* ── DB 표 ── */
+var tabs = [], cur = null, seq = 0;
+function drawTables(){
+  $('dbvTables').className = '';
+  $('dbvTables').innerHTML = '<div class="table-scroll"><table class="status-table"><thead><tr><th>표</th><th class="num">줄 수(약)</th><th class="num">용량</th><th class="num">마지막</th></tr></thead><tbody>' +
+    tabs.map(function(t){ return '<tr class="pick" data-t="' + t.t + '"><td><strong>' + esc(T_DESC[t.t] || t.t) + '</strong><br><span class="sub">' + t.t + '</span></td><td class="num">' + (t.rows == null ? '-' : sfNum(t.rows)) + '</td><td class="num">' + (t.mb >= 1 ? sfNum(t.mb) : '1 미만') + ' MB</td><td class="num" id="dbvL_' + t.t + '">' + (t.date ? '…' : '-') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  $('dbvTables').querySelectorAll('tr.pick').forEach(function(tr){ tr.onclick = function(){ openTable(tr.dataset.t); }; });
+}
+function lastDates(){                       // 하나씩 차례로 — VM·DB에 한꺼번에 묻지 않게
+  var q = tabs.filter(function(t){ return t.date; }).slice().sort(function(a, b){ return a.mb - b.mb; });
+  (function next(){
+    var t = q.shift(); if (!t) return;
+    var put = function(v){ var e = $('dbvL_' + t.t); if (e) e.textContent = v; };
+    get({ t: t.t, what: 'last' }).then(function(d){ put(d.last ? String(d.last).slice(0, 10) : '-'); }, function(){ put('?'); }).then(next);
+  })();
+}
+function openTable(name){
+  var t = tabs.find(function(x){ return x.t === name; }); if (!t) return;
+  cur = { t: name, page: 0 };
+  $('dbvTables').querySelectorAll('tr.pick').forEach(function(tr){ tr.classList.toggle('on', tr.dataset.t === name); });
+  var opt = t.cols.map(function(c){ return '<option>' + c + '</option>'; }).join('');
+  $('dbvDetail').innerHTML = '<div class="dbv-box"><div class="head"><span>' + esc(T_DESC[name] || name) + ' <span class="sub">' + name + '</span></span><button class="dbv-btn" id="dbvX">닫기 ✕</button></div>' +
+    '<form class="dbv-form" id="dbvForm"><select id="dbvCol">' + opt + '</select><input type="text" id="dbvQ" placeholder="찾을 값" autocomplete="off">' +
+    (t.date ? '<span>기간</span><input type="date" id="dbvFrom"> ~ <input type="date" id="dbvTo">' : '') + '<button class="dbv-btn go" type="submit">찾기</button></form>' +
+    '<p class="note">글자 칸은 일부만 넣어도 찾고, 종목 칸은 이름(예: 대한항공)으로도 찾습니다. 숫자·날짜 칸은 똑같은 값만 찾습니다.</p><div id="dbvRows" class="loading">읽는 중…</div>' +
+    '<div class="dbv-form" style="margin:10px 0 0"><button class="dbv-btn" id="dbvPrev">◀ 이전</button><span id="dbvPg"></span><button class="dbv-btn" id="dbvNext">다음 ▶</button></div></div>';
+  if (t.cols.indexOf('STOCK_CODE') >= 0) $('dbvCol').value = 'STOCK_CODE'; else if (t.cols.indexOf('NAME') >= 0) $('dbvCol').value = 'NAME';
+  $('dbvX').onclick = function(){ $('dbvDetail').innerHTML = ''; cur = null; $('dbvTables').querySelectorAll('tr.on').forEach(function(x){ x.classList.remove('on'); }); };
+  $('dbvForm').onsubmit = function(e){ e.preventDefault(); cur.page = 0; loadRows(); };
+  $('dbvPrev').onclick = function(){ cur.page--; loadRows(); };
+  $('dbvNext').onclick = function(){ cur.page++; loadRows(); };
+  loadRows();
+  $('dbvDetail').scrollIntoView({ block: 'nearest' });
+}
+function loadRows(){
+  var me = ++seq, q = $('dbvQ').value.trim(), p = { t: cur.t, page: cur.page };
+  $('dbvPrev').disabled = $('dbvNext').disabled = true;
+  loadNames().then(function(){
+    if (q) { p.col = $('dbvCol').value; p.q = p.col === 'STOCK_CODE' && codes[q.replace(/\s/g, '').toUpperCase()] || q; }
+    if ($('dbvFrom') && $('dbvFrom').value) p.from = $('dbvFrom').value;
+    if ($('dbvTo') && $('dbvTo').value) p.to = $('dbvTo').value;
+    return get(p);
+  }).then(function(d){
+    if (me !== seq || !cur || !$('dbvRows')) return;
+    $('dbvRows').className = ''; $('dbvRows').innerHTML = grid(d.cols, d.rows, d.types);
+    $('dbvPg').textContent = d.rows.length ? (d.page * 100 + 1) + '~' + (d.page * 100 + d.rows.length) + '번째 줄 (최근 순)' : '';
+    $('dbvPrev').disabled = d.page <= 0; $('dbvNext').disabled = !d.more;
+  }).catch(function(e){ if (me === seq && $('dbvRows')) { fail($('dbvRows'), e); $('dbvPrev').disabled = cur.page <= 0; } });
+}
+
+/* ── 파일 ── */
+function openDir(dir){
+  $('dbvDirs').querySelectorAll('tr.pick').forEach(function(tr){ tr.classList.toggle('on', tr.dataset.d === dir); });
+  $('dbvFile').innerHTML = '<div class="dbv-box"><div class="head"><span>' + esc(dname(dir)) + ' <span class="sub">' + esc(dir) + '</span></span><button class="dbv-btn" id="dbvFX">닫기 ✕</button></div><div class="dbv-form"><input type="text" id="dbvFQ" placeholder="파일·종목 이름으로 거르기" style="width:220px"></div><div id="dbvFL" class="loading">읽는 중…</div><div id="dbvFV" style="margin-top:12px"></div></div>';
+  $('dbvFX').onclick = function(){ $('dbvFile').innerHTML = ''; $('dbvDirs').querySelectorAll('tr.on').forEach(function(x){ x.classList.remove('on'); }); };
+  Promise.all([get({ what: 'files', dir: dir }), loadNames()]).then(function(r){
+    var fs = r[0].files; if (!$('dbvFL')) return;
+    function nm(f){ var c = f.replace(/\.[a-z]+$/, ''); return names[c] ? ' ' + names[c] : ''; }
+    function draw(){
+      var q = $('dbvFQ').value.trim().toUpperCase();
+      var v = fs.filter(function(x){ return !q || (x.f + nm(x.f)).toUpperCase().indexOf(q) >= 0; });
+      $('dbvFL').className = 'dbv-files';
+      $('dbvFL').innerHTML = v.map(function(x){ var csv = /\.csv$/.test(x.f); return '<button class="dbv-btn"' + (csv ? ' data-f="' + esc(x.f) + '"' : ' disabled') + ' title="' + size(x.kb) + ' · ' + x.mtime + '">' + esc(x.f) + '<span class="sub">' + esc(nm(x.f)) + '</span></button>'; }).join('') || '없음';
+      $('dbvFL').querySelectorAll('[data-f]').forEach(function(b){ b.onclick = function(){
+        $('dbvFV').className = 'loading'; $('dbvFV').textContent = '읽는 중…';
+        get({ what: 'file', dir: dir, f: b.dataset.f }).then(function(d){ $('dbvFV').className = ''; $('dbvFV').innerHTML = '<p class="note"><b>' + esc(d.f + nm(d.f)) + '</b> — 모두 ' + sfNum(d.n) + '줄, 파일 끝에서부터 60줄</p>' + grid(d.cols, d.rows); }).catch(function(e){ fail($('dbvFV'), e); }); }; });
+    }
+    $('dbvFQ').oninput = draw; draw();
+  }).catch(function(e){ if ($('dbvFL')) fail($('dbvFL'), e); });
+  $('dbvFile').scrollIntoView({ block: 'nearest' });
+}
+
+var opened = false;
+window.dbOpen = function(){
+  if (opened) return; opened = true;
+  var tries = 0;
+  (function wait(){                         // 로그인 확인이 1~2초 늦게 옴
+    if (!window._sfAuth && ++tries < 40) return setTimeout(wait, 250);
+    get({}).then(function(d){
+      tabs = d.tables.sort(function(a, b){ return b.mb - a.mb; });
+      if (d.cap_mb) $('dbvCap').innerHTML = 'DB 용량 <b>' + sfNum(d.cap_mb / 1024, 1) + 'GB</b> / 무료 한도 20GB (' + sfNum(d.cap_mb / d.limit_mb * 100) + '%)<div class="dbv-bar"><i style="width:' + Math.min(100, d.cap_mb / d.limit_mb * 100) + '%"></i></div>';
+      drawTables(); lastDates();
+    }).catch(function(e){ opened = false; fail($('dbvTables'), e); });
+    get({ what: 'files' }).then(function(d){
+      $('dbvDirs').className = '';
+      $('dbvDirs').innerHTML = '<div class="table-scroll"><table class="status-table"><thead><tr><th>폴더</th><th class="num">파일</th><th class="num">크기</th><th class="num">마지막 저장</th></tr></thead><tbody>' + d.dirs.map(function(x){ return '<tr class="pick" data-d="' + esc(x.dir) + '"><td><strong>' + esc(dname(x.dir, x.title)) + '</strong><br><span class="sub">' + esc(x.dir) + '</span></td><td class="num">' + sfNum(x.n) + '</td><td class="num">' + size(x.kb) + '</td><td class="num" style="white-space:nowrap">' + x.mtime.slice(2, 10) + '<span class="hide-mobile">' + x.mtime.slice(10) + '</span></td></tr>'; }).join('') + '</tbody></table></div>';
+      $('dbvDirs').querySelectorAll('tr.pick').forEach(function(tr){ tr.onclick = function(){ openDir(tr.dataset.d); }; });
+    }).catch(function(e){ opened = false; fail($('dbvDirs'), e); });
+  })();
+};
 })();
 </script>
 

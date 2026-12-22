@@ -174,6 +174,7 @@ body.sf-dark .alert-critical{background:rgba(69,10,10,.9)!important;color:#fca5a
 </style>
 
 <script src="/sf-fmt.js?v=4"></script>
+<script src="/sf-yearly.js?v=1"></script>
 <link rel="stylesheet" href="/auth-guard.css?v=4">
 <script type="module" src="/auth-guard.js?v=8"></script>
 <style>
@@ -187,7 +188,7 @@ body.sf-dark .alert-critical{background:rgba(69,10,10,.9)!important;color:#fca5a
 <div class="container">
 
   <div class="header">
-    <div class="header-tag">QUANT ANALYSIS · 2000–2025</div>
+    <div class="header-tag">QUANT ANALYSIS · 2000–<span class="yr-last">2025</span></div>
     <h1>DXY × KOSPI × <span>S&P500</span><br>연도별 상관관계 분석</h1>
     <p>달러인덱스(DXY)는 코스피를 예측하는가? 26년 데이터 검증</p>
   </div>
@@ -504,7 +505,7 @@ body.sf-dark .alert-critical{background:rgba(69,10,10,.9)!important;color:#fca5a
     </table></div>
   </div>
 
-  <div class="footer">DATA SOURCE: KOSPI, S&P500, US Dollar Index (1999–2025) · 정치 데이터: StoneX, Cashu Research, IG International</div>
+  <div class="footer">DATA SOURCE: KOSPI, S&P500, US Dollar Index (1999–<span class="yr-last">2025</span>) · 정치 데이터: StoneX, Cashu Research, IG International</div>
 </div>
 
 <script>
@@ -636,7 +637,7 @@ function switchTab(type, btn) {
 
 renderTable();
 // (133) 상관계수·일치 연수는 위 data 표에서 계산 (예전엔 손으로 넣은 -0.47·-0.17·+0.61·14년이 표와 안 맞았음)
-(function(){
+function renderStats(){
   function corr(a,b){const n=a.length,ma=a.reduce((s,x)=>s+x,0)/n,mb=b.reduce((s,x)=>s+x,0)/n;
     let sab=0,saa=0,sbb=0;for(let i=0;i<n;i++){sab+=(a[i]-ma)*(b[i]-mb);saa+=(a[i]-ma)**2;sbb+=(b[i]-mb)**2;}return sab/Math.sqrt(saa*sbb);}
   const col=k=>data.map(d=>d[k]);
@@ -644,8 +645,17 @@ renderTable();
   document.querySelectorAll('[data-corr]').forEach(el=>{const x=v[el.dataset.corr];el.textContent=(x>0?'+':'')+x.toFixed(2);});
   const m=data.filter(d=>d.pattern==='match').length;
   document.getElementById('matchCnt').textContent=data.length+'년 중 '+m+'년('+Math.round(m/data.length*100)+'%)';
-})();
+  document.querySelectorAll('.yr-last').forEach(el=>{el.textContent=data[data.length-1].year;});
+}
+renderStats();
 buildChart();
+// (171) 끝난 해는 사이트 종가 기록에서 저절로 추가. 패턴: DXY 변동 4% 미만 = 중립, 반대로 움직이면 일치, 같이 움직이면 예외
+sfYearly(data[data.length-1].year, ['DXY','KS11','GSPC']).then(rows=>{
+  if(!rows.length) return;
+  rows.forEach(r=>{const x=r.DXY.ret,k=r.KS11.ret;
+    data.push({year:r.year,dxy:x,kospi:k,sp500:r.GSPC.ret,pattern:Math.abs(x)<4?'neutral':x*k<0?'match':'except',note:(x>0?'강달러':'약달러')+'+코스피'+(k>0?'↑':'↓')+' (자동 계산)'});});
+  renderTable(); renderStats(); buildChart();
+}).catch(()=>{});
 
 // 다크모드 토글 감지해서 차트 다시 그리기
 const observer = new MutationObserver(() => buildChart());
