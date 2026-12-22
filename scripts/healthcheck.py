@@ -85,6 +85,7 @@ TARGETS = [
     # (135) 관심 종목 장중 시세 — 평일 15분마다 push(종목 채팅용). 휴장일엔 안 씀 → 1일 허용
     ("~/sf-private/data/flow/_analysis.json", "종목별 수급·개인 수급 유형(sf-private)", "weekday", 1),   # (162) fetch_flow_history 평일 19:40 → flow_analysis
     ("~/sf-private/data/credit/005930.csv", "종목별 신용잔고(sf-private)", "weekday", 1),   # (163) fetch_credit_history 평일 19:30 (2~3영업일 늦은 자료지만 매일 한 줄씩 늘어남)
+    ("~/sf-private/data/lending/003490.csv", "관심 종목 대차잔고(sf-private)", "weekday", 1),   # (171) fetch_lending 평일 19:50
     ("~/sf-private/data/live/watch_prices.json", "관심 종목 장중 시세(sf-private)", "weekday", 1),
     # 미국 지수·VIX·환율 (야후, 086 추가)
     ("data/market_indicators.json",        "시장지표(야후)",    "weekday", 0),
