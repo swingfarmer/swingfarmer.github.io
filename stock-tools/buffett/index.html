@@ -45,12 +45,28 @@ input:focus{outline:2px solid #1F4E78;background:#fff}
 .hist-val.high{color:#dc2626}.hist-val.low{color:#059669}.hist-val.avg{color:#6b7280}
 .hist-note{font-size:10.5px;color:#999;margin-top:2px}
 .src-tag{font-size:10px;color:#999;margin-left:4px}
+/* (171) GDP 기준 세 가지 */
+.bm{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
+.bm button{text-align:left;padding:12px 14px;border:2px solid var(--sf-border);border-radius:12px;background:var(--sf-surface);color:var(--sf-text);cursor:pointer;font-family:inherit}
+.bm button.on{border-color:var(--sf-brand);background:color-mix(in srgb,var(--sf-brand) 7%,var(--sf-surface))}
+.bm .t{font-size:12.5px;font-weight:700}
+.bm .v{font-size:24px;font-weight:800;margin:2px 0;font-variant-numeric:tabular-nums}
+.bm .g{font-size:11px;color:var(--sf-text-dim);line-height:1.5}
+body.sf-dark .bm button{background:#1e242e;border-color:#2c333f;color:#dedede}
+body.sf-dark .bm .g{color:#a1a1aa}
+body.sf-dark .bm-back button{background:#26303d;color:#dedede;border-color:#3a4350}
+body.sf-dark .bm button.on{background:#26364d;border-color:#85b5e0}
+@media (max-width:600px){.bm{gap:6px}.bm button{padding:9px 8px}.bm .v{font-size:19px}.bm .t{font-size:11.5px}.bm .g{font-size:10px}}
+.bm-back{display:none;margin:0 0 12px;font-size:12.5px;color:#b45309}
+.bm-back button{margin-left:6px;padding:3px 10px;border:1px solid var(--sf-border);border-radius:6px;background:var(--sf-surface);color:var(--sf-text);cursor:pointer;font-size:12px}
+body.sf-dark .bm-back{color:#fbbf24}
 @media(max-width:600px){.hist-grid{grid-template-columns:1fr}}
 /* (098) 다크 글자색 — 라이트 색(빨강·파랑·갈색·초록·남색)이 어두운 배경에서 안 읽히던 것 */
 body.sf-dark .zone-table tr.active td{color:#f0b060}
 </style>
 
 <script src="/sf-fmt.js?v=4"></script>
+<script src="/sf-live.js?v=1"></script>
 <link rel="stylesheet" href="/auth-guard.css?v=4">
 <script type="module" src="/auth-guard.js?v=8"></script>
 </head>
@@ -60,7 +76,22 @@ body.sf-dark .zone-table tr.active td{color:#f0b060}
 <h1>🐂 버핏지수 계산기 (코스피+코스닥)</h1>
 <p class="desc">워런 버핏이 "주식시장 가치평가의 가장 좋은 단일 지표"라 말한 지수. <b>전체 주식시장 시가총액 ÷ GDP</b>로 계산.</p>
 
-<div id="autoStatus" style="font-size:12px;color:#666;margin-bottom:10px"></div>
+<div class="bm" id="bm">
+  <button type="button" data-m="year"><div class="t">최근 연도</div><div class="v" id="bv_year">-</div><div class="g" id="bg_year"></div></button>
+  <button type="button" data-m="ttm"><div class="t">최근 4분기 합</div><div class="v" id="bv_ttm">-</div><div class="g" id="bg_ttm"></div></button>
+  <button type="button" data-m="q4"><div class="t">최근 분기 × 4</div><div class="v" id="bv_q4">-</div><div class="g" id="bg_q4"></div></button>
+</div>
+<div class="bm-back" id="bmBack">✍ 손으로 넣은 값(또는 저장한 값)으로 계산 중이라 자동 갱신을 멈췄어요.<button type="button" id="bmAuto">↺ 자동 값으로</button></div>
+<div style="margin:0 0 14px;font-size:12.5px">세 기준이 왜 다른가 <span class="info-btn" onclick="toggleInfo('bmInfo')">i</span>
+  <div class="info-box" id="bmInfo" style="display:none">
+    시총은 셋 다 같고 <b>나누는 GDP만</b> 다릅니다. 누르면 아래 계산·평가·차트가 그 기준으로 바뀝니다.<br>
+    · <b>최근 연도</b>: 끝난 해의 연간 GDP. 확정에 가깝지만 최대 1년 넘게 늦습니다. GDP가 빨리 늘 때는 버핏지수가 가장 높게 나옵니다.<br>
+    · <b>최근 4분기 합</b>: 최근 1년치. 계절 영향이 없고 덜 늦어서 평소 보기에 가장 무난합니다.<br>
+    · <b>최근 분기 × 4</b>: 가장 빠르지만 한 분기가 튀면 그대로 4배가 됩니다. 계절조정 값을 씁니다. 예전부터 이 페이지와 /today/ 시장 국면 점수가 쓰는 기준입니다.<br>
+    · 아래 「역대 기록」의 숫자(최고 261% 등)는 언론에서 옮긴 값이라 GDP 기준이 적혀 있지 않습니다. 크기로 보면 연간 GDP로 나눈 값에 가까워서(추정) 그 숫자와 견줄 땐 「최근 연도」가 덜 어긋납니다.<br>
+    · <b>장중 시총</b>: 어제까지의 전 종목 시총에 오늘 코스피·코스닥 지수 등락률을 곱한 추정입니다. 저녁에 실제 합산 값으로 바뀝니다.
+  </div>
+</div>
 
 <div class="panel">
   <h2>📥 입력값 <span id="badgeAuto" class="auto-badge off">수동</span></h2>
@@ -79,7 +110,7 @@ body.sf-dark .zone-table tr.active td{color:#f0b060}
 
     <div class="section-label">② 한국 GDP (조원, 명목 연 기준)</div>
     <div class="input-row">
-      <label>명목 GDP (조원, 최신 분기 ×4 연환산)</label>
+      <label>명목 GDP (조원, <span id="gdpMode">최근 분기 × 4</span>)</label>
       <input type="number" id="gdp" value="2400" step="1">
       <span class="src-tag" id="srcGdp"></span>
     </div>
@@ -206,17 +237,17 @@ body.sf-dark .zone-table tr.active td{color:#f0b060}
     <tr style="border-bottom:1px solid #eee">
       <td style="padding:6px">명목 GDP</td>
       <td style="text-align:center;padding:6px;color:#059669;font-weight:700">✅</td>
-      <td style="padding:6px"><a href="https://ecos.bok.or.kr/" target="_blank">ECOS</a> KeyStatisticList · 분기 GDP × 4 연환산 · 분기 1회 갱신</td>
+      <td style="padding:6px"><a href="https://ecos.bok.or.kr/" target="_blank">ECOS</a> KeyStatisticList(분기 × 4) + 200Y105·200Y103(연간·분기) · 분기 1회 갱신</td>
     </tr>
     <tr style="border-bottom:1px solid #eee">
       <td style="padding:6px">코스피 시총</td>
       <td style="text-align:center;padding:6px;color:#059669;font-weight:700">✅</td>
-      <td style="padding:6px"><a href="https://m.stock.naver.com/" target="_blank">네이버 증권</a> 전 종목 합산 · 매일 갱신</td>
+      <td style="padding:6px"><a href="https://m.stock.naver.com/" target="_blank">네이버 증권</a> 전 종목 합산 · 매일 저녁 갱신, 장중엔 지수 등락으로 1분마다 추정</td>
     </tr>
     <tr style="border-bottom:1px solid #eee">
       <td style="padding:6px">코스닥 시총</td>
       <td style="text-align:center;padding:6px;color:#059669;font-weight:700">✅</td>
-      <td style="padding:6px"><a href="https://m.stock.naver.com/" target="_blank">네이버 증권</a> 전 종목 합산 · 매일 갱신</td>
+      <td style="padding:6px"><a href="https://m.stock.naver.com/" target="_blank">네이버 증권</a> 전 종목 합산 · 매일 저녁 갱신, 장중엔 지수 등락으로 1분마다 추정</td>
     </tr>
   </table>
   <p style="font-size:11px;color:#999;margin-top:6px">✅ 전 항목 자동 수집. 수동 입력으로 덮어쓰기도 가능.</p>
@@ -234,11 +265,11 @@ body.sf-dark .zone-table tr.active td{color:#f0b060}
   <p>워런 버핏이 2001년 Fortune誌 인터뷰에서 "어느 한 시점에서 평가가 어디에 있는지를 보여주는 가장 좋은 단일 지표"라고 한 지표. <b>(전체 주식시장 시가총액 ÷ GDP) × 100</b>으로 계산. 100%는 시장 시가총액이 한 해 GDP와 같다는 의미.</p>
 
   <h3>② 자동 갱신</h3>
-  <p><code>fetch_buffett.py</code>가 평일 18:35 자동 실행. GDP는 ECOS KeyStatisticList에서 최신 분기 명목GDP(계절조정)를 가져와 ×4 연환산. 시총은 <b>네이버 증권 API</b>에서 KOSPI 전 종목 + KOSDAQ 전 종목 시가총액을 각각 합산 (API 2회 호출). 일별 히스토리가 <code>buffett_history.json</code>에 누적되어 추이 차트 표시.</p>
+  <p><code>fetch_buffett.py</code>가 평일 18:35 자동 실행. GDP는 ECOS KeyStatisticList에서 최신 분기 명목GDP(계절조정)를 가져와 ×4 연환산하고, 연간·분기 명목GDP도 받아 세 기준(최근 연도·최근 4분기 합·최근 분기×4)을 계산. 장중 시총은 전날 합산 값 × 오늘 지수 등락률. 시총은 <b>네이버 증권 API</b>에서 KOSPI 전 종목 + KOSDAQ 전 종목 시가총액을 각각 합산 (API 2회 호출). 일별 히스토리가 <code>buffett_history.json</code>에 누적되어 추이 차트 표시.</p>
 
   <h3>③ 한계와 주의</h3>
   <ul>
-    <li>GDP는 분기별로만 발표. 시총은 실시간. 시점 차이 있음.</li>
+    <li>GDP는 분기별로만 발표(잠정치는 분기 끝나고 약 두 달 뒤). 시총은 장중 1분마다. 시점 차이 있음.</li>
     <li>네이버 증권 기반 시총은 KOSPI+KOSDAQ 전 종목 합산 (KRX 공식 수치와 거의 일치).</li>
     <li>2026년 기준 삼성전자+SK하이닉스가 코스피 시총 48%+ → 2종목 변동이 지수를 좌우.</li>
     <li>한국은 글로벌 평균보다 항상 낮은 편 (코리아 디스카운트). 미국과 단순 비교는 부적절.</li>
@@ -279,95 +310,122 @@ function calculate() {
   });
 }
 
-// 자동 데이터 로드
-async function loadAutoData() {
-  try {
-    const resp = await fetch('/data/buffett.json?t=' + Date.now());
-    if (!resp.ok) throw new Error(resp.status);
-    const d = await resp.json();
+// (171) GDP 기준 세 가지 + 장중 시총 ─────────────────────────────
+//  시총: data/buffett.json(저녁 전 종목 합산) × 오늘 지수 등락(/api/prices/live, VM 1분 수집) / GDP: data/gdp_nominal.json(ECOS 연간·분기)
+const M_NAME = { year: '최근 연도', ttm: '최근 4분기 합', q4: '최근 분기 × 4' };
+let mode = 'q4', manual = false, autoDone = false, base = null, G = null, idx = null, cap = null, histRows = null;
+try { const m = localStorage.getItem('sf_buffett_mode'); if (M_NAME[m]) mode = m; } catch (e) {}
+const qName = q => q.slice(2, 4) + '년 ' + q.slice(5) + '분기';
 
-    let loaded = 0;
-
-    if (d.mktcap && d.mktcap.kospi) {
-      $('kospiCap').value = Math.round(d.mktcap.kospi);
-      $('srcKospi').textContent = `← 네이버 ${d.mktcap.kospi_count || ''}종목 (${d.mktcap.date || ''})`;
-      loaded++;
-    }
-    if (d.mktcap && d.mktcap.kosdaq) {
-      $('kosdaqCap').value = Math.round(d.mktcap.kosdaq);
-      $('srcKosdaq').textContent = `← 네이버 ${d.mktcap.kosdaq_count || ''}종목`;
-      loaded++;
-    }
-    if (d.gdp && d.gdp.value) {
-      $('gdp').value = Math.round(d.gdp.value);
-      $('srcGdp').textContent = `← ECOS ${d.gdp.period || ''}`;
-      loaded++;
-    }
-
-    if (loaded >= 3) {
-      $('badgeAuto').className = 'auto-badge on';
-      $('badgeAuto').textContent = '자동';
-      $('autoStatus').textContent = `✅ 자동 로드 완료 (${d.updated || ''})`;
-    } else if (loaded > 0) {
-      $('badgeAuto').className = 'auto-badge on';
-      $('badgeAuto').textContent = `자동(${loaded}/3)`;
-      $('autoStatus').textContent = `⚠ 일부 자동 로드 (${loaded}/3, ${d.updated || ''})`;
-    }
-
-    // 역대 기록 동적 갱신 (JSON에 있으면)
-    if (d.historical) {
-      if (d.historical.korea && d.historical.korea.all_time_high) {
-        const h = d.historical.korea.all_time_high;
-        $('kr-high').textContent = `~${h.value}% (${h.date})`;
-      }
-      if (d.historical.us && d.historical.us.all_time_high) {
-        const h = d.historical.us.all_time_high;
-        $('us-high').textContent = `~${h.value}% (${h.date})`;
-      }
-    }
-
-    calculate();
-  } catch (e) {
-    $('autoStatus').textContent = '📥 data/buffett.json 없음 — 수동 입력 모드';
-    /* 자동 데이터 없음 */
-  }
+// upto: 그때까지 나온 마지막 분기(차트용). 없으면 최신
+function gdpOf(m, upto) {
+  if (!G) return m === 'q4' && base && base.gdp ? { v: base.gdp.value, p: base.gdp.period } : null;
+  const qs = Object.keys(G.q).sort(), last = upto && G.q[upto] ? upto : qs[qs.length - 1], i = qs.indexOf(last);
+  if (m === 'q4') return G.q_sa[last] ? { v: G.q_sa[last] * 4, p: qName(last) + ' × 4' } : null;
+  if (m === 'ttm') { if (i < 3) return null; const u = qs.slice(i - 3, i + 1); return { v: u.reduce((a, k) => a + G.q[k], 0), p: qName(u[0]) + '~' + qName(u[3]) }; }
+  const y = Object.keys(G.year).filter(k => k + 'Q4' <= last).sort().pop();
+  return y ? { v: G.year[y], p: y + '년' } : null;
 }
 
-document.querySelectorAll('input').forEach(el => el.addEventListener('input', calculate));
-loadAutoData();
+function paint() {
+  if (!cap) return;
+  ['year', 'ttm', 'q4'].forEach(m => {
+    const g = gdpOf(m);
+    $('bv_' + m).textContent = g ? sfPct(cap.total / g.v * 100, 1) : '-';
+    $('bg_' + m).textContent = g ? g.p + ' · ' + sfNum(g.v) + '조' : '자료 없음';
+  });
+  document.querySelectorAll('#bm button').forEach(b => b.classList.toggle('on', !manual && b.dataset.m === mode));
+  $('bmBack').style.display = manual ? 'block' : 'none';
+  if (manual) return;
+  const g = gdpOf(mode);
+  $('kospiCap').value = Math.round(cap.kospi); $('kosdaqCap').value = Math.round(cap.kosdaq);
+  $('srcKospi').textContent = cap.live ? '← ' + cap.date.slice(5) + ' 합산 × 오늘 코스피 ' + sfPct((cap.rk - 1) * 100, 2, 1) : `← 네이버 ${base.mktcap.kospi_count || ''}종목 (${cap.date})`;
+  $('srcKosdaq').textContent = cap.live ? '← ' + cap.date.slice(5) + ' 합산 × 오늘 코스닥 ' + sfPct((cap.rq - 1) * 100, 2, 1) : `← 네이버 ${base.mktcap.kosdaq_count || ''}종목`;
+  if (g) { $('gdp').value = Math.round(g.v); $('srcGdp').textContent = '← ECOS ' + g.p; }
+  $('gdpMode').textContent = M_NAME[mode];
+  $('badgeAuto').className = 'auto-badge on'; $('badgeAuto').textContent = '자동';
+  calculate();
+  if (g) $('buffettValue').textContent = sfPct(cap.total / g.v * 100, 1);      // 반올림 전 값으로 — 위 칸과 같은 숫자
+}
+
+const getJ = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+let fileAt = 0;
+async function loadFiles() {
+  if (base && Date.now() - fileAt < 600e3) return;
+  const t = '?t=' + Date.now();
+  const [b, g, h] = await Promise.all([getJ('/data/buffett.json' + t), getJ('/data/gdp_nominal.json' + t).catch(() => null), getJ('/data/market_history.json').catch(() => null)]);
+  base = b; G = g || G; fileAt = Date.now();
+  const row = h && h.find(r => r.date === b.mktcap.date);
+  idx = row && row.KS11 && row.KQ11 ? { k: row.KS11, q: row.KQ11 } : null;
+  if (b.historical) {
+    const k = b.historical.korea && b.historical.korea.all_time_high, u = b.historical.us && b.historical.us.all_time_high;
+    if (k) $('kr-high').textContent = `~${k.value}% (${k.date})`;
+    if (u) $('us-high').textContent = `~${u.value}% (${u.date})`;
+  }
+}
+async function loadAutoData() {
+  await loadFiles();
+  const m = base.mktcap;
+  cap = { kospi: m.kospi, kosdaq: m.kosdaq, total: m.total, date: m.date, live: false };
+  let L = null, warn = '';
+  try { L = await getJ('https://swingfarmer.duckdns.org/api/prices/live'); } catch (e) { warn = '장중 지수 못 읽음'; }
+  const K = L && L.indices && L.indices.KOSPI, Q = L && L.indices && L.indices.KOSDAQ;
+  if (L && idx && K && Q && K.p > 0 && Q.p > 0 && L.date > m.date && !L.holiday) {
+    const rk = K.p / idx.k, rq = Q.p / idx.q;
+    if (Math.abs(rk - 1) < 0.35 && Math.abs(rq - 1) < 0.35) cap = { kospi: m.kospi * rk, kosdaq: m.kosdaq * rq, total: m.kospi * rk + m.kosdaq * rq, date: m.date, live: true, rk, rq };
+  }
+  autoDone = true; paint();
+  return cap.live ? { at: L.date + ' ' + L.time, open: !!L.market_open, every: L.market_open ? 60000 : 600000, warn: L.stale ? '갱신 멈춤' : '' }
+                  : { at: m.date, kind: '종가 ', every: L && L.market_open ? 60000 : 600000, warn };
+}
+
+function setMode(m) {
+  mode = m; manual = false;
+  try { localStorage.setItem('sf_buffett_mode', m); } catch (e) {}
+  paint(); drawHist();
+}
+document.querySelectorAll('#bm button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+$('bmAuto').addEventListener('click', () => setMode(mode));
+function setManual() {
+  manual = true;
+  $('badgeAuto').className = 'auto-badge off'; $('badgeAuto').textContent = '수동';
+  ['srcKospi', 'srcKosdaq', 'srcGdp'].forEach(i => { $(i).textContent = ''; });
+  $('gdpMode').textContent = '직접 입력'; paint();
+}
+['kospiCap', 'kosdaqCap', 'gdp'].forEach(i => $(i).addEventListener('input', () => { setManual(); calculate(); }));
+sfLive({ load: () => loadAutoData().then(info => { drawHist(); return info; }), every: 60000 });
 
 // ── 추이 차트 ──
-async function loadHistory() {
+let histChart = null, histKey = '';
+async function drawHist() {
   try {
-    const resp = await fetch('/data/buffett_history.json?t=' + Date.now());
-    if (!resp.ok) throw new Error(resp.status);
-    const hist = await resp.json();
+    if (!histRows) histRows = await getJ('/data/buffett_history.json?t=' + Date.now());
+    const hist = histRows, key = mode + !!G;
+    if (key === histKey || !window.Chart) return;      // 1분마다 다시 그리지 않음
+    histKey = key;
     if (!hist || hist.length < 2) {
       $('chartStatus').textContent = '📊 데이터 2일 이상 누적되면 차트가 표시됩니다 (' + (hist ? hist.length : 0) + '일치)';
       return;
     }
 
     var labels = hist.map(function(h){ return h.date.slice(5); }); // MM-DD
-    var buffData = hist.map(function(h){ return h.buffett; });
+    // 그날 쓰던 GDP(최근 분기 × 4)와 가장 가까운 분기 = 그때까지 나온 마지막 분기 → 나머지 기준도 그 분기까지로 계산
+    var qOf = function(h){ if (!G) return null; var best = null, d = 1e9; Object.keys(G.q_sa).forEach(function(q){ var x = Math.abs(G.q_sa[q] * 4 - h.gdp); if (x < d) { d = x; best = q; } }); return d < h.gdp * 0.02 ? best : null; };
+    var line = function(m){ return hist.map(function(h){ if (m === 'q4') return h.buffett; var q = qOf(h), g = q && gdpOf(m, q); return g ? Math.round(h.total / g.v * 1000) / 10 : null; }); };
     var kospiData = hist.map(function(h){ return h.kospi; });
     var kosdaqData = hist.map(function(h){ return h.kosdaq; });
 
     var ctx = $('histChart').getContext('2d');
-    new Chart(ctx, {
+    var off = histChart ? histChart.data.datasets.map(function(_, i){ return !histChart.isDatasetVisible(i); }) : [];
+    if (histChart) histChart.destroy();
+    histChart = new Chart(ctx, {
       type: 'line',
       data: {
         labels: labels,
         datasets: [
-          {
-            label: '버핏지수 (%)',
-            data: buffData,
-            borderColor: '#1F4E78',
-            backgroundColor: 'rgba(31,78,120,0.1)',
-            fill: true,
-            tension: 0.3,
-            pointRadius: 3,
-            yAxisID: 'y'
-          },
+          { label: '최근 연도 (%)', data: line('year'), borderColor: '#dc2626', backgroundColor: '#dc2626', borderWidth: mode === 'year' ? 3 : 1.5, tension: 0.3, pointRadius: mode === 'year' ? 3 : 0, yAxisID: 'y' },
+          { label: '최근 4분기 합 (%)', data: line('ttm'), borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: mode === 'ttm' ? 3 : 1.5, tension: 0.3, pointRadius: mode === 'ttm' ? 3 : 0, yAxisID: 'y' },
+          { label: '최근 분기 × 4 (%)', data: line('q4'), borderColor: '#3b82f6', backgroundColor: '#3b82f6', borderWidth: mode === 'q4' ? 3 : 1.5, tension: 0.3, pointRadius: mode === 'q4' ? 3 : 0, yAxisID: 'y' },
           {
             label: 'KOSPI (조)',
             data: kospiData,
@@ -402,12 +460,13 @@ async function loadHistory() {
       }
     });
 
-    $('chartStatus').textContent = hist.length + '일치 데이터';
+    off.forEach(function(x, i){ if (x) histChart.setDatasetVisibility(i, false); }); if (off.length) histChart.update('none');   // 꺼 둔 선은 그대로 꺼 둠
+    $('chartStatus').textContent = hist.length + '일치 데이터 · 굵은 선 = 위에서 고른 기준 · 이름을 누르면 선을 끄고 켬';
   } catch(e) {
     $('chartStatus').textContent = '📊 히스토리 데이터 없음 — 수집 시작 후 누적됩니다';
   }
 }
-loadHistory();
+window.addEventListener('load', drawHist);
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
@@ -424,6 +483,7 @@ window.slSetState = function(d){
   if(d.kospiCap !== undefined) document.getElementById('kospiCap').value = d.kospiCap;
   if(d.kosdaqCap !== undefined) document.getElementById('kosdaqCap').value = d.kosdaqCap;
   if(d.gdp !== undefined) document.getElementById('gdp').value = d.gdp;
+  if(autoDone) setManual();          // 저장한 값을 불러온 것 — 자동 갱신이 덮지 않게 (열 때 되살리는 마지막 값은 자동이 덮음)
   if(typeof calculate === 'function') calculate();
 };
 </script>

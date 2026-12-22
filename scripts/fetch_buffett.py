@@ -27,6 +27,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SCRIPT_DIR)
 OUT_FILE = os.path.join(ROOT_DIR, "data", "buffett.json")
 HIST_FILE = os.path.join(ROOT_DIR, "data", "buffett_history.json")
+GDP_FILE = os.path.join(ROOT_DIR, "data", "gdp_nominal.json")   # (171) 연간·분기 명목 GDP — 페이지가 「최근 연도 / 최근 4분기 / 최근 분기×4」 세 기준을 계산
 
 SSL_CTX = ssl.create_default_context()
 SSL_CTX.check_hostname = False
@@ -94,6 +95,42 @@ def get_gdp():
     except Exception as e:
         print(f"  ⚠ ECOS 호출 실패: {e}")
         return None, None
+
+
+def save_gdp_series():
+    """(171) 명목 GDP 연간·분기(원계열·계절조정) → data/gdp_nominal.json. 새로 받은 게 이상하면 옛 파일 그대로 둠."""
+    now = datetime.now(KST)
+    def call(stat, cyc, start, end):
+        url = f"https://ecos.bok.or.kr/api/StatisticSearch/{ECOS_API_KEY}/json/kr/1/100/{stat}/{cyc}/{start}/{end}/1400"
+        with urllib.request.urlopen(urllib.request.Request(url), timeout=30, context=SSL_CTX) as resp:
+            rows = json.loads(resp.read().decode('utf-8')).get('StatisticSearch', {}).get('row', [])
+        out = {}
+        for x in rows:
+            if '십억' not in x.get('UNIT_NAME', '') or '명목' not in x.get('STAT_NAME', ''):
+                raise ValueError('단위·통계표가 바뀜: ' + x.get('UNIT_NAME', '') + ' ' + x.get('STAT_NAME', ''))
+            out[x['TIME']] = round(float(x['DATA_VALUE']) / 1000, 4)
+        return out
+    try:
+        y = now.year
+        d = {'updated': now.strftime('%Y-%m-%d'),
+             'source': '한국은행 ECOS 200Y105(원계열)·200Y103(계절조정) 국내총생산(시장가격, 명목), 조원',
+             'year': call('200Y105', 'A', y - 6, y), 'q': call('200Y105', 'Q', f'{y - 2}Q1', f'{y}Q4'), 'q_sa': call('200Y103', 'Q', f'{y - 2}Q1', f'{y}Q4')}
+        if not d['year'] or len(d['q']) < 4 or max(d['q']) != max(d['q_sa']):
+            raise ValueError('빈 값 또는 원계열·계절조정 마지막 분기가 다름')
+        old = {}
+        if os.path.exists(GDP_FILE):
+            with open(GDP_FILE, encoding='utf-8') as f:
+                old = json.load(f)
+        if old and max(d['q']) < max(old['q']):
+            raise ValueError('옛 파일보다 분기가 뒤로 감')
+        if {k: old.get(k) for k in ('year', 'q', 'q_sa')} == {k: d[k] for k in ('year', 'q', 'q_sa')}:
+            print(f"  GDP 연간·분기: 바뀐 것 없음 (마지막 {max(d['q'])})")
+            return
+        with open(GDP_FILE, 'w', encoding='utf-8') as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+        print(f"  ✅ GDP 연간·분기 저장: {max(d['year'])}년 {d['year'][max(d['year'])]:,.1f}조 · 마지막 분기 {max(d['q'])}")
+    except Exception as e:
+        print('  ⚠ GDP 연간·분기 못 받음(옛 파일 유지):', str(e).replace(ECOS_API_KEY, '***') if ECOS_API_KEY else e)
 
 
 # ═══════════════════════════════════════════
@@ -255,6 +292,7 @@ def main():
     # 1. GDP
     print("\n📈 ECOS 명목 GDP 조회...")
     gdp, gdp_period = get_gdp()
+    save_gdp_series()
 
     # 2. 시가총액
     mktcap = get_market_caps()
