@@ -209,6 +209,14 @@ window.sfApiFetch = function(url, opts) {
     #sf-header .sf-logo { font-size: 15px; }
     #sf-header .sf-btn.label-hide span.txt { display: none; }
     #sf-header .sf-fontsize .sf-a-lg { display: none; }
+
+    /* (171) 폰: 작은 버튼은 보이는 크기 그대로 두고 눌리는 범위만 넓힘 */
+    .info-btn, .back-link, .home-toggle, .btn-x, .del-btn, .btn-del, .weight-btn, .hold-btn { position: relative; }
+    .info-btn::after, .back-link::after, .home-toggle::after, .btn-x::after, .del-btn::after, .btn-del::after, .weight-btn::after, .hold-btn::after {
+      content: ''; position: absolute; top: -8px; bottom: -8px; left: -3px; right: -3px; }
+    .info-btn::after { left: -8px; right: -8px; }
+    /* (171) 폰: 팝업 창이 떠 있으면 저장 버튼(파란 동그라미)이 창 안 버튼을 가리지 않게 숨김 */
+    body:has(.modal-overlay.open, .modal-overlay.active, .modal-overlay.show, .modal-bg.show, .modal.show, .sm-modal-bg.active, .sig-modal-bg.open, .timer-modal.show) #sfSlotTrigger { display: none !important; }
   }
 
   /* 글자크기 - body zoom (헤더는 고정 크기 유지) */
@@ -526,9 +534,91 @@ window.sfApiFetch = function(url, opts) {
       wrap.appendChild(tb);
     }
   }
+  // (171) 폰에서 옆으로 밀어 보는 표는 첫 칸(종목명·날짜 등)을 왼쪽에 고정 — 밀어도 어느 줄인지 보이게 (PC에서는 안 돎)
+  //  첫 칸이 번호·별·체크박스처럼 좁으면 둘째 칸까지. 고정 폭이 화면 표 폭의 절반을 넘거나, 페이지가 이미 고정해 둔 표는 건드리지 않음.
+  //  빼고 싶은 표는 class="sf-no-stick"
+  var SF_STICK_HEAD = /^(#|No\.?|순위|순번|번호|★|☆|)$/;
+  function solidBg(cell) {                                    // 고정 칸은 뒤 글자가 비치면 안 되니 실제로 보이는 바탕색을 겹쳐 계산
+    var layers = [], el = cell;
+    while (el) {
+      var m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
+      if (m && /^rgba?\(/.test(getComputedStyle(el).backgroundColor)) {
+        var a = m.length > 3 ? +m[3] : 1;
+        if (a > 0) layers.push([+m[0], +m[1], +m[2], a]);
+        if (a >= 1) break;
+      }
+      el = el.parentElement;
+    }
+    var c = document.body.classList.contains('sf-dark') ? [30, 36, 46] : [255, 255, 255];
+    for (var i = layers.length - 1; i >= 0; i--) {
+      var L = layers[i];
+      c = [0, 1, 2].map(function (k) { return Math.round(L[k] * L[3] + c[k] * (1 - L[3])); });
+    }
+    return 'rgb(' + c.join(',') + ')';
+  }
+  function unstick(tb) {
+    tb.querySelectorAll('[data-sf-stick]').forEach(function (c) {
+      ['position', 'left', 'z-index', 'background-color', 'box-shadow'].forEach(function (k) { c.style.removeProperty(k); });
+      if (c.dataset.sfStick) c.style.backgroundColor = c.dataset.sfStick;      // 원래 style로 준 색
+      c.removeAttribute('data-sf-stick');
+    });
+  }
+  function stickFirstCol(redo) {
+    var phone = window.innerWidth <= 600;
+    document.querySelectorAll('table').forEach(function (tb) {
+      if (tb.offsetParent === null || tb.classList.contains('sf-no-stick') || tb.closest('#sf-header')) return;
+      var box = tb.parentElement, d = 0;
+      while (box && box !== document.body && d < 4 && !/auto|scroll/.test(getComputedStyle(box).overflowX)) { box = box.parentElement; d++; }
+      var on = phone && box && box !== document.body && d < 4 && tb.rows.length >= 4 && tb.offsetWidth > box.clientWidth + 30;
+      if (!on || redo) unstick(tb);
+      if (!on) return;
+      var first = null, x0 = tb.getBoundingClientRect().left;
+      for (var i = 0; i < tb.rows.length && !first; i++) {
+        var q = tb.rows[i];
+        if (q.parentElement.tagName !== 'THEAD' && q.cells.length > 2 && q.cells[0].colSpan === 1) first = q;
+      }
+      if (!first) return;
+      if (!first.cells[0].hasAttribute('data-sf-stick') && getComputedStyle(first.cells[0]).position === 'sticky') return;
+      var hr = tb.tHead && tb.tHead.rows[tb.tHead.rows.length - 1], w1 = first.cells[0].offsetWidth, two = false;
+      if (w1 <= 62 && hr && hr.cells[0] && SF_STICK_HEAD.test(hr.cells[0].textContent.trim()) && first.cells[1].colSpan === 1) two = true;
+      var total = w1 + (two ? first.cells[1].offsetWidth : 0);
+      if (total > box.clientWidth * 0.52) { if (two) return; unstick(tb); return; }
+      var todo = [], skip = 0, sec = null;                    // skip = 위 줄 첫 칸이 아래로 합쳐진(rowspan) 남은 줄 수
+      for (var r = 0; r < tb.rows.length; r++) {
+        var row = tb.rows[r], x = 0;
+        if (row.parentElement !== sec) { sec = row.parentElement; skip = 0; }
+        if (skip > 0) { skip--; continue; }
+        if (row.cells[0]) skip = row.cells[0].rowSpan - 1;
+        for (var c = 0; c < (two ? 2 : 1); c++) {
+          var cell = row.cells[c];
+          if (!cell || cell.colSpan > 1 || cell.hasAttribute('data-sf-stick')) { if (cell) x += cell.offsetWidth; continue; }
+          todo.push([cell, x, row.parentElement.tagName === 'THEAD', c === (two ? 1 : 0), solidBg(cell)]);
+          x += cell.offsetWidth;
+        }
+      }
+      var pad = parseFloat(getComputedStyle(box).paddingLeft) || 0;
+      if (todo.length && getComputedStyle(tb).overflowX !== 'visible') tb.style.overflow = 'visible';   // 표에 overflow:hidden이 있으면 고정이 안 먹음
+      todo.forEach(function (t) {
+        var s = t[0].style;
+        t[0].setAttribute('data-sf-stick', s.backgroundColor || '');
+        s.setProperty('position', 'sticky', 'important');
+        s.setProperty('left', (t[1] - 1 - pad) + 'px', 'important');     // pad = 표를 감싼 칸의 왼쪽 여백, -1 = 가장자리로 뒤 글자가 1px 비치는 것 막음
+        s.setProperty('z-index', t[2] ? '3' : '1', 'important');
+        s.setProperty('background-color', t[4], 'important');
+        if (t[3]) s.setProperty('box-shadow', '1px 0 0 rgba(128,128,128,.35)');
+      });
+    });
+  }
   function setupTableOverflow() {
     var timer = null;
-    function run() { clearTimeout(timer); timer = setTimeout(fixTableOverflow, 250); }
+    function run() { clearTimeout(timer); timer = setTimeout(function () { fixTableOverflow(); stickFirstCol(); }, 250); }
+    if (typeof MutationObserver !== 'undefined') {            // 라이트·다크를 바꾸면 고정 칸 바탕색도 다시
+      var wasDark = document.body.classList.contains('sf-dark');
+      new MutationObserver(function () {
+        var dk = document.body.classList.contains('sf-dark');
+        if (dk !== wasDark) { wasDark = dk; if (window.innerWidth <= 600) setTimeout(function () { stickFirstCol(true); }, 300); }
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
     run();
     window.addEventListener('resize', run);
     window.addEventListener('load', run);
