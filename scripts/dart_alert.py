@@ -52,7 +52,7 @@ RULES = [
     (r'투자판단관련|기타경영사항|기타주요경영사항|공정공시', '📌', '경영사항'),
 ]
 RULES = [(re.compile(p), i, k) for p, i, k in RULES]
-QUIET = re.compile(r'임원ㆍ주요주주|임원·주요주주|일괄신고|증권발행실적|투자설명서|파생결합|의결권대리행사|대규모기업집단')
+QUIET = re.compile(r'배당기준일|주주명부폐쇄|임원ㆍ주요주주|임원·주요주주|일괄신고|증권발행실적|투자설명서|파생결합|의결권대리행사|대규모기업집단')
 
 
 def norm(s):
@@ -253,8 +253,12 @@ LABELS = {
     '자사주': [('취득예정금액', '취득 예정'), ('처분예정금액', '처분 예정'), ('소각예정금액', '소각 예정'), ('취득목적', '목적'), ('처분목적', '목적'), ('계약금액', '신탁 금액')],
     '배당': [('주당배당금', '1주당'), ('시가배당', '시가배당률'), ('배당금총액', '총액'), ('배당기준일', '기준일')],
     '투자·생산': [('투자금액', '금액'), ('투자목적', '목적'), ('자기자본대비', '자기자본 대비')],
+    '경영사항': [('제목', '제목')],
     '소송·제재': [('사건의명칭', '사건'), ('청구금액', '청구'), ('판결ㆍ결정금액', '판결 금액'), ('영업정지금액', '정지 금액'), ('영업정지일자', '정지일')],
 }
+
+
+MONEY = {'금액', '취득 예정', '처분 예정', '소각 예정', '신탁 금액', '총액', '청구', '판결 금액', '정지 금액'}
 
 
 def pick_labels(rows, kind):
@@ -270,9 +274,11 @@ def pick_labels(rows, kind):
             # 1주당 배당금은 보통주 줄만
             if key == '주당배당금' and not any('보통' in c for c in r):
                 continue
-            if not val or len(val) > 90:
+            if not val or len(val) > 90 or norm(val) in ('금액', '내용', '비고'):
                 continue
             n = to_num(val)
+            if show in MONEY and n is None:     # 금액 칸인데 숫자가 아님 = 표 모양이 다름 → 지어내지 않고 뺌
+                continue
             if n is not None:
                 if '%' in lab or '율' in lab or '대비' in key:
                     val = '%g%%' % n
@@ -291,6 +297,10 @@ def details(x):
         if kind == '실적':
             rows = doc_rows(x['no'])
             return pick_earnings(rows) if '잠정' in x['title'] else []
+        if kind == '지분':
+            return ['낸 곳 ' + x['by']] if x.get('by') else []
+        if kind == '자사주' and '결과' in x['title']:
+            return []
         if kind in LABELS:
             return pick_labels(doc_rows(x['no']), kind)
     except Exception as e:

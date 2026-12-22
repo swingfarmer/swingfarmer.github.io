@@ -1,11 +1,12 @@
 /* ============================================================
-   sf-regime.js v4 (115~166) — 시장 국면 점수 (공포·혼조·과열) 공통 계산
+   sf-regime.js v5 (115~171) — 시장 국면 점수 (공포·혼조·과열) 공통 계산
    - 원래 /today/ 안에 있던 코드(107·108)를 그대로 옮긴 것. /today/ 「🧭 시장 국면」과 /guide/ 「국면별」이 같이 씀.
    - 점수 기준을 바꿀 때는 여기 한 곳만 고친다 → 두 페이지가 같이 바뀜.
    - 지표마다 −2(공포) ~ +2(과열), 평균이 CUT.hot 이상 과열 / CUT.fear 이하 공포 / 그 사이 혼조.
    - (129 v2) 외국인 현물 연속일수 = 코스피 금액(KRX) 기준 (fetch_foreign_flow.py가 수량 → 금액으로 바뀜)
    - (133 v3) 외국인 현물 값 뒤에 「(M/D 마감)」 — 장중 /today/ 수급 칸(오늘 포함·잠정)과 반대로 읽히지 않게. 점수는 그대로 마감 확정값
    - (166 v4) 「코스피 PER」 → 「코스피 PER·PBR」: 두 10년 백분위 평균으로 점수 (PER만이면 이익 급증 때 공포 쪽으로 쏠림)
+   - (171 v5) 버핏지수 = 최근 4분기 GDP 합 기준(buffett_ttm). 예전은 최근 분기×4 — 한 분기가 튀면 그대로 4배라 바꿈(사용자 171)
    - 필요: /sf-fmt.js (sfNum·sfPct·sfKor·sfDate) — 부를 때만 씀.
    사용: sfRegime().then(R => { R.auto('hot'|'mix'|'fear'), R.avg, R.I(지표 목록), R.S(점수 있는 지표), R.src(원본 json) })
    ============================================================ */
@@ -44,9 +45,9 @@
       var hi = Math.max.apply(null, ks.slice(-250)), dd = (last / hi - 1) * 100;
       I.push({ n: '코스피 52주 고점 대비', v: sfPct(dd, 1, 1), s: dd >= -3 ? 1 : dd > -10 ? 0 : dd > -20 ? -1 : -2, d: '−3% 안 +1 · −10~−20% −1 · −20%↓ −2 (고점 ' + sfNum(hi, 0) + ')' });
     }
-    if (buf && buf.buffett_index != null) {
-      var b = buf.buffett_index;
-      I.push({ n: '버핏지수 (한국)', v: sfPct(b, 0), s: grade(b, [200, 150, 100, 80]), d: '200↑ +2 · 150↑ +1 · 100~80 −1 · 80↓ −2 (10년 평균 95, 최고 261)' });
+    if (buf && (buf.buffett_ttm != null || buf.buffett_index != null)) {
+      var ttm = buf.buffett_ttm != null, b = ttm ? buf.buffett_ttm : buf.buffett_index;
+      I.push({ n: '버핏지수 (한국)', v: sfPct(b, 0), s: grade(b, [200, 150, 100, 80]), d: '200↑ +2 · 150↑ +1 · 100~80 −1 · 80↓ −2 · GDP는 ' + (ttm ? '최근 4분기 합' : '최근 분기×4') });
     }
     if (nhl && nhl.all) {
       var net = nhl.all.high_pct - nhl.all.low_pct;

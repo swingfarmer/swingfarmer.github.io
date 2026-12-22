@@ -11,6 +11,7 @@ ECOS API: 명목 GDP (분기별, 연환산)
 사용법:
   python3 scripts/fetch_buffett.py
   python3 scripts/fetch_buffett.py --test-ecos
+  python3 scripts/fetch_buffett.py --history     (171) 2005~ 이력만 다시 받기
 
 크론: 평일 18:35 KST
 
@@ -27,6 +28,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SCRIPT_DIR)
 OUT_FILE = os.path.join(ROOT_DIR, "data", "buffett.json")
 HIST_FILE = os.path.join(ROOT_DIR, "data", "buffett_history.json")
+LONG_FILE = os.path.join(ROOT_DIR, "data", "buffett_long.json")   # (171) 2005~ 월말·연말 이력
 GDP_FILE = os.path.join(ROOT_DIR, "data", "gdp_nominal.json")   # (171) 연간·분기 명목 GDP — 페이지가 「최근 연도 / 최근 4분기 / 최근 분기×4」 세 기준을 계산
 
 SSL_CTX = ssl.create_default_context()
@@ -131,6 +133,39 @@ def save_gdp_series():
         print(f"  ✅ GDP 연간·분기 저장: {max(d['year'])}년 {d['year'][max(d['year'])]:,.1f}조 · 마지막 분기 {max(d['q'])}")
     except Exception as e:
         print('  ⚠ GDP 연간·분기 못 받음(옛 파일 유지):', str(e).replace(ECOS_API_KEY, '***') if ECOS_API_KEY else e)
+
+
+def save_long(force=False):
+    """(171) 지난 이력: 월말·연말 시가총액(ECOS 901Y014, 2005~) + 명목 GDP 연간·분기(2003~) → data/buffett_long.json
+    새 연도·새 달은 한국은행이 올리면 저절로 늘어남. 7일에 한 번만 다시 받음."""
+    now = datetime.now(KST)
+    if not force and os.path.exists(LONG_FILE) and datetime.now().timestamp() - os.path.getmtime(LONG_FILE) < 7 * 86400:
+        return
+    def call(stat, cyc, start, end, item, unit, div):
+        url = f"https://ecos.bok.or.kr/api/StatisticSearch/{ECOS_API_KEY}/json/kr/1/1000/{stat}/{cyc}/{start}/{end}/{item}"
+        with urllib.request.urlopen(urllib.request.Request(url), timeout=40, context=SSL_CTX) as resp:
+            rows = json.loads(resp.read().decode('utf-8')).get('StatisticSearch', {}).get('row', [])
+        if not rows or any(unit not in (x.get('UNIT_NAME') or '') for x in rows):
+            raise ValueError(f'{stat} {item} {cyc}: 빈 값 또는 단위가 {unit}이 아님')
+        return {x['TIME']: round(float(x['DATA_VALUE']) / div, 1) for x in rows if float(x['DATA_VALUE']) > 0}
+    try:
+        y = now.year
+        ky, qy = call('901Y014', 'A', 2005, y, '1040000', '천원', 1e9), call('901Y014', 'A', 2005, y, '2040000', '천원', 1e9)
+        km, qm = call('901Y014', 'M', '200501', f'{y}12', '1040000', '천원', 1e9), call('901Y014', 'M', '200501', f'{y}12', '2040000', '천원', 1e9)
+        d = {'updated': now.strftime('%Y-%m-%d'), 'source': '한국은행 ECOS 901Y014(시가총액) · 200Y105·200Y103(명목 GDP), 조원',
+             'cap_y': {k: [ky[k], qy[k]] for k in sorted(ky) if k in qy}, 'cap_m': {k: [km[k], qm[k]] for k in sorted(km) if k in qm},
+             'gdp_y': call('200Y105', 'A', 2003, y, '1400', '십억', 1e3), 'gdp_q': call('200Y105', 'Q', '2003Q1', f'{y}Q4', '1400', '십억', 1e3), 'gdp_q_sa': call('200Y103', 'Q', '2003Q1', f'{y}Q4', '1400', '십억', 1e3)}
+        old = {}
+        if os.path.exists(LONG_FILE):
+            with open(LONG_FILE, encoding='utf-8') as f:
+                old = json.load(f)
+        if len(d['cap_m']) < max(200, len(old.get('cap_m', {}))) or len(d['gdp_q']) < max(80, len(old.get('gdp_q', {}))):
+            raise ValueError(f"줄 수가 모자람(월 {len(d['cap_m'])}, 분기 {len(d['gdp_q'])})")
+        with open(LONG_FILE, 'w', encoding='utf-8') as f:
+            json.dump(d, f, ensure_ascii=False, separators=(',', ':'))
+        print(f"  ✅ 버핏 이력 저장: 연말 {min(d['cap_y'])}~{max(d['cap_y'])} · 월말 {min(d['cap_m'])}~{max(d['cap_m'])}({len(d['cap_m'])}달) · GDP {max(d['gdp_y'])}년·{max(d['gdp_q'])}")
+    except Exception as e:
+        print('  ⚠ 버핏 이력 못 받음(옛 파일 유지):', str(e).replace(ECOS_API_KEY, '***') if ECOS_API_KEY else e)
 
 
 # ═══════════════════════════════════════════
@@ -283,6 +318,10 @@ def main():
         print("❌ ECOS_API_KEY 없음")
         sys.exit(1)
 
+    if '--history' in sys.argv:        # (171) 이력만 지금 다시 받기 (시총·오늘 값은 안 건드림)
+        save_long(force=True)
+        return
+
     # 기존 데이터
     existing = {}
     if os.path.exists(OUT_FILE):
@@ -293,6 +332,7 @@ def main():
     print("\n📈 ECOS 명목 GDP 조회...")
     gdp, gdp_period = get_gdp()
     save_gdp_series()
+    save_long()
 
     # 2. 시가총액
     mktcap = get_market_caps()
@@ -320,6 +360,16 @@ def main():
     if gdp_val and total_cap and gdp_val > 0:
         buffett = round(total_cap / gdp_val * 100, 1)
         result["buffett_index"] = buffett
+        # (171) 최근 4분기 합 기준 — 시장 국면 점수(sf-regime.js)와 페이지 기본값. buffett_index(최근 분기×4)는 자산배분 판정·이력용으로 그대로
+        try:
+            with open(GDP_FILE, encoding='utf-8') as f:
+                q = json.load(f)['q']
+            ks = sorted(q)[-4:]
+            result["gdp_ttm"] = {"value": round(sum(q[k] for k in ks), 1), "period": f"{ks[0]}~{ks[-1]}"}
+            result["buffett_ttm"] = round(total_cap / result["gdp_ttm"]["value"] * 100, 1)
+            print(f"   최근 4분기 합 기준: {result['buffett_ttm']}%")
+        except Exception as e:
+            print('  ⚠ 최근 4분기 합 계산 못 함:', e)
         print(f"\n🐂 버핏지수: {buffett}% = {total_cap:,.1f}조 / {gdp_val:,.1f}조 × 100")
         print(f"   (KOSPI {kospi_cap:,.1f}조 + KOSDAQ {kosdaq_cap:,.1f}조)")
 

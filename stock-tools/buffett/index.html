@@ -46,7 +46,7 @@ input:focus{outline:2px solid #1F4E78;background:#fff}
 .hist-note{font-size:10.5px;color:#999;margin-top:2px}
 .src-tag{font-size:10px;color:#999;margin-left:4px}
 /* (171) GDP 기준 세 가지 */
-.bm{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
+.bm{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}
 .bm button{text-align:left;padding:12px 14px;border:2px solid var(--sf-border);border-radius:12px;background:var(--sf-surface);color:var(--sf-text);cursor:pointer;font-family:inherit}
 .bm button.on{border-color:var(--sf-brand);background:color-mix(in srgb,var(--sf-brand) 7%,var(--sf-surface))}
 .bm .t{font-size:12.5px;font-weight:700}
@@ -56,7 +56,7 @@ body.sf-dark .bm button{background:#1e242e;border-color:#2c333f;color:#dedede}
 body.sf-dark .bm .g{color:#a1a1aa}
 body.sf-dark .bm-back button{background:#26303d;color:#dedede;border-color:#3a4350}
 body.sf-dark .bm button.on{background:#26364d;border-color:#85b5e0}
-@media (max-width:600px){.bm{gap:6px}.bm button{padding:9px 8px}.bm .v{font-size:19px}.bm .t{font-size:11.5px}.bm .g{font-size:10px}}
+@media (max-width:600px){.bm{gap:6px;grid-template-columns:repeat(3,1fr)}.bm[data-n="4"]{grid-template-columns:1fr 1fr}.bm button{padding:9px 8px}.bm .v{font-size:19px}.bm .t{font-size:11.5px}.bm .g{font-size:10px}}
 .bm-back{display:none;margin:0 0 12px;font-size:12.5px;color:#b45309}
 .bm-back button{margin-left:6px;padding:3px 10px;border:1px solid var(--sf-border);border-radius:6px;background:var(--sf-surface);color:var(--sf-text);cursor:pointer;font-size:12px}
 body.sf-dark .bm-back{color:#fbbf24}
@@ -76,19 +76,15 @@ body.sf-dark .zone-table tr.active td{color:#f0b060}
 <h1>🐂 버핏지수 계산기 (코스피+코스닥)</h1>
 <p class="desc">워런 버핏이 "주식시장 가치평가의 가장 좋은 단일 지표"라 말한 지수. <b>전체 주식시장 시가총액 ÷ GDP</b>로 계산.</p>
 
-<div class="bm" id="bm">
-  <button type="button" data-m="year"><div class="t">최근 연도</div><div class="v" id="bv_year">-</div><div class="g" id="bg_year"></div></button>
-  <button type="button" data-m="ttm"><div class="t">최근 4분기 합</div><div class="v" id="bv_ttm">-</div><div class="g" id="bg_ttm"></div></button>
-  <button type="button" data-m="q4"><div class="t">최근 분기 × 4</div><div class="v" id="bv_q4">-</div><div class="g" id="bg_q4"></div></button>
-</div>
+<div class="bm" id="bm"></div>
 <div class="bm-back" id="bmBack">✍ 손으로 넣은 값(또는 저장한 값)으로 계산 중이라 자동 갱신을 멈췄어요.<button type="button" id="bmAuto">↺ 자동 값으로</button></div>
-<div style="margin:0 0 14px;font-size:12.5px">세 기준이 왜 다른가 <span class="info-btn" onclick="toggleInfo('bmInfo')">i</span>
+<div style="margin:0 0 14px;font-size:12.5px">기준마다 왜 다른가 <span class="info-btn" onclick="toggleInfo('bmInfo')">i</span>
   <div class="info-box" id="bmInfo" style="display:none">
-    시총은 셋 다 같고 <b>나누는 GDP만</b> 다릅니다. 누르면 아래 계산·평가·차트가 그 기준으로 바뀝니다.<br>
-    · <b>최근 연도</b>: 끝난 해의 연간 GDP. 확정에 가깝지만 최대 1년 넘게 늦습니다. GDP가 빨리 늘 때는 버핏지수가 가장 높게 나옵니다.<br>
-    · <b>최근 4분기 합</b>: 최근 1년치. 계절 영향이 없고 덜 늦어서 평소 보기에 가장 무난합니다.<br>
-    · <b>최근 분기 × 4</b>: 가장 빠르지만 한 분기가 튀면 그대로 4배가 됩니다. 계절조정 값을 씁니다. 예전부터 이 페이지와 /today/ 시장 국면 점수가 쓰는 기준입니다.<br>
-    · 아래 「역대 기록」의 숫자(최고 261% 등)는 언론에서 옮긴 값이라 GDP 기준이 적혀 있지 않습니다. 크기로 보면 연간 GDP로 나눈 값에 가까워서(추정) 그 숫자와 견줄 땐 「최근 연도」가 덜 어긋납니다.<br>
+    시총은 모두 같고 <b>나누는 GDP만</b> 다릅니다. 누르면 아래 계산·평가·차트가 그 기준으로 바뀝니다.<br>
+    · <b>연도(2025년, 2026년 …)</b>: 그해 연간 GDP로 나눈 값. 한국은행이 새 연도를 발표하면(보통 이듬해 3월) 칸이 저절로 하나 늘어납니다. 칸은 최근 3개까지, 더 옛날은 아래 「지난 버핏지수」 표에 있습니다. GDP가 빨리 늘 때는 가장 높게 나옵니다.<br>
+    · <b>최근 4분기 합</b>: 최근 1년치. 계절 영향이 없고 덜 늦어서 평소 보기에 가장 무난합니다(처음 열 때 기본). /today/ 시장 국면 점수도 이 기준입니다.<br>
+    · <b>최근 분기 × 4</b>: 가장 빠르지만 한 분기가 튀면 그대로 4배가 됩니다. 계절조정 값을 씁니다. 2026년 12월까지 이 페이지의 기본이었습니다.<br>
+    · <b>업데이트</b>: 시총은 장중 1분마다. 분기 GDP는 1년에 네 번(3·6·9·12월 초 잠정치), 연간 GDP는 1년에 한 번. 지난 값도 한국은행이 고치면 따라 바뀝니다.<br>
     · <b>장중 시총</b>: 어제까지의 전 종목 시총에 오늘 코스피·코스닥 지수 등락률을 곱한 추정입니다. 저녁에 실제 합산 값으로 바뀝니다.
   </div>
 </div>
@@ -170,26 +166,9 @@ body.sf-dark .zone-table tr.active td{color:#f0b060}
   <h2>📈 역대 버핏지수 기록</h2>
   <div class="hist-grid">
     <div class="hist-card">
-      <h3 class="kr">🇰🇷 한국 (코스피+코스닥/GDP)</h3>
-      <div class="hist-row">
-        <span class="hist-label">역대 최고</span>
-        <span class="hist-val high" id="kr-high">~261% (2026.5)</span>
-      </div>
-      <div class="hist-note">코스피 7500선, 반도체 슈퍼사이클 + 상법개정</div>
-      <div class="hist-row">
-        <span class="hist-label">코로나 피크</span>
-        <span class="hist-val high">~135% (2021.8)</span>
-      </div>
-      <div class="hist-note">동학개미 강세장, 코스피 3300선</div>
-      <div class="hist-row">
-        <span class="hist-label">10년 평균</span>
-        <span class="hist-val avg">~95% (2014~2024)</span>
-      </div>
-      <div class="hist-row">
-        <span class="hist-label">역대 최저</span>
-        <span class="hist-val low">~48% (2008.10)</span>
-      </div>
-      <div class="hist-note">글로벌 금융위기, 코스피 938선</div>
+      <h3 class="kr">🇰🇷 한국 — 이 사이트 계산 (2005~, 월말)</h3>
+      <div id="krStat"><div class="hist-note">이력을 읽는 중…</div></div>
+      <div class="hist-note" style="margin-top:8px">언론에 나온 값: 최고 약 261%(2026.5) · 코로나 때 약 135%(2021.8) · 최저 약 48%(2008.10). 어떤 GDP로 나눴는지 적혀 있지 않아 참고만.</div>
     </div>
     <div class="hist-card">
       <h3 class="us">🇺🇸 미국 (Wilshire 5000/GDP)</h3>
@@ -214,7 +193,7 @@ body.sf-dark .zone-table tr.active td{color:#f0b060}
       <div class="hist-note">볼커 긴축, 기준금리 20%</div>
     </div>
   </div>
-  <p style="font-size:11px;color:#999;margin-top:8px">※ 한국 수치는 헤럴드경제·구루포커스·뉴시스 종합. 미국 수치는 Fed Z.1 + BEA GDP 기준. 미국 해외매출 비중↑ + 저금리로 역사적 평균 대비 구조적 상향 가능.</p>
+  <p style="font-size:11px;color:#999;margin-top:8px">※ 한국 계산값은 한국은행 월말 시가총액 ÷ 그때까지 발표된 명목 GDP(위에서 고른 기준). 미국 수치는 Fed Z.1 + BEA GDP 기준. 미국 해외매출 비중↑ + 저금리로 역사적 평균 대비 구조적 상향 가능.</p>
 </div>
 
 <!-- ═══════════ 추이 차트 ═══════════ -->
@@ -224,6 +203,17 @@ body.sf-dark .zone-table tr.active td{color:#f0b060}
     <canvas id="histChart"></canvas>
   </div>
   <p id="chartStatus" style="font-size:11px;color:#999;margin-top:4px"></p>
+</div>
+
+<div class="panel">
+  <h2>📜 지난 버핏지수 (2005년~)</h2>
+  <div style="position:relative;height:320px;margin:8px 0"><canvas id="longChart"></canvas></div>
+  <p style="font-size:11px;color:#999;margin:4px 0 12px">월말 시총 ÷ 그때까지 발표돼 있던 GDP(지금 고쳐진 값). 굵은 선 = 위에서 고른 기준. 이름을 누르면 선을 끄고 켭니다.</p>
+  <div class="table-scroll"><table class="zone-table" id="yearTable">
+    <thead><tr><th>연도</th><th>연말 시총</th><th>그해 GDP</th><th>연말 버핏지수</th><th>그해 월말 최고</th><th>그해 월말 최저</th></tr></thead>
+    <tbody><tr><td colspan="6">이력을 읽는 중…</td></tr></tbody>
+  </table></div>
+  <p style="font-size:11px;color:#999;margin-top:6px">연말 버핏지수 = 연말 코스피+코스닥 시총 ÷ 그해 연간 명목 GDP. 최고·최저 = 월말 값, 최근 4분기 합 기준. 새 연도는 한국은행 발표 뒤 저절로 붙습니다.</p>
 </div>
 
 <div class="source-box">
@@ -265,7 +255,7 @@ body.sf-dark .zone-table tr.active td{color:#f0b060}
   <p>워런 버핏이 2001년 Fortune誌 인터뷰에서 "어느 한 시점에서 평가가 어디에 있는지를 보여주는 가장 좋은 단일 지표"라고 한 지표. <b>(전체 주식시장 시가총액 ÷ GDP) × 100</b>으로 계산. 100%는 시장 시가총액이 한 해 GDP와 같다는 의미.</p>
 
   <h3>② 자동 갱신</h3>
-  <p><code>fetch_buffett.py</code>가 평일 18:35 자동 실행. GDP는 ECOS KeyStatisticList에서 최신 분기 명목GDP(계절조정)를 가져와 ×4 연환산하고, 연간·분기 명목GDP도 받아 세 기준(최근 연도·최근 4분기 합·최근 분기×4)을 계산. 장중 시총은 전날 합산 값 × 오늘 지수 등락률. 시총은 <b>네이버 증권 API</b>에서 KOSPI 전 종목 + KOSDAQ 전 종목 시가총액을 각각 합산 (API 2회 호출). 일별 히스토리가 <code>buffett_history.json</code>에 누적되어 추이 차트 표시.</p>
+  <p><code>fetch_buffett.py</code>가 평일 18:35 자동 실행. GDP는 ECOS KeyStatisticList에서 최신 분기 명목GDP(계절조정)를 가져와 ×4 연환산하고, 연간·분기 명목GDP도 받아 기준별(연도·최근 4분기 합·최근 분기×4)로 계산. 2005년부터의 월말·연말 이력도 일주일에 한 번 다시 받음(ECOS 901Y014). 장중 시총은 전날 합산 값 × 오늘 지수 등락률. 시총은 <b>네이버 증권 API</b>에서 KOSPI 전 종목 + KOSDAQ 전 종목 시가총액을 각각 합산 (API 2회 호출). 일별 히스토리가 <code>buffett_history.json</code>에 누적되어 추이 차트 표시.</p>
 
   <h3>③ 한계와 주의</h3>
   <ul>
@@ -312,9 +302,10 @@ function calculate() {
 
 // (171) GDP 기준 세 가지 + 장중 시총 ─────────────────────────────
 //  시총: data/buffett.json(저녁 전 종목 합산) × 오늘 지수 등락(/api/prices/live, VM 1분 수집) / GDP: data/gdp_nominal.json(ECOS 연간·분기)
-const M_NAME = { year: '최근 연도', ttm: '최근 4분기 합', q4: '최근 분기 × 4' };
-let mode = 'q4', manual = false, autoDone = false, base = null, G = null, idx = null, cap = null, histRows = null;
-try { const m = localStorage.getItem('sf_buffett_mode'); if (M_NAME[m]) mode = m; } catch (e) {}
+const mName = m => m === 'ttm' ? '최근 4분기 합' : m === 'q4' ? '최근 분기 × 4' : m.slice(1) + '년';      // 'y2025' = 2025년 GDP
+let LONG = null, longP = null;
+let mode = 'ttm', manual = false, autoDone = false, base = null, G = null, idx = null, cap = null, histRows = null;
+try { const m = localStorage.getItem('sf_buffett_mode'); if (/^(ttm|q4|y20\d\d)$/.test(m || '')) mode = m; } catch (e) {}
 const qName = q => q.slice(2, 4) + '년 ' + q.slice(5) + '분기';
 
 // upto: 그때까지 나온 마지막 분기(차트용). 없으면 최신
@@ -323,13 +314,27 @@ function gdpOf(m, upto) {
   const qs = Object.keys(G.q).sort(), last = upto && G.q[upto] ? upto : qs[qs.length - 1], i = qs.indexOf(last);
   if (m === 'q4') return G.q_sa[last] ? { v: G.q_sa[last] * 4, p: qName(last) + ' × 4' } : null;
   if (m === 'ttm') { if (i < 3) return null; const u = qs.slice(i - 3, i + 1); return { v: u.reduce((a, k) => a + G.q[k], 0), p: qName(u[0]) + '~' + qName(u[3]) }; }
-  const y = Object.keys(G.year).filter(k => k + 'Q4' <= last).sort().pop();
+  if (m !== 'year') { const y = m.slice(1); return G.year[y] ? { v: G.year[y], p: y + '년 연간' } : null; }
+  const y = Object.keys(G.year).filter(k => k + 'Q4' <= last).sort().pop();      // 'year' = 그때까지 나온 마지막 연도(차트 선)
   return y ? { v: G.year[y], p: y + '년' } : null;
 }
 
+// 칸 = 2025년부터 발표된 연도(최근 3개) + 최근 4분기 합 + 최근 분기 × 4. 새 연도는 GDP 파일에 들어오면 저절로 늘어남
+const yearsOut = () => G ? Object.keys(G.year).filter(y => y >= '2025').sort().slice(-3) : [];
+let cardsKey = '';
+function buildCards() {
+  const ms = yearsOut().map(y => 'y' + y).concat('ttm', 'q4'), k = ms.join();
+  if (G && ms.indexOf(mode) < 0) mode = 'ttm';                 // 칸에서 빠진 옛 연도를 골라 뒀으면 기본으로
+  if (k === cardsKey) return ms;
+  cardsKey = k;
+  $('bm').dataset.n = ms.length;
+  $('bm').innerHTML = ms.map(m => `<button type="button" data-m="${m}"><div class="t">${mName(m)}</div><div class="v" id="bv_${m}">-</div><div class="g" id="bg_${m}"></div></button>`).join('');
+  document.querySelectorAll('#bm button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+  return ms;
+}
 function paint() {
   if (!cap) return;
-  ['year', 'ttm', 'q4'].forEach(m => {
+  buildCards().forEach(m => {
     const g = gdpOf(m);
     $('bv_' + m).textContent = g ? sfPct(cap.total / g.v * 100, 1) : '-';
     $('bg_' + m).textContent = g ? g.p + ' · ' + sfNum(g.v) + '조' : '자료 없음';
@@ -342,7 +347,7 @@ function paint() {
   $('srcKospi').textContent = cap.live ? '← ' + cap.date.slice(5) + ' 합산 × 오늘 코스피 ' + sfPct((cap.rk - 1) * 100, 2, 1) : `← 네이버 ${base.mktcap.kospi_count || ''}종목 (${cap.date})`;
   $('srcKosdaq').textContent = cap.live ? '← ' + cap.date.slice(5) + ' 합산 × 오늘 코스닥 ' + sfPct((cap.rq - 1) * 100, 2, 1) : `← 네이버 ${base.mktcap.kosdaq_count || ''}종목`;
   if (g) { $('gdp').value = Math.round(g.v); $('srcGdp').textContent = '← ECOS ' + g.p; }
-  $('gdpMode').textContent = M_NAME[mode];
+  $('gdpMode').textContent = mName(mode);
   $('badgeAuto').className = 'auto-badge on'; $('badgeAuto').textContent = '자동';
   calculate();
   if (g) $('buffettValue').textContent = sfPct(cap.total / g.v * 100, 1);      // 반올림 전 값으로 — 위 칸과 같은 숫자
@@ -358,8 +363,7 @@ async function loadFiles() {
   const row = h && h.find(r => r.date === b.mktcap.date);
   idx = row && row.KS11 && row.KQ11 ? { k: row.KS11, q: row.KQ11 } : null;
   if (b.historical) {
-    const k = b.historical.korea && b.historical.korea.all_time_high, u = b.historical.us && b.historical.us.all_time_high;
-    if (k) $('kr-high').textContent = `~${k.value}% (${k.date})`;
+    const u = b.historical.us && b.historical.us.all_time_high;
     if (u) $('us-high').textContent = `~${u.value}% (${u.date})`;
   }
 }
@@ -382,9 +386,8 @@ async function loadAutoData() {
 function setMode(m) {
   mode = m; manual = false;
   try { localStorage.setItem('sf_buffett_mode', m); } catch (e) {}
-  paint(); drawHist();
+  paint(); drawHist(); drawLong();
 }
-document.querySelectorAll('#bm button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
 $('bmAuto').addEventListener('click', () => setMode(mode));
 function setManual() {
   manual = true;
@@ -393,7 +396,7 @@ function setManual() {
   $('gdpMode').textContent = '직접 입력'; paint();
 }
 ['kospiCap', 'kosdaqCap', 'gdp'].forEach(i => $(i).addEventListener('input', () => { setManual(); calculate(); }));
-sfLive({ load: () => loadAutoData().then(info => { drawHist(); return info; }), every: 60000 });
+sfLive({ load: () => loadAutoData().then(info => { drawHist(); drawLong(); return info; }), every: 60000 });
 
 // ── 추이 차트 ──
 let histChart = null, histKey = '';
@@ -423,7 +426,7 @@ async function drawHist() {
       data: {
         labels: labels,
         datasets: [
-          { label: '최근 연도 (%)', data: line('year'), borderColor: '#dc2626', backgroundColor: '#dc2626', borderWidth: mode === 'year' ? 3 : 1.5, tension: 0.3, pointRadius: mode === 'year' ? 3 : 0, yAxisID: 'y' },
+          { label: '직전 연도 GDP (%)', data: line('year'), borderColor: '#dc2626', backgroundColor: '#dc2626', borderWidth: mode[0] === 'y' ? 3 : 1.5, tension: 0.3, pointRadius: mode[0] === 'y' ? 3 : 0, yAxisID: 'y' },
           { label: '최근 4분기 합 (%)', data: line('ttm'), borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: mode === 'ttm' ? 3 : 1.5, tension: 0.3, pointRadius: mode === 'ttm' ? 3 : 0, yAxisID: 'y' },
           { label: '최근 분기 × 4 (%)', data: line('q4'), borderColor: '#3b82f6', backgroundColor: '#3b82f6', borderWidth: mode === 'q4' ? 3 : 1.5, tension: 0.3, pointRadius: mode === 'q4' ? 3 : 0, yAxisID: 'y' },
           {
@@ -466,7 +469,58 @@ async function drawHist() {
     $('chartStatus').textContent = '📊 히스토리 데이터 없음 — 수집 시작 후 누적됩니다';
   }
 }
-window.addEventListener('load', drawHist);
+
+// ── 지난 이력 (data/buffett_long.json — ECOS 월말·연말 시총 2005~ + GDP) ──
+//  그 달 말에 발표돼 있던 분기: 잠정치가 3·6·9·12월 초에 나옴 → 1~2월은 전년 3분기까지, 3~5월은 전년 4분기까지 …
+function pubQ(ym) { const y = +ym.slice(0, 4), m = +ym.slice(4); return m < 3 ? (y - 1) + 'Q3' : m < 6 ? (y - 1) + 'Q4' : m < 9 ? y + 'Q1' : m < 12 ? y + 'Q2' : y + 'Q3'; }
+function longVal(ym, kind) {
+  const c = LONG.cap_m[ym], qs = LONG._qs, i = qs.indexOf(pubQ(ym)); if (!c || i < 3) return null;
+  const t = c[0] + c[1];
+  if (kind === 'q4') { const g = LONG.gdp_q_sa[qs[i]]; return g ? t / (g * 4) * 100 : null; }
+  if (kind === 'ttm') return t / qs.slice(i - 3, i + 1).reduce((a, k) => a + LONG.gdp_q[k], 0) * 100;
+  const y = qs[i].slice(5) === '4' ? qs[i].slice(0, 4) : String(+qs[i].slice(0, 4) - 1);
+  return LONG.gdp_y[y] ? t / LONG.gdp_y[y] * 100 : null;
+}
+const longKind = () => mode === 'ttm' || mode === 'q4' ? mode : 'year';
+let longChart = null, longKey = '';
+async function drawLong() {
+  try {
+    if (!longP) longP = getJ('/data/buffett_long.json');
+    LONG = await longP; LONG._qs = Object.keys(LONG.gdp_q).sort();
+  } catch (e) {
+    longP = null;
+    $('krStat').innerHTML = '<div class="hist-note">이력 파일이 아직 없습니다.</div>'; document.querySelector('#yearTable tbody').innerHTML = '<tr><td colspan="6">이력 파일이 아직 없습니다.</td></tr>';
+    return;
+  }
+  const kind = longKind(), key = kind + !!cap; if (key === longKey) return; longKey = key;
+  const yms = Object.keys(LONG.cap_m).sort(), S = {};
+  ['year', 'ttm', 'q4'].forEach(k => { S[k] = yms.map(m => longVal(m, k)); });
+  // 요약: 고른 기준
+  const pts = yms.map((m, i) => ({ m, v: S[kind][i] })).filter(p => p.v != null), hi = pts.reduce((a, b) => b.v > a.v ? b : a), lo = pts.reduce((a, b) => b.v < a.v ? b : a);
+  const l10 = pts.slice(-120), avg = l10.reduce((a, b) => a + b.v, 0) / l10.length, ym = m => m.slice(0, 4) + '.' + (+m.slice(4));
+  const c21 = pts.filter(p => p.m.slice(0, 4) === '2021').reduce((a, b) => !a || b.v > a.v ? b : a, null);
+  const g = gdpOf(mode), now = cap && g ? cap.total / g.v * 100 : null, rank = now == null ? null : l10.filter(p => p.v < now).length / l10.length * 100;
+  const row = (n, v, c) => `<div class="hist-row"><span class="hist-label">${n}</span><span class="hist-val ${c}">${v}</span></div>`;
+  $('krStat').innerHTML = `<div class="hist-note">기준: ${kind === 'year' ? '직전 연도 GDP' : mName(kind)}</div>` + row('가장 높았던 달', sfPct(hi.v, 0) + ' (' + ym(hi.m) + ')', 'high') + (c21 ? row('2021년 최고', sfPct(c21.v, 0) + ' (' + ym(c21.m) + ')', 'high') : '') +
+    row('최근 10년 평균', sfPct(avg, 0) + ' (' + ym(l10[0].m) + '~)', 'avg') + row('가장 낮았던 달', sfPct(lo.v, 0) + ' (' + ym(lo.m) + ')', 'low') + (rank == null ? '' : row('지금 위치', '최근 10년 중 ' + (rank >= 50 ? '비싼 쪽 상위 ' + sfNum(Math.max(100 - rank, 1), 0) : '싼 쪽 하위 ' + sfNum(Math.max(rank, 1), 0)) + '%', ''));
+  // 연도 표
+  $('yearTable').querySelector('tbody').innerHTML = Object.keys(LONG.cap_y).sort().reverse().map(y => {
+    const c = LONG.cap_y[y], G1 = LONG.gdp_y[y], ps = yms.map((m, i) => ({ m, v: S.ttm[i] })).filter(p => p.m.slice(0, 4) === y && p.v != null);
+    const a = ps.length ? ps.reduce((p, q) => q.v > p.v ? q : p) : null, b = ps.length ? ps.reduce((p, q) => q.v < p.v ? q : p) : null, f = p => p ? sfPct(p.v, 0) + ' <span style="color:#999;font-size:11px">' + (+p.m.slice(4)) + '월</span>' : '-';
+    return `<tr><td><b>${y}</b></td><td>${sfNum(c[0] + c[1])}조</td><td>${G1 ? sfNum(G1) + '조' : '발표 전'}</td><td><b>${G1 ? sfPct((c[0] + c[1]) / G1 * 100, 1) : '-'}</b></td><td>${f(a)}</td><td>${f(b)}</td></tr>`;
+  }).join('');
+  // 긴 차트
+  if (!window.Chart) { longKey = ''; return; }
+  const off = longChart ? longChart.data.datasets.map((_, i) => !longChart.isDatasetVisible(i)) : [];
+  if (longChart) longChart.destroy();
+  const L = [['year', '직전 연도 GDP', '#dc2626'], ['ttm', '최근 4분기 합', '#f59e0b'], ['q4', '최근 분기 × 4', '#3b82f6']];
+  longChart = new Chart($('longChart').getContext('2d'), { type: 'line',
+    data: { labels: yms.map(ym), datasets: L.map(([k, n, c]) => ({ label: n, data: S[k].map(v => v == null ? null : Math.round(v * 10) / 10), borderColor: c, backgroundColor: c, borderWidth: k === kind ? 2.5 : 1, pointRadius: 0, tension: 0.15 })) },
+    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'top', labels: { font: { size: 11 } } }, tooltip: { callbacks: { label: c => c.dataset.label + ' ' + c.parsed.y + '%' } } },
+      scales: { x: { ticks: { maxTicksLimit: 12, maxRotation: 0, font: { size: 10 } } }, y: { ticks: { callback: v => v + '%' } } } } });
+  off.forEach((x, i) => { if (x) longChart.setDatasetVisibility(i, false); }); if (off.length) longChart.update('none');
+}
+window.addEventListener('load', () => { drawHist(); drawLong(); });
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
