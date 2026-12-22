@@ -12,6 +12,11 @@ cron (150~): 평일 15:42 — vm/crontab.txt. 16시 뒤엔 오늘 봉이 애프�
   python3 scripts/fetch_daily_prices.py            # 최근 5거래일
   python3 scripts/fetch_daily_prices.py --days 20  # 최근 20거래일
   python3 scripts/fetch_daily_prices.py --etf-only --backfill 1100   # (169) ETF만 과거치(약 4년 반, 상장부터)
+  python3 scripts/fetch_daily_prices.py --refill 024850,011810       # (174) 그 종목만 일봉·주봉·월봉 전체 다시(분할·권리락 뒤 옛 줄)
+
+(174) 액면분할·권리락 자동 맞춤: 매일 받는 최근 10일 값이 DB의 같은 날 종가와 다르면 주가 기준이 바뀐 것 →
+  그 종목만 일봉 전체를 다시 받음. 주봉·월봉은 금 21:35 fetch_period_prices.py가 이어서(목록 ~/sf_state/price_rebase.json).
+  거래정지가 풀린 종목도 다시 받음(감자·분할은 보통 정지 뒤 재개 때 기준이 바뀜).
 """
 import os, sys, csv, json, time
 import urllib.request
@@ -168,6 +173,99 @@ def save_to_oracle(conn, stock_code, rows):
     return cnt
 
 
+# ── (174) 주가 기준이 바뀐 종목(분할·권리락·감자) 옛 줄 다시 받기 ──
+REBASE_FILE = os.path.join(os.path.expanduser(os.environ.get('SF_STATE_DIR', '~/sf_state')), 'price_rebase.json')
+REBASE_MAX = 30          # 한 번에 다시 받는 종목 수(넘으면 다음 날 이어서)
+
+
+def load_rebase():
+    """{'daily': {코드: 이유}, 'period': {코드: 이유}} — 아직 다시 못 받은 종목."""
+    try:
+        with open(REBASE_FILE, encoding='utf-8') as f:
+            q = json.load(f)
+    except Exception:
+        q = {}
+    return {'daily': dict(q.get('daily') or {}), 'period': dict(q.get('period') or {})}
+
+
+def save_rebase(q):
+    os.makedirs(os.path.dirname(REBASE_FILE), exist_ok=True)
+    with open(REBASE_FILE + '.tmp', 'w', encoding='utf-8') as f:
+        json.dump(q, f, ensure_ascii=False)
+    os.replace(REBASE_FILE + '.tmp', REBASE_FILE)
+
+
+def _d(v):
+    return v.date() if isinstance(v, datetime) else v
+
+
+def recent_db_closes(conn, start):
+    """{코드: {날짜: 종가}} — start 뒤 일봉(기준 바뀜 비교용)."""
+    out = {}
+    cur = conn.cursor()
+    cur.execute('SELECT stock_code, trade_date, close_price FROM daily_prices WHERE trade_date >= :a',
+                {'a': datetime.combine(start, datetime.min.time())})
+    for c, d, v in cur:
+        if v:
+            out.setdefault(c, {})[_d(d)] = float(v)
+    cur.close()
+    return out
+
+
+def rebase_reason(rows, old, today):
+    """새로 받은 rows와 DB에 있던 종가 old({날짜: 종가})를 견줘 기준이 바뀌었으면 이유, 아니면 ''. 오늘 줄은 안 봄."""
+    rs = sorted(rows or [], key=lambda r: r['date'])
+    past = [r for r in rs if r['date'] != today and old.get(r['date'])]
+    if past:
+        r = past[0]                                   # 겹치는 가장 옛날 — 여기가 다르면 그 앞 줄도 전부 옛 기준
+        o = old[r['date']]
+        if abs(r['close'] / o - 1) > 0.003 and abs(r['close'] - o) >= 2:
+            return f"{r['date']} {o:g}→{r['close']} ×{r['close'] / o:.4f}"
+    for a, b in zip(rs, rs[1:]):
+        if not a['volume'] and b['volume']:
+            return f"{b['date']} 거래 재개"
+    return ''
+
+
+def refill_ok(rows, first):
+    """다시 받은 것이 DB 첫 줄(first)까지 닿았나 — 못 닿으면 앞쪽만 옛 기준으로 남으니 저장하지 않음."""
+    return bool(rows) and (first is None or min(r['date'] for r in rows) <= first)
+
+
+def refill_daily(conn, token, code, skip_today=False):
+    """일봉 전체 다시 받기 → (저장한 줄 수, 오류)."""
+    cur = conn.cursor()
+    cur.execute('SELECT COUNT(*), MIN(trade_date) FROM daily_prices WHERE stock_code = :c', {'c': code})
+    n, first = cur.fetchone(); cur.close()
+    rows, err = fetch_daily_paged(token, code, (n or 750) + 10)
+    if err:
+        return 0, err
+    if not refill_ok(rows, _d(first)):
+        return 0, f'{len(rows or [])}줄만 옴(DB {n}줄) — 저장 안 함'
+    if skip_today:
+        rows = [r for r in rows if r['date'] != date.today()]
+    return save_to_oracle(conn, code, rows), None
+
+
+def run_rebase(conn, token, q, names, skip_today=False):
+    """대기 중인 종목 일봉을 다시 받고 주봉·월봉 대기로 넘김."""
+    todo = list(q['daily'].items())
+    for code, why in todo[:REBASE_MAX]:
+        try:
+            n, err = refill_daily(conn, token, code, skip_today)
+        except Exception as e:
+            n, err = 0, str(e).split(chr(10))[0]
+        if err:
+            print(f'  ❌ 기준 바뀜 {names.get(code, code)}({why}) 일봉 다시 받기 실패: {err} — 다음 실행 때 또 함')
+            continue
+        print(f'  🔁 기준 바뀜 {names.get(code, code)}({why}) — 일봉 {n}줄 다시 저장')
+        q['daily'].pop(code, None)
+        q['period'][code] = why
+        save_rebase(q)
+    if len(todo) > REBASE_MAX:
+        print(f'  ⚠ 기준 바뀜 {len(todo)}종목 — {REBASE_MAX}개만 하고 나머지는 다음 실행')
+
+
 def save_to_oracle_basic(conn, stock_code, rows):
     """MERGE (거래대금 없는 버전 — 지수용)."""
     if not rows:
@@ -208,6 +306,7 @@ def main():
                         help='(145) 종목마다 최근 N거래일까지 과거치 채우기(100개씩 나눠 받음) — 예: --backfill 750 (약 3년)')
     parser.add_argument('--force-today', action='store_true', help='(150) 16시 뒤에도 오늘 봉 저장(애프터마켓 가격일 수 있음)')
     parser.add_argument('--etf-only', action='store_true', help='(169) scripts/etf_list.csv만(지수 KS11·KQ11도 건너뜀)')
+    parser.add_argument('--refill', default='', help='(174) 쉼표로 적은 종목만 일봉·주봉·월봉 전체 다시 받고 끝')
     args = parser.parse_args()
     if args.backfill:
         args.days = max(args.days, args.backfill)
@@ -246,6 +345,19 @@ def main():
         dsn='db1007_tp', config_dir=WALLET_DIR, wallet_location=WALLET_DIR,
         wallet_password=os.environ.get('ORACLE_WALLET_PASSWORD', ''))
 
+    names = {s['code']: s['name'] for s in all_stocks}
+    rebase = load_rebase()
+    if args.refill:
+        for c in [x.strip().upper() for x in args.refill.split(',') if x.strip()]:
+            rebase['daily'][c] = '손 실행'
+        save_rebase(rebase)
+        run_rebase(conn, token, rebase, names, skip_today)
+        import fetch_period_prices as fpp
+        fpp.run_rebase(conn, token)
+        conn.close()
+        return
+    old = {} if args.backfill else recent_db_closes(conn, start_dt)      # (174) 저장하기 전 값
+
     total_saved = 0
     errors = []
 
@@ -262,6 +374,10 @@ def main():
         if rows and skip_today:
             rows = [r for r in rows if r['date'] != today]   # (150) 애프터마켓 시간엔 오늘 봉 안 넣음
         if rows:
+            why = '' if args.backfill else rebase_reason(rows, old.get(code, {}), today)
+            if why:
+                rebase['daily'][code] = why
+                save_rebase(rebase)            # 덮어쓰면 다음 날엔 차이가 안 보이니 저장 전에 적어 둠
             saved = save_to_oracle(conn, code, rows)
             total_saved += saved
         time.sleep(CALL_DELAY)
@@ -269,6 +385,9 @@ def main():
         # 진행률 (50개마다)
         if i % 50 == 0:
             print(f'  [{i}/{len(all_stocks)}] {total_saved}건 저장...', flush=True)
+
+    if rebase['daily']:
+        run_rebase(conn, token, rebase, names, skip_today)      # (174)
 
     # ── KOSPI·KOSDAQ 지수 (네이버 금융 → yfinance 폴백) ──
     import xml.etree.ElementTree as ET

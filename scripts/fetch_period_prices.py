@@ -90,6 +90,42 @@ def save(conn, period, code, rows):
     return len(rows)
 
 
+def refill(conn, token, code, period):
+    """(174) 주가 기준이 바뀐 종목 — 주봉·월봉 전체 다시. 이번 주·이번 달 봉은 빼고(평소 수집 몫) 저장. → (줄 수, 오류)"""
+    cur = conn.cursor()
+    cur.execute('SELECT COUNT(*), MIN(trade_date) FROM period_prices WHERE period = :p AND stock_code = :c', {'p': period, 'c': code})
+    n, first = cur.fetchone(); cur.close()
+    rows, err = fetch_paged(token, code, period, max(WANT_FULL[period], (n or 0) + 10))
+    if err:
+        return 0, err
+    if not base.refill_ok(rows, base._d(first)):
+        return 0, f'{len(rows or [])}봉만 옴(DB {n}봉) — 저장 안 함'
+    t = date.today()
+    cut = t - timedelta(days=t.weekday()) if period == 'W' else t.replace(day=1)
+    return save(conn, period, code, [r for r in rows if r['date'] < cut]), None
+
+
+def run_rebase(conn, token):
+    """(174) 일봉 수집이 남긴 「기준 바뀐 종목」 목록의 주봉·월봉을 다시 받음."""
+    q = base.load_rebase()
+    for code, why in list(q['period'].items())[:base.REBASE_MAX]:
+        done, bad = [], ''
+        for p in ('W', 'M'):
+            try:
+                n, err = refill(conn, token, code, p)
+            except Exception as e:
+                n, err = 0, str(e).split(chr(10))[0]
+            if err:
+                bad = f'{p} {err}'; break
+            done.append(f'{p} {n}봉')
+        if bad:
+            print(f'  ❌ 기준 바뀜 {code}({why}) 주봉·월봉 다시 받기 실패: {bad} — 다음 실행 때 또 함')
+            continue
+        print(f'  🔁 기준 바뀜 {code}({why}) — {" · ".join(done)} 다시 저장')
+        q['period'].pop(code, None)
+        base.save_rebase(q)
+
+
 def etf_close_fix(conn, code, rows, period):
     """(169) ETF는 공식 종가 파일(data/kr/prices)에 없음 → 가장 최근 봉 종가를 일봉 DB(15:42 수집 = 15:30 종가)의 그 주·그 달 마지막 날 값으로."""
     if not rows:
@@ -148,6 +184,8 @@ def main():
             saved += save(conn, p, s['code'], rows)
         if i % 50 == 0:
             print(f'  [{i}/{len(stocks)}] {saved}건', flush=True)
+    if not a.code and not a.only:
+        run_rebase(conn, token)      # (174)
     # (145) 업종·지수 — 같은 표에 IX+업종코드로
     for code, nm in sectors:
         for p in ('W', 'M'):
