@@ -156,6 +156,10 @@ body.sf-dark .w-empty{border-color:#3a4250}
 .rm-pin.sel{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b,0 2px 8px rgba(0,0,0,.4)}
 .rm-far .rm-pin .s{display:none}
 .rm-far .rm-pin b{font-size:13px}
+.rm-mid .rm-pin{padding:2px 7px 3px}
+.rm-mid .rm-pin b{font-size:13px}
+.rm-mid .rm-pin b+.s{display:none}
+.rm-mid .rm-pin .s{max-width:84px;overflow:hidden;text-overflow:ellipsis}
 .rm-pop{width:300px;padding:12px 14px;background:#fff;color:#1a1a1a;font-size:12.5px;line-height:1.55;border-radius:10px}
 .rm-pop h4{font-size:14.5px;margin:0 20px 2px 0;color:#1F4E78}
 .rm-pop .big{font-size:18px;font-weight:800;color:#dc2626}
@@ -976,7 +980,7 @@ function mInit(){
   Promise.all([wLoadList(),mLoadAddr(),mLoadLib()]).then(function(){
     if(!wLoadOk)throw new Error('login');
     if(!MAP){
-      MAP=new naver.maps.Map('rmMap',{center:new naver.maps.LatLng(37.527,126.925),zoom:13,zoomControl:true,zoomControlOptions:{position:naver.maps.Position.TOP_RIGHT},mapTypeControl:true});
+      MAP=new naver.maps.Map('rmMap',{center:new naver.maps.LatLng(37.527,126.925),zoom:13,zoomControl:true,zoomControlOptions:{position:naver.maps.Position.TOP_RIGHT},mapTypeControl:true,mapTypeControlOptions:{position:naver.maps.Position.TOP_LEFT}});
       naver.maps.Event.addListener(MAP,'zoom_changed',mZoomCls); naver.maps.Event.addListener(MAP,'click',mClose);
     }
     return Promise.all(W.items.map(mDeals));
@@ -1056,7 +1060,7 @@ function mApply(fit){
   if(fit&&n){ if(n===1){MAP.setCenter(last);MAP.setZoom(16);} else MAP.fitBounds(b,{top:80,right:60,bottom:30,left:60}); }
   mZoomCls(); mList();
 }
-function mZoomCls(){document.getElementById('rmMap').classList.toggle('rm-far',MAP.getZoom()<14);}
+function mZoomCls(){var c=document.getElementById('rmMap').classList,z=MAP.getZoom(); c.toggle('rm-far',z<14); c.toggle('rm-mid',z===14);}
 function mList(){
   document.getElementById('rmList').innerHTML=MPINS.map(function(p,i){return mShown(p)?'<div class="rm-li'+(MSEL===i?' sel':'')+'" data-i="'+i+'"><b>'+wEsc(p.it.label)+'</b><span class="v'+(p.S.length?'':' j')+'">'+mAmt(p)+'</span> <small>'+(+p.L.area).toFixed(0)+'㎡ · '+mYm(p.L)+(p.old?' · 1년 넘음':'')+'</small></div>':'';}).join('')||'<div class="rm-li">표시할 건물 없음</div>';
 }
