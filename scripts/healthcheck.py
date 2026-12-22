@@ -98,6 +98,9 @@ TARGETS = [
 # (172) 다가오는 날짜 알림 — 매일 09:00 세금 알림 뒤에 같이 돎(보낼 게 없어도 다시 씀). 첫 파일이 12/23 09:00에 생겨서 그날부터 봄
 if time.strftime('%Y-%m-%d') >= '2026-12-23':
     TARGETS.append(("~/sf_state/deadline_alert.json", "다가오는 날짜 알림", "daily", 0))
+# (173) 이평선 시그널 잠정판 — 평일 15:56(휴장일엔 안 씀 → 1일 허용). 첫 자동 실행 12/23부터 봄
+if time.strftime('%Y-%m-%d') >= '2026-12-23':
+    TARGETS.append(("~/sf-private/data/ma_signal/daily.json", "이평선 시그널 잠정판(sf-private)", "weekday", 1))
 
 # 중복 제거
 seen = set()

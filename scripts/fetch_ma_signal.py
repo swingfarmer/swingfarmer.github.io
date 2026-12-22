@@ -7,6 +7,9 @@
     새 신호(147): 80 위로 복귀(back_80) · 10주선이 40주선 아래로(cross_down) · 위로(cross_up).
     구간 신호는 직전 주봉과 견줘서 냄(상태 파일 안 씀 — 기준을 바꿔도 첫 주에 가짜 신호 안 남).
     시험: python3 scripts/fetch_ma_signal.py --dry --only 003490,000720 (KIS만 부름, 파일·DB·push·텔레그램 안 함)
+(173) --daily = 평일 15:56 「잠정」 — KIS 안 부름. DB 주봉(PERIOD_PRICES, 지난주까지) + 일봉(DAILY_PRICES 15:42 수집, 이번 주 마지막 종가)으로
+    전 종목을 같은 식으로 다시 계산 → data/ma_signal/daily.json 한 파일만 덮어씀. 상태(state.json)·latest.json·MA_SIGNALS·텔레그램은 안 건드림(금요일 21:05 확정판 몫).
+    시험: --daily --dry (화면만) · --daily --asof 2026-12-18 --dry (그날 일봉까지로 계산해 그날 확정판 파일과 대조)
 1. 10WMA/종가 비율 구간 알림
    - ≤80%: 재매수 관점 (상승장 정상)
    - ≤70%: 반환점 — 기세 확인
@@ -608,12 +611,168 @@ def push_priv(date_label):
     print('  ✅ sf-private push' if not r.returncode else '  ❌ sf-private push 실패: ' + r.stderr.strip()[-300:])
 
 
+# ── (173) 평일 잠정판 — DB만 읽음 ──
+DAILY_FILE = os.path.join(OUT_DIR, 'daily.json')
+
+
+def _monday(d):
+    return d - timedelta(days=d.weekday())
+
+
+def daily_bars(weekly, daily, asof):
+    """weekly·daily = [(date, 종가)] 오름차순 → (이번 주까지 주봉 목록, 보정 배수). 이번 주 일봉이 없으면 (None, 1).
+    지난주까지는 DB 주봉, 빠진 주만 일봉으로 채움. 이번 주 = 일봉 마지막 종가.
+    주중에 액면분할·권리락이 있으면 일봉(최근 10일은 매일 다시 받음)만 새 기준이라, 지난주 종가가 0.5% 넘게 다르면 옛 주봉을 그 배수로 맞춤."""
+    this = _monday(asof)
+    wk = {_monday(d): c for d, c in weekly if _monday(d) < this}
+    dw = {}
+    for d, c in daily:
+        if d <= asof:
+            dw[_monday(d)] = (d, c)          # 오름차순이라 그 주 마지막 날이 남음
+    if this not in dw:
+        return None, 1
+    adj, last = 1, this - timedelta(days=7)
+    if wk.get(last) and last in dw and abs(dw[last][1] / wk[last] - 1) > 0.005:
+        adj = dw[last][1] / wk[last]
+        wk = {m: c * adj for m, c in wk.items()}
+    if wk:
+        first = max(wk)
+        for m, (_d, c) in dw.items():
+            if first < m < this:
+                wk[m] = c
+    bars = [{'date': m.strftime('%Y%m%d'), 'close': int(round(wk[m]))} for m in sorted(wk)]
+    bars.append({'date': dw[this][0].strftime('%Y%m%d'), 'close': int(dw[this][1])})
+    return bars, adj
+
+
+def _as_date(v):
+    return v.date() if isinstance(v, datetime) else v
+
+
+def run_daily(args):
+    from itertools import groupby
+    asof = datetime.strptime(args.asof, '%Y-%m-%d').date() if args.asof else date.today()
+    print(f'📊 이평선 시그널 잠정판 {datetime.now():%Y-%m-%d %H:%M} (기준일 {asof})')
+    stocks = load_stock_list()
+    if args.only:
+        keep = {c.strip().zfill(6) for c in args.only.split(',') if c.strip()}
+        stocks = [s for s in stocks if s['code'] in keep]
+    codes = {s['code'] for s in stocks}
+    if not args.dry:
+        r = pull_rebase(git_priv)
+        if r.returncode:
+            print('  ⚠ sf-private pull 실패:', r.stderr.strip()[-200:])
+    latest = {}
+    try:
+        with open(LATEST_FILE, encoding='utf-8') as f:
+            latest = json.load(f)
+    except Exception:
+        pass
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.arraysize = 2000
+    # 종목별로 묶어 읽음(메모리 1GB — 전부 쌓지 않고 종목 하나씩 넘김)
+    cur.execute("""SELECT stock_code, trade_date, close_price FROM daily_prices
+                   WHERE trade_date >= :a AND trade_date <= :b AND close_price > 0 ORDER BY stock_code, trade_date""",
+                {'a': datetime.combine(asof - timedelta(days=30), datetime.min.time()), 'b': datetime.combine(asof, datetime.min.time())})
+    daily = {c: [(_as_date(r[1]), float(r[2])) for r in g] for c, g in groupby(cur, key=lambda r: r[0]) if c in codes}
+    if not daily:
+        print('❌ 일봉이 없음'); conn.close(); sys.exit(1)
+    day = max(v[-1][0] for v in daily.values())
+    have = sum(1 for v in daily.values() if v[-1][0] == day)
+    label = day.isoformat()
+    if not args.asof:
+        if day != asof:
+            print(f'  오늘({asof}) 일봉 없음(휴장 또는 15:42 수집 실패) — 마지막 {day}, 저장 안 함'); conn.close(); return
+        if have < len(stocks) * 0.9:
+            print(f'❌ 오늘 일봉이 {have}/{len(stocks)}종목뿐 — 15:42 수집이 덜 끝났거나 실패, 저장 안 함'); conn.close(); sys.exit(1)
+        if latest.get('date', '') >= label:
+            print(f'  확정판({latest["date"]})이 이미 있음 — 저장 안 함'); conn.close(); return
+    prev_states = {}
+    if os.path.exists(STATE_FILE) and not args.asof:      # 5주선 이탈 추적은 지난 금요일 상태에서 이어 봄(저장은 안 함)
+        with open(STATE_FILE, encoding='utf-8') as f:
+            prev_states = json.load(f)
+
+    names = {s['code']: s['name'] for s in stocks}
+    states, signals, adjs, miss = {}, [], [], []
+    cur.execute("""SELECT stock_code, trade_date, close_price FROM period_prices
+                   WHERE period = 'W' AND trade_date >= :a AND trade_date <= :b AND close_price > 0 ORDER BY stock_code, trade_date""",
+                {'a': datetime.combine(asof - timedelta(days=DAYS_BACK), datetime.min.time()), 'b': datetime.combine(asof, datetime.min.time())})
+    for code, g in groupby(cur, key=lambda r: r[0]):
+        if code not in codes or code not in daily:
+            continue
+        bars, adj = daily_bars([(_as_date(r[1]), float(r[2])) for r in g], daily[code], day)
+        if not bars or len(bars) < 10:
+            continue
+        ps = dict(prev_states.get(code, {}))
+        if adj != 1:
+            adjs.append(f'{names[code]} ×{adj:.3f}')
+            for k in ('ride_start_price', 'ride_peak'):
+                if ps.get(k):
+                    ps[k] = int(round(ps[k] * adj))
+        st, sigs = analyze_stock(bars, ps)
+        if st is None:
+            continue
+        p = bars[-2]
+        st = {'name': names[code], **st, 'fri_ratio': round(p['wma10'] / p['close'] * 100, 1) if p.get('wma10') else None}
+        if adj != 1:
+            st['adj'] = round(adj, 6)
+        states[code] = st
+        for sg in sigs:
+            sg.update(code=code, name=names[code], close=st['close'], wma5=st['wma5'], wma10=st['wma10'], signal_date=label)
+            sg.setdefault('ratio', st['ratio'])
+            signals.append(sg)
+    cur.close(); conn.close()
+    states = {s['code']: states[s['code']] for s in stocks if s['code'] in states}      # 확정판과 같은 순서
+    miss = [s['name'] for s in stocks if s['code'] not in states]
+    summary = {'total': len(states), 'uptrend': sum(1 for v in states.values() if v['ratio_bucket'] != 'downtrend'),
+               'active_rides': sum(1 for v in states.values() if v.get('threshold_hit'))}
+    print(f'   {label} · 계산 {summary["total"]}/{len(stocks)}종목 · 상승장 {summary["uptrend"]} · 이번 주 들어 바뀐 것 {len(signals)}건')
+    if adjs:
+        print('   주가 기준 바뀜(분할·권리락)으로 옛 주봉 맞춤:', ', '.join(adjs[:10]))
+    if miss:
+        print(f'   값 없음 {len(miss)}: ' + ', '.join(miss[:15]))
+
+    if args.asof:       # 그날 확정판과 대조
+        f = os.path.join(OUT_DIR, f'{args.asof}.json')
+        if os.path.exists(f):
+            with open(f, encoding='utf-8') as fp:
+                old = json.load(fp)['all_states']
+            both = [c for c in states if c in old]
+            bad = [c for c in both if any((states[c].get(k) or 0) != (old[c].get(k) or 0) for k in ('close', 'wma5', 'wma10', 'wma40', 'ratio', 'ratio_bucket'))]
+            print(f'   확정판 {args.asof}과 대조: 같음 {len(both) - len(bad)} · 다름 {len(bad)}')
+            for c in bad[:10]:
+                print('    ', names[c], [(k, old[c].get(k), states[c].get(k)) for k in ('close', 'wma10', 'wma40', 'ratio') if old[c].get(k) != states[c].get(k)])
+    if args.dry or args.asof or args.only:
+        for w, n in load_watch(stocks):
+            if w in states:
+                print(f"   ⭐ {n} {states[w]['close']:,} · {states[w]['ratio']}% (지난 금요일 {states[w]['fri_ratio']}%) · {states[w]['ratio_bucket']}")
+        print('(시험 — 저장 안 함)')
+        return
+    if summary['total'] < len(stocks) * 0.9:
+        print('❌ 계산된 종목이 90% 아래 — 저장 안 함'); sys.exit(1)
+    out = {'date': label, 'provisional': True, 'at': datetime.now().strftime('%Y-%m-%d %H:%M'), 'week_start': _monday(day).isoformat(),
+           'base': latest.get('date'), 'summary': summary, 'signals': signals,
+           'watchlist': {w: states[w] for w, _n in load_watch(stocks) if w in states}, 'all_states': states}
+    tmp = DAILY_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+    os.replace(tmp, DAILY_FILE)
+    push_priv(label + ' 잠정')
+    print('✅ 잠정판 저장:', DAILY_FILE)
+
+
 # ── 메인 ──
 def main():
     ap = argparse.ArgumentParser(description='이평선 시그널(10주선÷종가) — 금요일 크론')
     ap.add_argument('--dry', action='store_true', help='화면에만(DB·파일·push·텔레그램 안 함)')
     ap.add_argument('--only', default='', help='이 종목만(쉼표, 시험용 — --dry와 같이)')
+    ap.add_argument('--daily', action='store_true', help='(173) 평일 잠정판 — DB만 읽어 daily.json (KIS·텔레그램·상태 저장 안 함)')
+    ap.add_argument('--asof', default='', help='(173) --daily와 같이: 이 날짜까지로 계산해 확정판과 대조(저장 안 함)')
     args = ap.parse_args()
+    if args.daily:
+        return run_daily(args)
     if not KIS_APP_KEY or not KIS_APP_SECRET:
         print('❌ KIS_APP_KEY / KIS_APP_SECRET 환경변수 필요')
         sys.exit(1)
