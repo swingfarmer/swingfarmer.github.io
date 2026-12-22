@@ -10,6 +10,9 @@ fetch_lending.py — (171) 관심 종목 대차거래 일별 → ~/sf-private/da
   python3 scripts/fetch_lending.py             # 먼저 HTS 캡처 값과 대조 → 맞을 때만 저장·push. 새 종목은 STOP까지, 있는 종목은 최근 60일 다시 받음
   python3 scripts/fetch_lending.py --probe     # 대조만(저장 안 함)
   python3 scripts/fetch_lending.py --no-push   # 파일만
+  python3 scripts/fetch_lending.py --summary   # (172) KIS 안 부르고 저장된 csv로 요약(_summary.json)만 다시
+
+(172) 끝에 data/lending/_summary.json — 🔒 /stock-tools/flow/ 「📦 대차잔고」 칸이 읽음. 요약이 실패해도 csv 저장·push는 그대로.
 
 대조: data/kal/kal_lending.csv(사용자 HTS 캡처, 2026-12-01~15)의 체결·상환·잔고(주)와 하나라도 다르면 저장하지 않고 끝냄(코드 1).
 칸은 kal_lending.csv와 같음. 잔고금액 = 백만원(잔고주 × 종가로 자릿수 확인).
@@ -178,6 +181,41 @@ def text_of(rows):
     return '\ufeff' + buf.getvalue()
 
 
+UP, DOWN = 23, -18                      # 3개월 변화 표시 문턱(%) — 14종목 2022-11~ 분포의 양 끝 약 20% (172 backtest.py)
+
+
+def summarize(codes, names):
+    """저장된 csv → 종목별 요약. 상장주식수는 최신 시세 파일(data/kr/prices)."""
+    from flow_analysis import latest_shares
+    shares = latest_shares(os.path.join(SCRIPT_DIR, '..', 'data', 'kr', 'prices'))
+    out = []
+    for code in codes:
+        rows = load(os.path.join(PRIV, REL_DIR, f'{code}.csv'))
+        L = [(d, num(rows[d]['대차잔고(주)']), num(rows[d]['거래량']), num(rows[d]['대차잔고금액(백만원)'])) for d in sorted(rows)]
+        L = [x for x in L if x[1]]
+        if not L:
+            continue
+        bal = [x[1] for x in L]
+        ch = lambda n: round((bal[-1] / bal[-1 - n] - 1) * 100, 1) if len(bal) > n else None
+        vol = [x[2] for x in L[-60:] if x[2]]
+        y = bal[-250:]
+        sh = shares.get(code)
+        m3 = ch(60)
+        out.append({'code': code, 'name': names.get(code, code), 'date': L[-1][0], 'bal': int(bal[-1]), 'shares': sh,
+                    'pct': round(bal[-1] / sh * 100, 2) if sh else None, 'eok': round(L[-1][3] / 100) if L[-1][3] else None,
+                    'w1': ch(5), 'm1': ch(20), 'm3': m3, 'mk': None if m3 is None else 'UP' if m3 >= UP else 'DOWN' if m3 <= DOWN else None,
+                    'days': round(bal[-1] / (sum(vol) / len(vol)), 1) if vol else None,
+                    'pos': round((bal[-1] - min(y)) / (max(y) - min(y)) * 100) if max(y) > min(y) else None})
+    d = {'_설명': 'fetch_lending.py(172)가 만듦. pct = 대차잔고 ÷ 상장주식수 %, eok = 잔고금액 억원, w1·m1·m3 = 5·20·60거래일 전 대비 잔고(주) %, '
+                 'days = 잔고 ÷ 최근 60일 하루 평균 거래량, pos = 최근 1년(250거래일) 최저 0 ~ 최고 100 중 위치',
+         'asof': max((x['date'] for x in out), default=None), 'th': {'up': UP, 'down': DOWN}, 'stocks': out}
+    p = os.path.join(PRIV, REL_DIR, '_summary.json')
+    with open(p + '.tmp', 'w', encoding='utf-8') as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(p + '.tmp', p)
+    print(f'요약 {len(out)}종목 · {d["asof"]}', flush=True)
+
+
 def git(*a):
     return subprocess.run(['git', '-C', PRIV] + list(a), capture_output=True, text=True)
 
@@ -203,7 +241,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--probe', action='store_true')
     ap.add_argument('--no-push', action='store_true')
+    ap.add_argument('--summary', action='store_true')
     a = ap.parse_args()
+    if a.summary:
+        with open(os.path.join(PRIV, 'data', 'live', 'watch.json'), encoding='utf-8') as f:
+            W = json.load(f)
+        summarize(W['codes'], W.get('names', {}))
+        return
     print(f'── {datetime.datetime.now():%Y-%m-%d %H:%M} 대차잔고', flush=True)
     api = Kis()
     if not check(api):
@@ -233,6 +277,10 @@ def main():
         last = have[max(have)]
         print(f"  {name} {code}: {len(have)}일 {min(have)}~{max(have)} · 잔고 {int(last['대차잔고(주)']):,}주", flush=True)
     print(f'[{now()}] 끝 — 바뀐 종목 {changed}, 실패 {len(fail)} {" ".join(fail)}, 호출 {api.calls}번', flush=True)
+    try:
+        summarize(W['codes'], W.get('names', {}))
+    except Exception as e:                       # 요약은 화면용 — 실패해도 원자료 push는 함
+        print('⚠ 요약 실패:', repr(e)[:300], flush=True)
     if not a.no_push:
         push(changed)
     if fail:
