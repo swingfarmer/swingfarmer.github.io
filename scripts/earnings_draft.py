@@ -25,7 +25,7 @@ HITS = 'data/live/hits_draft.csv'
 D_HEAD = ['접수일', '종목코드', '종목', '기간', '기준', '항목', '값_억원', '직전분기_억원', '전년동기_억원', '대조', '제목', '접수번호']
 H_HEAD = ['종목', '기간', '항목', '실제값_억원', '실제발표일', '증권사', '애널리스트', '추정일', '발표까지_일', '추정값_억원', '오차_%', '원문', '비고']
 CODE = {'현대건설': '000720', '현대제철': '004020', '한국타이어': '161390', '셀트리온': '068270', '대한항공': '003490',
-        'IPARK현대산업개발': '294870', 'HDC': '012630'}
+        'IPARK현대산업개발': '294870', 'HDC': '012630', '팬오션': '028670'}
 ALIAS = {'한국투자': '한투', '한국투자증권': '한투', '하이': 'iM'}
 
 
@@ -159,6 +159,17 @@ def est_rows():
         v = f1(r['4Q26E 연결OP(십억원)'])
         if v is not None and r['기준'] != '참고':
             add('현대제철', '4Q26', '연결', r['증권사'], r['애널리스트'], r['발간일'], v * 10)
+    # (팬오션 004 요청, 172) 한 줄 = 리포트 × 기간, 기간 빈 줄은 목표주가만. 4분기 줄이 없는 곳은 3분기 실적 뒤 연간 추정 − 1~3분기 실제로 역산
+    pan = rows('data/pan-ocean/estimates.csv')
+    has = {(r['증권사'], r['기간'].rstrip('E')) for r in pan}
+    for r in pan:
+        b, v, m = ALIAS.get(r['증권사'], r['증권사']), f1(r['영업이익_억원']), re.fullmatch(r'20(\d\d)E', r['기간'])
+        if m and v is not None:
+            y = m.group(1); q3 = released('팬오션', '3Q' + y); a = [actual(CODE['팬오션'], '%dQ%s' % (i, y)) for i in (1, 2, 3)]
+            if q3 and r['날짜'] >= q3 and None not in a and (r['증권사'], '4Q' + y) not in has:
+                add('팬오션', '4Q' + y, '연결', b, r['애널리스트'], r['날짜'], v - sum(a), memo='연간 추정 − 1~3분기 역산')
+        else:
+            add('팬오션', r['기간'], '연결', b, r['애널리스트'], r['날짜'], v)
     q = rows('data/kal/kal_qest.csv')
     for r in q:
         if r['구분'] == '셀사이드' and r['단위'] == '억원':
@@ -269,7 +280,7 @@ def build(today=None):
         for e in x['ests']:
             if e['kind'] != 'own' and 'v' in e:
                 n = (datetime.date.fromisoformat(x['act']['day']) - datetime.date.fromisoformat(e['d'])).days
-                H.append(dict(zip(H_HEAD, [x['st'], x['p'], '영업이익(%s)' % x['basis'], fmt(a), x['act']['day'], e['br'], e.get('an', ''), e['d'], n, fmt(e['v']), e['err'], '', '잠정; 자동 초안'])))
+                H.append(dict(zip(H_HEAD, [x['st'], x['p'], '영업이익(%s)' % x['basis'], fmt(a), x['act']['day'], e['br'], e.get('an', ''), e['d'], n, fmt(e['v']), e['err'], '', '잠정; 자동 초안' + ('; ' + e['memo'] if e.get('memo') else '')])))
     write_csv(HITS, H_HEAD, H)
     return d
 
@@ -309,7 +320,9 @@ def line(d, code, p):
     if not x or x.get('gap') is None:
         return ''
     g = x['gap']
-    s = '증권사 %d곳 가운데 %s억원 — 실제가 %s%.1f%%' % (x['n'], format(x['med'], ','), '🔺' if g > 0 else '🔽' if g < 0 else '', abs(g))
+    s = '증권사 %d곳%s %s억원 — 실제가 %s%.1f%%' % (x['n'], ' 가운데' if x['n'] > 1 else ' 추정', format(x['med'], ','), '🔺' if g > 0 else '🔽' if g < 0 else '', abs(g))
+    if x['n'] < 2:
+        return s
     near = sorted((e for e in x['ests'] if e['kind'] in ('new', 'old') and 'err' in e), key=lambda e: abs(e['err']))
     return s + (' · 가장 가까운 곳 %s %s억원' % (near[0]['br'], format(round(near[0]['v']), ',')) if near else '')
 
