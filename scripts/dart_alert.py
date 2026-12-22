@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from telegram_helper import send_dm
 from priv_git import pull_rebase
+import earnings_draft as ED          # (172) 실적 초안
 
 KST = timezone(timedelta(hours=9))
 BASE = os.environ.get('DART_BASE', 'https://opendart.fss.or.kr/api')
@@ -186,7 +187,7 @@ def to_num(s):
     return -float(m.group()) if neg else float(m.group())
 
 
-UNIT = [('백만', 1e6), ('십억', 1e9), ('억', 1e8), ('천', 1e3), ('원', 1)]
+UNIT = [('조', 1e12), ('백만', 1e6), ('십억', 1e9), ('억', 1e8), ('천', 1e3), ('원', 1)]
 
 
 def unit_of(rows):
@@ -218,8 +219,8 @@ def pct_from(now, base):
     return '%s%.1f%%' % ('🔺' if p > 0 else '🔽' if p < 0 else '', abs(p))
 
 
-def pick_earnings(rows):
-    """잠정실적 표: 구분 | (당해실적) | 당기 | 전기 | 증감% | 전년동기 | 증감%
+def parse_earnings(rows):
+    """잠정실적 표: 구분 | (당해실적) | 당기 | 전기 | 증감% | 전년동기 | 증감% → [(항목, 당기, 전기, 전년)] 원 단위
     단위가 없거나 줄 모양이 다르면 빈 목록."""
     u = unit_of(rows)
     if not u:
@@ -242,10 +243,63 @@ def pick_earnings(rows):
             yoy = to_num(cells[4]) if len(cells) >= 7 else to_num(cells[3])
             if now is None:
                 continue
-            bits = [b for b in ('전년 ' + pct_from(now * u, yoy * u) if yoy is not None else '', '직전 분기 ' + pct_from(now * u, prev * u) if prev is not None else '') if b]
-            out.append('%s %s%s' % (name.replace('지배기업 소유주지분 ', '지배'), won(now * u), ' (' + ' · '.join(bits) + ')' if bits else ''))
+            out.append((name.replace('지배기업 소유주지분 ', '지배'),) + tuple(None if v is None else v * u for v in (now, prev, yoy)))
             break
     return out
+
+
+def pick_earnings(rows):
+    out = []
+    for name, now, prev, yoy in parse_earnings(rows):
+        bits = [b for b in ('전년 ' + pct_from(now, yoy) if yoy is not None else '', '직전 분기 ' + pct_from(now, prev) if prev is not None else '') if b]
+        out.append('%s %s%s' % (name, won(now), ' (' + ' · '.join(bits) + ')' if bits else ''))
+    return out
+
+
+def make_draft(x, rows):
+    """(172) 잠정실적 → 초안 csv + 증권사 추정 비교 한 줄. 실패해도 알림은 그대로 나감."""
+    try:
+        new = ED.add(x['code'], x['name'], x['title'], x['no'], x['date'], rows, parse_earnings(rows))
+        x['draft'] = bool(new)
+        new = new or [r for r in ED.rows(ED.DRAFT) if r['접수번호'] == x['no']]   # 발송 실패 뒤 다시 보낼 때
+        if not new:
+            return []
+        ln = ED.line(ED.build(), x['code'], new[0]['기간'])
+        if new[0]['대조'] == '다름':
+            print('  ⚠ 초안 대조 다름 %s %s %s' % (x['name'], new[0]['기간'], x['no']))
+        return [ln] if ln else []
+    except Exception as e:
+        print('  ⚠ 실적 초안 실패 %s: %s' % (x['no'], repr(e)[:200]))
+        return []
+
+
+def push_live(msg):
+    """data/live 의 초안 파일들 push"""
+    git('add', ED.DRAFT, ED.OUT, ED.HITS)
+    r = git('-c', 'user.name=swingfarmer-vm', '-c', 'user.email=vm@swingfarmer.local', 'commit', '-q', '-m', 'auto: ' + msg, '--', ED.DRAFT, ED.OUT, ED.HITS)
+    if r.returncode:
+        return                                  # 바뀐 것 없음
+    pull_rebase(git); r = git('push', '-q', 'origin', 'HEAD:main')
+    if r.returncode:
+        pull_rebase(git); r = git('push', '-q', 'origin', 'HEAD:main')
+    print('  %s 실적 초안 push' % ('❌' if r.returncode else '✅'))
+
+
+def backfill(codes, names, corp, now):
+    """초안 파일이 처음 없을 때 한 번: 최근 80일 잠정실적으로 채움(알림 없음)."""
+    items, _ = collect(codes, names, corp, (now - timedelta(days=80)).strftime('%Y%m%d'), now.strftime('%Y%m%d'))
+    n = 0
+    for x in items:
+        if x['kind'] == '실적' and '잠정' in x['title']:
+            try:
+                rows = doc_rows(x['no']); new = ED.add(x['code'], x['name'], x['title'], x['no'], x['date'], rows, parse_earnings(rows))
+                op = next((r for r in new if r['항목'] == '영업이익'), None)
+                print('  초안 %s %s %s %s' % (x['date'], x['name'], x['title'][:40], '%s %s 영업이익 %s억원 · 대조 %s' % (op['기간'], op['기준'], op['값_억원'], op['대조']) if op else '⚠ 못 뽑음 — 머리글: ' + ' | '.join(' '.join(r) for r in rows[:6])[:300]))
+                n += bool(new)
+            except Exception as e:
+                print('  ⚠ 초안 %s: %s' % (x['no'], repr(e)[:200]))
+            time.sleep(0.2)
+    print('  초안 처음 채우기 %d건' % n)
 
 
 LABELS = {
@@ -296,7 +350,7 @@ def details(x):
     try:
         if kind == '실적':
             rows = doc_rows(x['no'])
-            return pick_earnings(rows) if '잠정' in x['title'] else []
+            return pick_earnings(rows) + ([] if x.get('probe') else make_draft(x, rows)) if '잠정' in x['title'] else []
         if kind == '지분':
             return ['낸 곳 ' + x['by']] if x.get('by') else []
         if kind == '자사주' and '결과' in x['title']:
@@ -396,6 +450,7 @@ def main():
         if no:
             print('DART에 없는 코드(ETF 등):', ', '.join(no))
         for x in hot:
+            x['probe'] = True                   # 화면만 — 초안 파일 안 씀
             x['details'] = details(x)
             print('%s %s %s [%s] %s' % (x['date'][4:], x['icon'], x['name'], x['kind'], x['title']))
             for d in x['details']:
@@ -463,6 +518,15 @@ def main():
     prev_ok = st.get('last_ok')
     write_json(STATE_FILE, {'updated': now.strftime('%Y-%m-%d %H:%M'), 'date': now.strftime('%Y-%m-%d'), 'last_ok': now.strftime('%Y-%m-%d %H:%M') if ok else prev_ok,
                             'codes': sorted(known), 'seen': seen, 'quiet': quiet, 'log': log})
+    try:                                        # (172) 실적 초안 — 여기서 실패해도 위 알림·기록은 이미 끝남
+        if a.digest:
+            if not os.path.exists(os.path.join(PRIV, ED.DRAFT)):
+                backfill(codes, names, corp, now)
+            ED.build()
+        if a.digest or any(x.get('draft') for x in items):
+            push_live('실적 초안')
+    except Exception as e:
+        print('  ⚠ 실적 초안:', repr(e)[:300])
     if sent or fail or first or bad or a.digest:
         print('%s %d종목 · 보냄 %d · 저녁 묶음 대기 %d%s%s%s' % (tag, len([c for c in codes if corp.get(c)]), sent, len(quiet), ' · 처음 본 것 %d(알림 안 함)' % first if first else '', ' · 발송 실패 %d' % fail if fail else '', ' · 조회 실패 %d종목' % len(bad) if bad else ''))
 
