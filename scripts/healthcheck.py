@@ -164,6 +164,8 @@ def check_db_freshness():
         # (145) 주봉·월봉 긴 기간 — 금 21:35 주 1회 (fetch_period_prices.py)
         # (160) 주봉 날짜는 그 주 월요일(12/4 금 수집 → 11/30) — 다음 금 21:35 전까지 최대 11~12일이라 허용 13일(10이면 매주 목요일 거짓 경고). 한 주 빠지면 18일 → 경고
         ("SELECT MAX(trade_date) FROM period_prices WHERE period = 'W'", "주봉·월봉 (DB, 종목 차트)", "weekly", 13),
+        # (175) 토지·단독·상업 실거래(매일 06:20) — 날짜 = 가장 최근 「계약일」. 신고가 계약 뒤 30일 이내라 평소에도 1~2주 늦음 → 25일 허용
+        ("SELECT MAX(TO_DATE(TO_CHAR(deal_year*10000+deal_month*100+deal_day),'YYYYMMDD')) FROM re_extra", "토지·단독 실거래 (DB, 큰 지도)", "daily", 25),
     ]
     results = []
     try:
