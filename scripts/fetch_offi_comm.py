@@ -33,6 +33,7 @@ from datetime import date, timedelta
 import oracledb
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from re_api import api_call as _api_call
+import re_addr   # (175) 건물 지번 모으기 — 큰 지도용
 
 # env_secrets 로드
 result = subprocess.run(['bash','-c','source ~/.env_secrets && env'], capture_output=True, text=True)
@@ -274,6 +275,7 @@ def main():
             n_ok = y_del = y_ins = 0
             for code, name in regions.items():
                 rows = []   # (123) 이 구 것만 — 끝나면 DB에 넣고 버림
+                addrs = {}   # (175)
                 bad = False
                 for ym in months:
                     global_done += 1
@@ -285,6 +287,7 @@ def main():
                         print()
                         continue
                     n0 = len(rows)
+                    if ep_key.startswith('offi'): re_addr.collect(addrs, pages, 'OFT', name)
                     for xml in pages:
                         rows.extend(parse_func(xml, name))
                     del pages
@@ -295,6 +298,7 @@ def main():
                     try:
                         d, n = sync(cur, conn, ep_key, yr, rows, {name})
                         y_del += d; y_ins += n; n_ok += 1
+                        re_addr.save(conn, addrs)
                     except Exception as e:
                         conn.rollback()
                         failed.add(name)

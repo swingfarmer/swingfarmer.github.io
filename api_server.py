@@ -340,6 +340,78 @@ def re_search():
     cur.close(); conn.close()
     return jsonify({'total': total, 'data': data})
 
+# (175) 큰 지도 — 동 단위로 건물별·면적별 최근 거래 + 바로 앞 거래. 공공 실거래 자료라 다른 조회처럼 로그인 없이
+def _re_areas():
+    """?area=영등포구:여의도동,송파구:잠실동 (동을 비우면 구 전체) → [(구, 동)] 최대 20"""
+    out = []
+    for a in request.args.get('area', '').split(','):
+        rg, _, dg = a.strip().partition(':')
+        if rg: out.append((rg, dg))
+    return out[:20]
+
+def _re_area_sql(areas):
+    w, p = [], {}
+    for i, (rg, dg) in enumerate(areas):
+        p[f'r{i}'] = rg
+        if dg: p[f'g{i}'] = dg; w.append(f'(region=:r{i} AND dong=:g{i})')
+        else: w.append(f'region=:r{i}')
+    return '(' + ' OR '.join(w) + ')', p
+
+@app.route('/api/realestate/map')
+def re_map():
+    """건물마다 지번 + 거래: rows=[종류,구,동,건물,준공,거래유형,전용㎡,금액(만원),월세,층,계약일,직전금액,직전월세,직전계약일,1년건수]"""
+    areas = _re_areas()
+    if not areas: return jsonify({'error': 'area 필요'}), 400
+    years = max(1, min(int(request.args.get('years', 3)), 10))
+    props = [x for x in request.args.get('prop', 'APT,OFT').split(',') if x in ('APT', 'OFT')] or ['APT']
+    aw, p = _re_area_sql(areas)
+    now = datetime.now()
+    q = dict(p, yf=now.year - years, cut=(now.year - 1) * 10000 + now.month * 100 + now.day)
+    q.update({f'p{i}': x for i, x in enumerate(props)})
+    conn = get_conn(); cur = conn.cursor()
+    try:
+        cur.arraysize = 1000
+        cur.execute(f"""SELECT prop_type, region, dong, name, build_year, deal_type, area_m2, amt, mr, floor_no, ymd, p_amt, p_mr, p_ymd, n1 FROM (
+            SELECT t.*, ROW_NUMBER() OVER (PARTITION BY prop_type, region, dong, name, deal_type, ag ORDER BY ymd DESC, amt DESC) rn,
+              LEAD(amt) OVER (PARTITION BY prop_type, region, dong, name, deal_type, ag ORDER BY ymd DESC, amt DESC) p_amt,
+              LEAD(mr) OVER (PARTITION BY prop_type, region, dong, name, deal_type, ag ORDER BY ymd DESC, amt DESC) p_mr,
+              LEAD(ymd) OVER (PARTITION BY prop_type, region, dong, name, deal_type, ag ORDER BY ymd DESC, amt DESC) p_ymd,
+              SUM(CASE WHEN ymd>=:cut THEN 1 ELSE 0 END) OVER (PARTITION BY prop_type, region, dong, name, deal_type, ag) n1
+            FROM (SELECT DISTINCT prop_type, region, dong, name, build_year, deal_type, area_m2, ROUND(area_m2) ag,
+                    CASE WHEN deal_type='S' THEN price ELSE deposit END amt, NVL(monthly_rent,0) mr, floor_no,
+                    TO_NUMBER(deal_year)*10000+TO_NUMBER(deal_month)*100+TO_NUMBER(deal_day) ymd
+                  FROM real_estate WHERE {aw} AND prop_type IN ({','.join(f':p{i}' for i in range(len(props)))}) AND deal_year>=:yf) t
+            WHERE amt IS NOT NULL AND name IS NOT NULL) WHERE rn=1""", q)
+        rows = [list(r) for r in cur.fetchall()]
+        addr = {}
+        try:
+            cur.execute(f"SELECT prop_type, region, dong, name, jibun FROM re_addr WHERE {aw}", p)
+            addr = {'|'.join(r[:4]): r[4] for r in cur.fetchall()}
+        except Exception as e:
+            print(f'⚠️ re_addr 못 읽음: {e}')
+        return jsonify({'rows': rows, 'addr': addr, 'years': years})
+    finally:
+        cur.close(); conn.close()
+
+@app.route('/api/realestate/extra')
+def re_extra():
+    """토지 LND·단독다가구 DET·상업업무용 COM 거래 목록 (scripts/fetch_re_extra.py) — 최근 3,000건"""
+    areas = _re_areas(); prop = request.args.get('prop', 'LND')
+    if not areas or prop not in ('LND', 'DET', 'COM'): return jsonify({'error': 'area·prop 필요'}), 400
+    years = max(1, min(int(request.args.get('years', 3)), 10))
+    aw, p = _re_area_sql(areas)
+    conn = get_conn(); cur = conn.cursor()
+    try:
+        cur.arraysize = 1000
+        cur.execute(f"""SELECT * FROM (SELECT deal_type, region, dong, jibun, kind, zoning, land_m2, bldg_m2, floor_no, price, deposit, monthly_rent,
+              deal_year*10000+deal_month*100+deal_day ymd, build_year, is_share, COUNT(*) OVER () tot
+            FROM re_extra WHERE prop_type=:prop AND {aw} AND deal_year>=:yf ORDER BY deal_year DESC, deal_month DESC, deal_day DESC) WHERE ROWNUM<=3000""",
+            dict(p, prop=prop, yf=datetime.now().year - years))
+        d = rows_to_list(cur, cur.fetchall())
+        return jsonify({'total': d[0]['tot'] if d else 0, 'data': d})
+    finally:
+        cur.close(); conn.close()
+
 @app.route('/api/realestate/stats')
 def re_stats():
     prop = request.args.get('prop_type', 'APT')

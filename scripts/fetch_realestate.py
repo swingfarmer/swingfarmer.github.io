@@ -29,6 +29,7 @@ import xml.etree.ElementTree as ET
 import urllib.request, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from re_api import api_call as _api_call
+import re_addr   # (175) 건물 지번 모으기 — 큰 지도용
 from datetime import date, timedelta
 from collections import defaultdict
 
@@ -59,7 +60,10 @@ TIER2 = {
     '11620':'관악구',
     '41135':'성남분당구','41131':'성남수정구',
     '28185':'인천연수구','28260':'인천서구',
+    '36110':'세종시',   # (175)
 }
+# (175) 새로 넣은 지역: --months 실행 때 지난 TIER2_YEARS년 중 DB에 한 줄도 없는 해를 저절로 한 번 채움
+AUTO_FILL = {'36110':'세종시'}
 TIER2_YEARS = 3
 
 ALL_REGIONS = {**TIER1, **TIER2}
@@ -135,6 +139,24 @@ def sync_to_oracle(conn, yr, items, ok_regions, deal_types):
         return None
     finally:
         cur.close()
+
+
+def missing_years(today):
+    """(175) AUTO_FILL 지역의 빈 해 {연도: {코드: 이름}} — 실패하면 빈 값(평소 수집은 그대로)"""
+    out = {}
+    try:
+        conn = get_oracle_conn(); cur = conn.cursor()
+        for code, name in AUTO_FILL.items():
+            cur.execute("SELECT DISTINCT deal_year FROM real_estate WHERE prop_type='APT' AND region=:rg", {'rg': name})
+            have = {str(r[0]) for r in cur.fetchall()}
+            for yr in range(today.year - TIER2_YEARS, today.year):
+                if str(yr) not in have:
+                    out.setdefault(str(yr), {})[code] = name
+        conn.close()
+    except Exception as e:
+        print(f'  ⚠️ 빈 해 확인 건너뜀: {e}')
+        return {}
+    return out
 
 
 def get_year_months(year):
@@ -238,6 +260,9 @@ def main():
             yr = ym[:4]
             if yr not in year_regions: year_regions[yr] = {}
             year_regions[yr].update(regions)
+        if not args.no_db:
+            for yr, regs in missing_years(today).items():
+                year_regions.setdefault(yr, {}).update(regs)
     elif args.year:
         year_regions[str(args.year)] = ALL_REGIONS
     else:
@@ -284,10 +309,11 @@ def main():
                 conn = get_oracle_conn()
             except Exception as e:
                 print(f'  ⚠️ Oracle 접속 실패 — 이 연도 DB 그대로 둠: {e}')
-        n_del = n_ins = n_ok = 0
+        n_del = n_ins = n_ok = n_addr = 0
 
         for code, name in regs.items():
             items = []   # (122) 이 구 것만 — 끝나면 DB에 넣고 버림
+            addrs = {}   # (175) 건물 → 지번
             for ym in months:
                 for dtype in types:
                     yr_done += 1
@@ -302,6 +328,7 @@ def main():
                         print()
                         continue
 
+                    re_addr.collect(addrs, pages, 'APT', name)
                     parsed = []
                     for xml in pages:
                         parsed.extend(parse_trade(xml, name) if dtype == 'trade' else parse_rent(xml, name))
@@ -317,13 +344,15 @@ def main():
                     failed.add(name)
                 else:
                     n_del += r[0]; n_ins += r[1]; n_ok += 1
-            del items
+                    n_addr += re_addr.save(conn, addrs)
+            del items, addrs
 
         if conn is not None:
             try: conn.close()
             except Exception: pass
-            print(f'  🗄️ Oracle: {n_ok}개 구 {n_del:,}건 삭제 → {n_ins:,}건 적재')
-        if cnt['total'] and not failed:
+            print(f'  🗄️ Oracle: {n_ok}개 구 {n_del:,}건 삭제 → {n_ins:,}건 적재 · 지번 {n_addr:,}곳')
+        partial = args.months and len(regs) < len(ALL_REGIONS)   # (175) 빈 해 채우기는 일부 지역뿐 — 연도 합계를 덮지 않음
+        if cnt['total'] and not failed and not partial:
             index_years[yr] = dict(cnt)
             print(f'  📊 {yr}년 {cnt["total"]:,}건 (매매 {cnt["trade"]:,} · 전세 {cnt["jeonse"]:,} · 월세 {cnt["wolse"]:,})')
         if failed:
