@@ -750,6 +750,9 @@ function line(pane, color, data, title, opt, times){
   if(title) LEG.push({ pane, title, color, vals:data, shift });
   return s;
 }
+// (174) 폰을 눕혔을 때 — 가격 창이 화면 한 장에 들어오게(위 메뉴 줄 56px 뺌). 자판이 뜬 세로 화면은 해당 안 됨
+function landH(){ const o = window.screen && screen.orientation; return !EMB && o && /^landscape/.test(o.type || '') && Math.min(screen.width, screen.height) <= 500 ? Math.max(230, window.innerHeight - 70) : 0; }
+if(window.screen && screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', () => { if(!EMB && Math.min(screen.width, screen.height) <= 500) setTimeout(() => { if(S.lay === 'cmp') cmpDraw(true); else render(); }, 350); });
 function render(fit){
   if(!S.code || !CACHE[S.code]) return;
   if(!EMB && S.lay !== '1') return;   // (158) 나눈 화면일 땐 부모의 한 칸 차트는 안 그림
@@ -764,7 +767,7 @@ function render(fit){
   c.sto.forEach((s,i) => { if(s.on) panes.push(['sto', i]); });
   if(c.rsi.on) panes.push(['rsi']); if(c.macd.on) panes.push(['macd']); if(c.disp.on) panes.push(['disp']);
   const MY = S.tf === 'W' && c.my.on; if(MY) panes.push(['my']);
-  const MAIN_H = EMB_H || 440, SUB_H = EMB_H && EMB_H < 400 ? 90 : panes.length > 4 ? 100 : 115, H = MAIN_H + panes.length * SUB_H;
+  const MAIN_H = EMB_H || landH() || 440, SUB_H = EMB_H && EMB_H < 400 ? 90 : panes.length > 4 ? 100 : 115, H = MAIN_H + panes.length * SUB_H;
   const box = $('scChart'); box.innerHTML = ''; box.style.height = H + 'px';
   chart = LightweightCharts.createChart(box, Object.assign({
     autoSize:true, height:H,
@@ -937,7 +940,7 @@ function legend(i){
 // ── (158) 화면 나누기 ──
 // 부모(한 칸 페이지): 칸마다 iframe(같은 페이지 ?embed=칸번호) — 칸별 {code, tf}는 S.panes, 지표 설정·내 화면은 S.cfg·S.mine 하나를 같이 씀
 const FR = [];   // 칸 iframe
-const FRAME_V = '174a';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
+const FRAME_V = '174b';   // 이 페이지를 고치면 올림 — 칸(iframe) 주소가 바뀌어 브라우저가 옛 페이지를 칸에 띄우지 않음
 function lsSave(){ try{ if(window.CALC_KEY) localStorage.setItem('sf_' + window.CALC_KEY + '_v2', JSON.stringify(clone(S))); }catch(e){} }   // sf-slots 자동 저장과 같은 자리
 function nPane(){ return S.lay === '4' ? 4 : S.lay === '1' || S.lay === 'cmp' ? 0 : 2; }
 function fillPanes(){
@@ -1100,7 +1103,7 @@ async function cmpDraw(keep){
   const range = keep && cmpChart ? cmpChart.timeScale().getVisibleLogicalRange() : null;
   if(cmpChart){ cmpChart.remove(); cmpChart = null; } cmpSer = []; box.innerHTML = '';
   if(ok.length){
-    const phone = window.innerWidth <= 600, H = phone ? 320 : 460; box.style.height = H + 'px';
+    const phone = window.innerWidth <= 600, H = landH() || (phone ? 320 : 460); box.style.height = H + 'px';
     const pf = { type:'custom', formatter:v => sfNum(v, 1), minMove:0.1 };
     cmpChart = LightweightCharts.createChart(box, Object.assign({ autoSize:true, height:H, localization:{ locale:'ko-KR', dateFormat: tf === 'M' ? 'yyyy-MM' : 'yyyy-MM-dd' },
       timeScale:{ minBarSpacing:0.1 }, handleScroll:{ vertTouchDrag:false } }, theme()));
