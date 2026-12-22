@@ -77,6 +77,7 @@ html.emb body{padding:0!important}
 .gd{position:absolute;transform:translate(-50%,-50%);width:11px;height:11px;border-radius:50%;background:#1F4E78;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:pointer}
 .gd.OFT{background:#047857}.gd.old{background:#9ca3af}.gd.star{border-color:#fbbf24}
 .ga{position:absolute;transform:translate(-50%,-50%);background:rgba(31,78,120,.93);color:#fff;border-radius:14px;padding:7px 13px;text-align:center;white-space:nowrap;cursor:pointer;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);line-height:1.35}
+.ga.sm{padding:2px 7px;border-width:1.5px;border-radius:9px}.ga.sm b{font-size:11.5px}
 .ga b{display:block;font-size:13.5px;color:#fff}.ga span{font-size:11.5px;color:#fff;opacity:.95}
 body.sf-dark .gm-g,body.sf-dark .gm-g button,body.sf-dark .gm-pop,body.sf-dark .gm-side{background:#1e242e;color:#d8dde5;border-color:#2c333f}
 body.sf-dark .gm-g button.on{background:#2c5d8f;color:#fff}
@@ -289,12 +290,13 @@ function locate(b){
 function clearMk(){MK.forEach(function(m){m.setMap(null);});MK=[];}
 function mk(y,x,html,fn,zi){var m=new naver.maps.Marker({position:LL(y,x),map:MAP,icon:{content:html,anchor:new naver.maps.Point(0,0)},zIndex:zi||10});naver.maps.Event.addListener(m,'click',fn);MK.push(m);return m;}
 function farDraw(R){
-  clearMk();
+  clearMk(); var pj=MAP.getProjection(),box=[];
   R.forEach(function(r){ var a=r.a; if(!a.c||!r.it.length)return;
     var h=r.it.filter(function(b){return b.rows;}),e=r.it.filter(function(b){return b.ex;});
     var py=med(h.map(function(b){return b.o.S?b.o.S.v/b.o.S.a*3.3058:0;}).filter(Boolean)), n=e.reduce(function(s,b){return s+b.l.length;},0);
     var t=[]; if(h.length)t.push(h.length+'곳'+(py?' · 평당 '+eok(py):'')); if(n)t.push(EXTRA.filter(function(k){return e.some(function(b){return b.p===k;});}).map(function(k){return KN[k];}).join('·')+' '+sfNum(n)+'건');
-    mk(a.c[0],a.c[1],'<div class="ga"><b>'+esc(a.n)+'</b><span>'+esc(t.join(' / '))+'</span></div>',function(){goArea(a);});
+    var p=pj.fromCoordToOffset(LL(a.c[0],a.c[1])),q=[p.x-68,p.y-23,p.x+68,p.y+23],hit=box.some(function(x){return q[0]<x[2]&&q[2]>x[0]&&q[1]<x[3]&&q[3]>x[1];}); if(!hit)box.push(q);
+    mk(a.c[0],a.c[1],hit?'<div class="ga sm" title="'+esc(t.join(' / '))+'"><b>'+esc(a.n.replace(/\(.*|\s1~14단지/g,''))+'</b></div>':'<div class="ga"><b>'+esc(a.n)+'</b><span>'+esc(t.join(' / '))+'</span></div>',function(){goArea(a);},hit?20:10);
   });
 }
 function pinHtml(b,z){
@@ -452,6 +454,10 @@ function askAddr(b){
 
 /* ── 시작 ── */
 if(EMB)$('gBig').hidden=false;
+// 「내 메뉴」를 펼치면 sf-tree가 본문을 오른쪽으로 밂(body padding-left) — 지도는 화면 고정이라 같은 만큼 직접 비켜 줌
+function fit(){var p=EMB?0:parseFloat(getComputedStyle(document.body).paddingLeft)||0;if(p<60)p=0;var g=$('gm');if(g.style.left!==p+'px'){g.style.left=p+'px';if(MAP)setTimeout(function(){naver.maps.Event.trigger(MAP,'resize');draw();},60);}}
+new MutationObserver(fit).observe(document.body,{attributes:true,attributeFilter:['style','class']});
+window.addEventListener('resize',function(){if(MAP){naver.maps.Event.trigger(MAP,'resize');draw();}});
 bar(); say('불러오는 중…');
 loadLib().then(function(){
   MAP=new naver.maps.Map('gmMap',{center:st.c?LL(st.c[0],st.c[1]):LL(37.525,126.99),zoom:st.z||12,zoomControl:true,zoomControlOptions:{position:naver.maps.Position.RIGHT_BOTTOM},mapTypeControl:true,mapTypeControlOptions:{position:naver.maps.Position.BOTTOM_LEFT},scaleControl:false});

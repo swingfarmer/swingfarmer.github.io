@@ -138,7 +138,7 @@ window.SF_GUIDE = {
     { p: '/company/invoice/', t: '거래명세표', c: '', w: '거래명세표 작성·출력', ask: ['corp'] },
     { p: '/property/', t: '상가 수익률 분석기', c: '', w: '기대수익률·순수익·회수기간', ask: ['home'] },
     { p: '/realestate/commercial-yield/', t: '상가·오피스텔 적정 매수가', c: '', w: '임대 수익률 → 적정 매수가', ask: ['home'] },
-    { p: '/realestate-tracker/', t: '실거래가 트래커', c: '', w: '아파트 매매·전월세 실거래', ask: ['home'] },
+    { p: '/realestate-tracker/', t: '실거래가 트래커', c: '', w: '아파트 매매·전월세 실거래 · 🗺 큰 지도', ask: ['home'] },
     { p: '/commerce/', t: '상권분석 도구', c: '', w: '상권 데이터 입지 분석', ask: ['home'] },
     { p: '/realestate/home-swap/', t: '갈아타기 손익 계산기', c: '', w: '기존 집 매도 → 신규 매수 순이익', ask: ['home'] },
     { p: '/realestate/dsr-limit/', t: '대출 한도·DSR', c: '', w: 'DSR 기준 대출 한도', ask: ['home'] },
