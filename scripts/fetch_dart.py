@@ -11,10 +11,12 @@
   python scripts/fetch_dart.py --period annual → 연간 (기본)
   python scripts/fetch_dart.py --year 2024    → 특정 연도
 
+  python scripts/fetch_dart.py --cancel-only --year 2025 → (178) 이미 있는 연간 파일에 자사주 소각 취득가액·취득 수량만 채움(약 5분)
+
 환경변수: DART_API_KEY
 """
 
-import os, sys, csv, json, time, zipfile, io, argparse
+import os, sys, re, csv, json, time, zipfile, io, argparse
 import xml.etree.ElementTree as ET
 import urllib.request
 from datetime import date
@@ -51,6 +53,7 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument('--period', default='annual', choices=['annual','q1','q2','q3'])
     p.add_argument('--year', type=int, default=None)
+    p.add_argument('--cancel-only', action='store_true')
     return p.parse_args()
 
 
@@ -333,6 +336,62 @@ def fetch_buyback_cancel(corp_code, year, reprt_code):
     return total_from_summary if found_summary else total_from_detail
 
 
+def extract_cancel_amt(full_items, qty):
+    """(178) 그해 소각한 자기주식의 취득가액(억원) — 자본변동표 「자기주식 소각」 줄. 소각하면 자기주식(또는 자본조정·기타자본)이
+    장부에서 산 가격만큼 빠지고 이익잉여금이 같은 금액 줄어듦 → 줄마다 가장 큰 칸이 취득가액.
+    소각이 없으면 0, 소각은 했는데 줄을 못 찾으면 None(지어내지 않음)."""
+    g = {}
+    for it in full_items or []:
+        if it.get('sj_div') != 'SCE': continue
+        nm = (it.get('account_nm') or '').replace(' ', '')
+        ok = 'CancellationOfTreasuryShares' in (it.get('account_id') or '') or (re.search(r'(자기주식|자사주|주식).*소각', nm) and not re.search(r'취득|처분', nm))
+        if not ok: continue
+        try: v = float((it.get('thstrm_amount') or '0').replace(',', '') or 0)
+        except ValueError: continue
+        g[nm] = max(g.get(nm, 0), v)
+    amt = sum(g.values())
+    if amt > 0: return round(amt / 1e8, 1)
+    return None if qty else 0
+
+
+def fetch_buyback_qty(corp_code, year, reprt_code):
+    """(178) (소각, 취득) 주식 수 — 보통주 + 우선주 총계. 새로 산 몫을 어림할 때 씀"""
+    data = api_call('tesstkAcqsDspsSttus', {'corp_code': corp_code, 'bsns_year': year, 'reprt_code': reprt_code})
+    if not data or data.get('status') != '000': return None, None
+    tot, det = [0, 0], [0, 0]; found = False
+    for it in data.get('list', []):
+        is_tot = '총계' in (it.get('acqs_mth1') or '') or '총계' in (it.get('acqs_mth3') or '')
+        for i, k in enumerate(('change_qy_incnr', 'change_qy_acqs')):
+            try: v = int(float((it.get(k) or '0').replace(',', '').replace(' ', '').replace('-', '0') or 0))
+            except ValueError: v = 0
+            if is_tot: tot[i] += v
+            elif '소계' not in ''.join(str(it.get(x) or '') for x in ('acqs_mth1', 'acqs_mth2', 'acqs_mth3')): det[i] += v
+        found = found or is_tot
+    return tuple(tot if found else det)
+
+
+def cancel_only(year):
+    """(178) 이미 있는 연간 파일에 buyback_cancel_amt·buyback_cancel_all·buyback_acq_all만 더함. 다른 칸은 그대로"""
+    f = os.path.join(DATA_DIR, f'{year}-annual.json')
+    with open(f, encoding='utf-8') as fp: d = json.load(fp)
+    corp = download_corp_codes(); code = REPORT_CODES['annual'][0]; n = miss = bad = 0
+    for i, s in enumerate(d['stocks'], 1):
+        cc = corp.get(s['code'])
+        if not cc: bad += 1; continue
+        full = fetch_full_accounts(cc, year, code); c, a = fetch_buyback_qty(cc, year, code)
+        if not full or c is None: bad += 1; print(f'  ⚠ {s["name"]} 자료 없음'); continue
+        amt = extract_cancel_amt(full, c)
+        s['buyback_cancel_amt'], s['buyback_cancel_all'], s['buyback_acq_all'] = amt, c, a
+        if amt: n += 1; print(f'  {s["name"]} 소각 {amt:,.0f}억 · {c:,}주(주당 {amt * 1e8 / c if c else 0:,.0f}원) · 그해 취득 {a:,}주')
+        elif c: miss += 1; print(f'  ⚠ {s["name"]} 소각 {c:,}주인데 금액 못 찾음')
+        if i % 50 == 0: print(f'  … {i}/{len(d["stocks"])}')
+    if bad > len(d['stocks']) * 0.2: print(f'❌ 실패 {bad}종목 — 저장 안 함'); sys.exit(1)
+    d['cancel_updated'] = date.today().isoformat()
+    with open(f + '.tmp', 'w', encoding='utf-8') as fp: json.dump(d, fp, ensure_ascii=False, indent=2)
+    os.replace(f + '.tmp', f)
+    print(f'✅ {year}-annual.json 소각 금액 {n}종목 · 금액 못 찾음 {miss} · 자료 없음 {bad}')
+
+
 def safe_pct(a, b):
     if a is None or b is None or b == 0: return None
     return round(a / b * 100, 1)
@@ -406,6 +465,9 @@ def process_stock(stock, corp_code, year, reprt_code):
         'total_debt': total_debt, 'net_debt': net_debt,
     }
     if cur != 'KRW': rec['currency'] = cur   # 원화면 칸 안 넣음
+    if reprt_code == REPORT_CODES['annual'][0]:   # (178) 고배당기업 새 기준(주주환원형) — 연간만
+        c, a = fetch_buyback_qty(corp_code, year, reprt_code)
+        rec['buyback_cancel_amt'], rec['buyback_cancel_all'], rec['buyback_acq_all'] = extract_cancel_amt(full, c), c, a
     return rec
 
 
@@ -491,6 +553,7 @@ def main():
         print('❌ DART_API_KEY 없음'); sys.exit(1)
 
     year = str(args.year) if args.year else None
+    if args.cancel_only: cancel_only(year or str(date.today().year - 1)); return
     period = args.period
     reprt_code, reprt_name = REPORT_CODES[period]
 
