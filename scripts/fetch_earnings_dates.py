@@ -6,6 +6,7 @@
 - 확정 = 회사가 낸 「결산실적공시예고」 또는 실적 발표용 「기업설명회(IR)개최」 공시에 적힌 날짜.
   예상 = 지난해 같은 분기 잠정실적을 낸 날 + 364일(같은 요일, 휴일이면 다음 평일). 발표 = 실제로 잠정실적을 낸 날.
 - 한 분기에 두 번 내는 회사(삼성전자 잠정·본발표 등)는 5일 넘게 떨어져 있으면 둘로 봄.
+- 영업이익이 없는 공시(수주만 낸 것)는 빼고, 4분기에 「손익구조 변동」만 내면 그날, 잠정실적을 아예 안 내면 정기보고서 낸 날(「보고서」)로 봄.
 - 바뀐 게 있을 때만 파일을 쓰고 push. 매번 도는지는 ~/sf_state/earnings_dates.json(헬스체크)으로 봄.
 
   python3 scripts/fetch_earnings_dates.py            # 받고 저장·push
@@ -36,9 +37,9 @@ def quarter(d):
     return (d.year - 1, 4) if q == 0 else (d.year, q)
 
 
-def in_season(d):
+def in_season(d, more=0):
     y, q = quarter(d); end = date(y + 1, 1, 1) if q == 4 else date(y, q * 3 + 1, 1)
-    return (d - end).days <= (80 if q == 4 else 55)
+    return (d - end).days <= (80 if q == 4 else 55) + more
 
 
 def step(q, n=1):
@@ -50,11 +51,11 @@ def biz(d):
     return d
 
 
-def fetch(corp, bgn, end):
-    """거래소 공시만"""
+def fetch(corp, bgn, end, ty='I'):
+    """I = 거래소 공시, A = 정기보고서"""
     rows, page = [], 1
     while page <= 10:
-        d = json.loads(DA.http('list.json', corp_code=corp, bgn_de=bgn, end_de=end, pblntf_ty='I', page_no=page, page_count=100).decode('utf-8'))
+        d = json.loads(DA.http('list.json', corp_code=corp, bgn_de=bgn, end_de=end, pblntf_ty=ty, page_no=page, page_count=100).decode('utf-8'))
         if d.get('status') == '013': break
         if d.get('status') != '000': raise RuntimeError('DART %s %s' % (d.get('status'), d.get('message', '')))
         rows += d.get('list') or []
@@ -63,18 +64,47 @@ def fetch(corp, bgn, end):
     return rows
 
 
-def clusters(rows):
+def has(no, docs):
+    """잠정실적 원문에 숫자가 있는 항목 — 'O' 영업이익 · 'N' 순이익. 못 읽으면 '?' """
+    k = 'e:' + no
+    if k not in docs:
+        rows = DA.doc_rows(no); names = [x[0] for x in DA.parse_earnings(rows)] if rows else None; time.sleep(0.15)
+        docs[k] = '?' if names is None else ''.join(c for c, n in (('O', '영업이익'), ('N', '당기순이익')) if n in names)
+    return docs[k]
+
+
+def clusters(rows, docs):
     """{분기: [[날짜, 연결인지, 접수번호], …]} — 5일 안쪽은 한 번으로(첫날)"""
     out = {}
     for r in sorted(rows, key=lambda r: r['rcept_no']):
-        t = DA.norm(r.get('report_nm'))
-        if not PRELIM.search(t) or SKIP.search(t): continue
+        t = DA.norm(r.get('report_nm')); fix = '정정' in t
+        if not PRELIM.search(t) or re.search(r'자회사|전망', t): continue
         d = ymd(r['rcept_dt'])
         if not in_season(d): continue
-        g = out.setdefault(quarter(d), [])
-        if g and (d - g[-1][0]).days < 5: g[-1][1] = g[-1][1] or '연결' in t; continue
+        g = out.setdefault(quarter(d), []); near = g and (d - g[-1][0]).days < 5
+        if fix:         # 정정은 보통 뺌. 매출·영업이익만 먼저 내고 순이익까지 든 전체 실적을 정정으로 내는 회사(셀트리온)만 본발표로
+            if g and not near and 'N' in has(r['rcept_no'], docs) and 'N' not in has(g[-1][2], docs) and has(g[-1][2], docs) != '?': g.append([d, '연결' in t, r['rcept_no']])
+            continue
+        if near: g[-1][1] = g[-1][1] or '연결' in t; continue
         g.append([d, '연결' in t, r['rcept_no']])
-    return out
+    for q, g in out.items():                    # 둘 이상이면 영업이익이 없는 것(현대건설 1월 수주 실적)은 뺌
+        if len(g) > 1:
+            k = [x for x in g if has(x[2], docs) == '?' or 'O' in has(x[2], docs)]
+            if k: g[:] = k
+    for r in sorted(rows, key=lambda r: r['rcept_no']):     # 4분기에 잠정실적 대신 「손익구조 30% 변동」만 내는 회사(두산에너빌리티 등)
+        t = DA.norm(r.get('report_nm')); d = ymd(r['rcept_dt']); q = quarter(d)
+        if '손익구조' in t and not SKIP.search(t) and q[1] == 4 and in_season(d) and not out.get(q): out[q] = [[d, True, r['rcept_no']]]
+    return {q: g for q, g in out.items() if g}
+
+
+def reports(C, corp, now, today):
+    """잠정실적을 안 내는 분기는 정기보고서를 낸 날로(HMM 등). 부른 뒤 C에 더해짐 → 더한 분기들"""
+    want = [step(now, i) for i in range(-4, 0)]; add = set()
+    if all(C.get(q) for q in want): return add
+    for r in sorted(fetch(corp, (today - timedelta(days=BACK)).strftime('%Y%m%d'), today.strftime('%Y%m%d'), 'A'), key=lambda r: r['rcept_no']):
+        t = DA.norm(r.get('report_nm')); d = ymd(r['rcept_dt']); q = quarter(d)
+        if re.match(r'(분기|반기|사업)보고서', t) and in_season(d, 15) and not C.get(q): C[q] = [[d, True, r['rcept_no']]]; add.add(q)
+    return add
 
 
 def labels(g):
@@ -103,14 +133,14 @@ def read_notice(no, title):
     return {}
 
 
-def plan(code, name, rows, docs, today):
+def plan(code, name, rows, docs, today, corp=''):
     """한 종목의 일정 줄들"""
-    C = clusters(rows); now = quarter(today); out = []
+    C = clusters(rows, docs); now = quarter(today); out = []; rep = reports(C, corp, now, today) if corp else set()
     qn = lambda q: '%dQ%02d' % (q[1], q[0] % 100)
     add = lambda q, d, st, lb, **k: out.append(dict({'code': code, 'name': name, 'q': qn(q), 'date': d.isoformat(), 'status': st, 'label': lb}, **k))
     for q, g in C.items():
         p = C.get(step(q, -4)) or []; lb_ = labels(p) if len(p) > len(g) else labels(g)      # 아직 한 번만 냈으면 지난해 이름표로
-        for x, lb in zip(g, lb_): add(q, x[0], '발표', lb, no=x[2])
+        for x, lb in zip(g, lb_): add(q, x[0], '발표', '보고서' if q in rep else lb, no=x[2])
     # 회사가 알린 날짜: 공시예고 먼저, 같은 종류면 나중에 낸 것(날짜를 고친 정정) 먼저
     noti = []
     for r in rows:
@@ -136,7 +166,7 @@ def plan(code, name, rows, docs, today):
             p = min(free, key=lambda p: abs((p[0] - d).days)); p[0], p[2] = d, dict(x, no=no)
         for d, lb, x in pend:
             if x: add(q, d, '확정', lb, no=x['no'], time=x['t'], by=x['k'])
-            elif (today - d).days <= 20: add(q, d, '예상', lb, base=(d - timedelta(days=364)).isoformat())
+            elif (today - d).days <= 20: add(q, d, '예상', '보고서' if step(q, -4) in rep else lb, base=(d - timedelta(days=364)).isoformat())
     return out
 
 
@@ -158,7 +188,7 @@ def run(probe=False):
         if not corp.get(c): continue
         nm = names.get(c) or c
         try:
-            got = plan(c, nm, fetch(corp[c], (today - timedelta(days=BACK)).strftime('%Y%m%d'), today.strftime('%Y%m%d')), docs, today)
+            got = plan(c, nm, fetch(corp[c], (today - timedelta(days=BACK)).strftime('%Y%m%d'), today.strftime('%Y%m%d')), docs, today, corp[c])
             items += got
             if not any(x['status'] in ('예상', '확정') for x in got): none.append(nm)
         except Exception as e:
@@ -177,7 +207,7 @@ def run(probe=False):
         DA.pull_rebase(DA.git)
         DA.write_json(OUT, {'_설명': '(178) 관심 종목 실적 발표일 — VM fetch_earnings_dates.py가 평일 19:10에 씀(바뀔 때만). 확정=회사 공시, 예상=지난해 같은 분기+364일, 발표=실제', 'updated': now.strftime('%Y-%m-%d %H:%M'), 'none': none, 'items': items})
         push()
-    keep = {k: v for k, v in docs.items() if k[:8] >= (today - timedelta(days=90)).strftime('%Y%m%d')}
+    keep = {k: v for k, v in docs.items() if k.replace('e:', '')[:8] >= (today - timedelta(days=BACK if k[:2] == 'e:' else 90)).strftime('%Y%m%d')}
     if not bad: DA.write_json(STATE, {'updated': now.strftime('%Y-%m-%d %H:%M'), 'date': today.isoformat(), 'docs': keep})
 
 
