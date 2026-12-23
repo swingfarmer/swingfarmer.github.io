@@ -20,6 +20,8 @@
     ok      [정규식…] 전부 있어야 ✅      bad  [정규식…] 하나라도 있으면 ❌ (Traceback은 늘 봄 — 여러 작업이 섞이는 cron 로그만 뺌)
     eye     눈으로 볼 것 — 로그를 안 보고 「볼 차례」로만 한 번 알림
 - 결과 ✅ = 한 번 알리고 끝. ❌ = 바뀐 때만 알리고 7일 동안 다시 봄(늦게 정상이면 ✅로 다시 알림). 로그·글자가 없어도 ❌.
+- 정기 갱신 목록(handoff/update_list.json manual)의 next가 된 것도 그날 아침 ⏰ 한 번(181) — 1·16일은 update_due.py가 09:10에 모아 보내므로 뺌.
+  못 보낸 날이 있으면 사흘까지 다음 아침에 보냄. next를 바꾸면 새로 알림.
 - 상태 ~/sf_state/due_check.json · 기록 ~/logs/due_check.log (/api/vm/log?name=due_check)
 
   python3 scripts/due_check.py           # 보고 DM
@@ -145,6 +147,18 @@ def check(x):
     return 'bad', first
 
 
+def due_today(now):
+    """정기 갱신 목록에서 오늘(사흘 전까지) 할 때가 된 것 → [(상태 이름, 말, next)]"""
+    if now.hour >= 12 or now.day in (1, 16): return []
+    with open(os.path.join(os.path.dirname(LIST), 'update_list.json'), encoding='utf-8') as f: ms = json.load(f)['manual']
+    out = []
+    for m in ms:
+        try: d = date.fromisoformat(m.get('next') or '')
+        except ValueError: continue
+        if 0 <= (now.date() - d).days <= 3: out.append(('due:' + m['id'], m['what'].split(' — ')[0][:70], m['next']))
+    return out
+
+
 def main():
     dry = '--dry' in sys.argv; now = now_kst()
     with open(LIST, encoding='utf-8') as f: items = json.load(f)['items']     # 못 읽으면 그대로 죽음 → 헬스체크가 DM
@@ -171,18 +185,25 @@ def main():
             except Exception as e: r, why = 'bad', '보다가 실패 %s: %s' % (type(e).__name__, str(e)[:80])
         new[i] = {'r': r, 'why': why, 'after': x.get('after'), 'at': now.strftime('%Y-%m-%d %H:%M')}
         if o.get('r') != r: tell.append((r, x.get('what') or i, why))
-    icon = {'ok': '✅', 'bad': '❌', 'eye': '👀'}
+    try: dues = due_today(now)
+    except Exception as e:
+        dues = []; tell.append(('bad', '정기 갱신 목록(update_list.json)을 못 읽음', type(e).__name__))
+    for i, w, nx in dues:
+        if st.get(i, {}).get('after') == nx: continue
+        new[i] = {'r': 'due', 'why': '', 'after': nx, 'at': now.strftime('%Y-%m-%d %H:%M')}; tell.append(('due', w, ''))
+    icon = {'ok': '✅', 'bad': '❌', 'eye': '👀', 'due': '⏰'}
     out = ['── 확인 대신 보기 %s · 목록 %d · 알릴 것 %d%s' % (now.strftime('%Y-%m-%d %H:%M'), len(items), len(tell), ' (dry)' if dry else '')]
     out += ['  %s %s%s' % (icon[r], w, ' — ' + y if y else '') for r, w, y in tell]
     failed = False
     if tell and not dry:
         from telegram_helper import send_dm
-        esc = lambda s: html.escape(s, quote=False); tell.sort(key=lambda t: ('bad', 'eye', 'ok').index(t[0]))
+        esc = lambda s: html.escape(s, quote=False); tell.sort(key=lambda t: ('bad', 'due', 'eye', 'ok').index(t[0]))
         body, more = '🔎 <b>날짜 걸린 확인</b> %d/%d %s' % (now.month, now.day, now.strftime('%H:%M')), 0
         for r, w, y in tell:
-            l = '\n%s %s%s' % (icon[r], esc(w), '\n   ' + esc(y) if y and r == 'bad' else ' (눈으로 볼 차례)' if r == 'eye' else '')
+            l = '\n%s %s%s' % (icon[r], esc(w), '\n   ' + esc(y) if y and r == 'bad' else ' (눈으로 볼 차례)' if r == 'eye' else ' (할 때 됨)' if r == 'due' else '')
             if len(body) + len(l) < 3800: body += l
             else: more += 1
+        if any(t[0] == 'due' for t in tell): body += '\n\n⏰는 채팅에서 「정기 갱신 보자」 하면 Claude가 같이 봄'
         failed = not send_dm(body + ('\n… 외 %d건' % more if more else ''))
         out.append('  봇1 DM: ' + ('실패 — 다음 번에 다시' if failed else '성공'))
     print('\n'.join(out))
@@ -190,7 +211,7 @@ def main():
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'due_check.log'), 'a', encoding='utf-8') as f: f.write('\n'.join(out) + '\n')
     if failed: sys.exit(1)                              # 상태를 안 바꿈 → 다음 번에 같은 것을 다시 보냄
-    keep = {k: v for k, v in new.items() if k in ids}   # 목록에서 뺀 것은 상태도 지움
+    keep = {k: v for k, v in new.items() if k in ids or (k.startswith('due:') and v['after'] >= (now.date() - timedelta(days=10)).isoformat())}   # 목록에서 뺀 것은 상태도 지움
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     with open(STATE + '.tmp', 'w', encoding='utf-8') as f: json.dump({'updated': now.strftime('%Y-%m-%d %H:%M'), 'items': keep}, f, ensure_ascii=False, indent=1)
     os.replace(STATE + '.tmp', STATE)

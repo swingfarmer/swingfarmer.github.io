@@ -140,13 +140,13 @@ body.sf-dark table.breakdown td.minus{color:#f87171}
   </div>
 
   <div class="note">
-    ⚠️ <b>참고용 추정치</b>입니다. 소득세는 국세청 간이세액표를 <b>근사식</b>으로 계산해 실제와 수만원 차이날 수 있어요. 회사·개인 상황(추가 공제, 상여 분리 등)에 따라 달라지며, 연말정산으로 정산됩니다. 4대보험 요율은 <span data-tx="socialRule.year" data-tx-f="y">2026</span>년 기준입니다 (세율 확인일 <span data-tx="checked">2026-11-17</span>). 같은 계산을 <a href="/tax/income/">근로소득세 계산기</a>에서 상여 비율까지 넣어 볼 수 있어요.
+    ⚠️ <b>참고용</b>입니다. 소득세는 국세청 간이세액표 금액 그대로지만, 회사·개인 상황(원천징수 비율 80·120%, 상여 등)에 따라 명세서와 다를 수 있고 연말정산으로 정산됩니다. 4대보험 요율은 <span data-tx="socialRule.year" data-tx-f="y">2026</span>년 기준입니다 (세율 확인일 <span data-tx="checked">2026-11-17</span>). 같은 계산을 <a href="/tax/income/">근로소득세 계산기</a>에서 상여 비율까지 넣어 볼 수 있어요.
   </div>
 
   <div class="manual">
     <b>📘 계산 방법</b><br>
     • <b>4대보험</b>: (월급−비과세)에 요율 적용. 국민연금은 기준소득월액 <span data-tx="socialRule.npsMin" data-tx-f="man" data-tx-t="{}만">41만</span>~<span data-tx="socialRule.npsMax" data-tx-f="man" data-tx-t="{}만">659만</span>원으로 자른 뒤 곱함(본인 부담 최대 <span data-tx="=socialRule.npsMax*socialRule.nps/100" data-tx-f="r0">313,025</span>원). 요율은 매년 1월, 상·하한은 매년 7월 바뀜.<br>
-    • <b>소득세</b>: 간이세액표 근사 — 근로소득공제(한도 <span data-tx="earnedDed.cap" data-tx-f="korc">2천만</span>) → 인적공제 1인당 <span data-tx="personalDed" data-tx-f="kor">150만</span> → 누진세율 → 근로소득세액공제(총급여별 한도 <span data-tx="earnedCr.lim.0.1" data-tx-f="kor">74만</span>~<span data-tx="earnedCr.lim.-1.3" data-tx-f="kor">20만</span>, <span data-tx="earnedCr.lim.1.0" data-tx-f="korc">7천만</span> 넘으면 초과액의 1/2씩 줄어 바로 <span data-tx="earnedCr.lim.2.3" data-tx-f="kor">50만</span>) → <span data-tx="childAge">9</span>~20세 자녀 공제. <span class="age-note">ⓘ 대상 나이는 아동수당 확대로 매년 1세씩 올라감(2026.4.21 개정: 2025년 8세 → 2026년 9세 → 2030년 13세). 그보다 어린 자녀는 아동수당 대상이라 빼고 세세요. 회사 급여 프로그램이 아직 옛 나이로 셀 수도 있음.</span> <a href="/tax/income/">근로소득세 계산기</a>와 같은 식.<br>
+    • <b>소득세</b>: 국세청 <b>근로소득 간이세액표</b>(<span class="wtDay">2026-03-01</span> 시행)에서 월급(비과세 뺀 금액)과 부양가족 수로 찾은 금액 → <span data-tx="childAge">9</span>~20세 자녀 공제. <span class="age-note">ⓘ 대상 나이는 아동수당 확대로 매년 1세씩 올라감(2026.4.21 개정: 2025년 8세 → 2026년 9세 → 2030년 13세). 그보다 어린 자녀는 아동수당 대상이라 빼고 세세요. 회사 급여 프로그램이 아직 옛 나이로 셀 수도 있음.</span> <a href="/tax/income/">근로소득세 계산기</a>와 같은 식.<br>
     • <b>지방소득세</b>: 소득세의 <span data-tx="local" data-tx-f="pct">10</span>%.<br>
     • 실수령 = 세전 − 4대보험 − 소득세 − 지방세
   </div>
@@ -163,6 +163,7 @@ window.slSetState = function(d){ if(window.slSetState) window.slSetState(d); };
 <script src="/sf-slots.js?v=10"></script>
 <script src="/common.js?v=30"></script>
 <script src="/tax-rates.js?v=31"></script>
+<script src="/wage-table.js?v=1"></script>
 <script>
 const $ = id => document.getElementById(id);
 const fmt = n => sfNum(n);
@@ -192,15 +193,9 @@ const TX = {
 };
 // 화면 문구 속 요율은 HTML data-tx 가 채움 (101, 예전 fillTax)
 
-// 간이세액표 근사 (090) — /tax/income/ 과 같은 식으로 맞춤
-function childMonthly(kids){
-  if (kids <= 0) return 0;
-  if (kids === 1) return TX.child.one;
-  return TX.child.two + (kids - 2) * TX.child.extra;
-}
-function approxIncomeTax(monthlyTaxable, dependents, children){
-  return _T.wageTax(monthlyTaxable * 12, dependents, children).tax / 12;   // (092) 공통 함수 — /tax/income/과 같은 식
-}
+// (181) 소득세 = 국세청 간이세액표 그대로(/wage-table.js). 그 전 근사식은 연금보험료·특별공제를 빼지 않아 매달 1만~39만원(월급 200만~1,000만) 많게 나왔음
+function monthTax(taxable, dependents, children){ return SF_WAGE.tax(taxable, dependents, children, 1); }
+document.querySelectorAll('.wtDay').forEach(function(e){ e.textContent = SF_WAGE.day; });
 
 function calculate(){
   let grossMonth;
@@ -219,8 +214,8 @@ function calculate(){
   const pension = I.pension, health = I.health, care = I.care, employ = I.employ, insTotal = I.total;
 
   // 소득세
-  const incomeTax = approxIncomeTax(taxableMonth, dependents, children);
-  const localTax = incomeTax * (_T.local);
+  const incomeTax = monthTax(taxableMonth, dependents, children);
+  const localTax = Math.floor(incomeTax * _T.local / 10 + 1e-6) * 10;   // 10원 아래 버림
   const taxTotal = incomeTax+localTax;
 
   const net = grossMonth - insTotal - taxTotal;

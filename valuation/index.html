@@ -300,7 +300,7 @@ document.querySelectorAll('.tab').forEach(btn=>{
 });
 
 function verdict(fair, cur){
-  if(!isFinite(fair)||fair<=0) return {cls:'fair',txt:'계산 불가'};
+  if(!isFinite(fair)||fair<=0||!(cur>0)) return {cls:'fair',txt:'계산 불가'};
   const gap=(fair-cur)/cur*100;
   if(gap>15) return {cls:'under',txt:'저평가 (+'+gap.toFixed(0)+'% 여력)'};
   if(gap<-15) return {cls:'over',txt:'고평가 ('+gap.toFixed(0)+'%)'};
@@ -426,8 +426,8 @@ function renderSummary(){
     const gap=(r.val-cur)/cur*100;
     const v=verdict(r.val,cur);
     return '<tr><td>'+r.name+'</td><td>'+fmt(r.val)+'</td>'+
-      '<td class="'+(gap>0?'under':'over')+'">'+(gap>=0?'+':'')+gap.toFixed(1)+'%</td>'+
-      '<td class="'+(v.cls==='under'?'under':v.cls==='over'?'over':'')+'">'+(v.cls==='under'?'저평가':v.cls==='over'?'고평가':'적정')+'</td></tr>';
+      '<td class="'+(gap>0?'under':'over')+'">'+(isFinite(gap)?(gap>=0?'+':'')+gap.toFixed(1)+'%':'—')+'</td>'+
+      '<td class="'+(v.cls==='under'?'under':v.cls==='over'?'over':'')+'">'+(!isFinite(gap)?'—':v.cls==='under'?'저평가':v.cls==='over'?'고평가':'적정')+'</td></tr>';
   }).join('');
 
   // 밴드

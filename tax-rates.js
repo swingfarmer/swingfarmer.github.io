@@ -270,11 +270,7 @@ window.SF_TAX = Object.freeze({
     return {base: b, pension: p, health: h, care: c, employ: e, total: p + h + c + e, rate: s}; },
   // 간이세액표 자녀 공제 월액 (childMonthly)
   childMonAmt: function(n){ var c = window.SF_TAX.childMonthly; n = parseInt(n,10) || 0; if (n <= 0) return 0; if (n === 1) return c.one; return c.two + (n - 2) * c.extra; },
-  // wageTax(연 과세급여, 공제대상 가족수(본인 포함), 자녀 수) → 간이세액표 근사 연 소득세(국세) {calc 산출, credit 근로소득세액공제, child 자녀 공제(월×12), tax 결정}
-  //   근로소득공제 → 인적공제 1인당 150만 → 누진세율 → 근로소득세액공제 → 간이세액표 자녀 공제. 4대보험 소득공제는 안 뺌(간이세액표 방식). /salary/, /tax/income/
-  wageTax: function(gross, family, kids){ var T = window.SF_TAX, base = Math.max(0, gross - T.earnedDedAmt(gross) - (family || 1) * T.personalDed),
-    calc = T.prog(base, T.income), cr = T.earnedCrAmt(calc, gross), ch = T.childMonAmt(kids) * 12;
-    return {base: base, calc: calc, credit: cr, child: ch, tax: Math.max(0, calc - cr - ch)}; },
+  // (181) 매달 떼는 소득세는 /wage-table.js 의 SF_WAGE.tax (국세청 간이세액표 그대로)
   earnedDedAmt: function(g){ var T=window.SF_TAX; if(!(g>0)) return 0; return Math.min(T.prog(g, T.earnedDed.br), T.earnedDed.cap); },
   earnedCrAmt: function(tax, g){ var c=window.SF_TAX.earnedCr, lo=0, cap=0, cr; if(!(tax>0)) return 0;
     cr = tax <= c.base ? tax*c.r1/100 : c.base*c.r1/100 + (tax-c.base)*c.r2/100;
