@@ -19,6 +19,7 @@ fetch_sec13f.py — (177) 미국 기관 보유 공시(13F) 모으기 → ~/sf-pr
   python3 scripts/fetch_sec13f.py --limit 2      # 새 분기 2개까지만
   nohup nice -n 19 python3 -u scripts/fetch_sec13f.py --prices > ~/logs/sec13f_px.log 2>&1 &   # 종목별 분기 말 주가 → prices.csv
       고른 기관이 한 번이라도 상위 50에 담은 종목 + SPY. 주가 = 모든 기관이 적은 금액÷주수의 가운데값(상장폐지 종목도 그때까지 나옴, 배당 없음).
+      n = 그 종목을 신고한 공시 수(178부터, 전엔 줄 수·401에서 자름). 처음부터 다시 받으려면 --prices --redo
       shares = 신고된 주식 수 합 — 주가가 1/n이 되고 주식 수가 n배면 액면분할
 한 분기씩 받아 읽고 바로 지움(디스크·램 1GB). 끝나면 한 번에 합쳐 sf-private에 push.
 """
@@ -207,19 +208,28 @@ def process(path, name, panel):
     return panel
 
 
+def put(P, c, k):
+    # (178) 한 공시 = 값 하나. 전엔 줄마다 넣어서, 한 기관이 수백 줄로 나눠 적은 분기(2023-09·12)에 그 기관의 틀린 값이 가운데값이 됐음
+    p = P.setdefault(c, array.array('f'))
+    if len(p) < 2001: p.append(k[1] / k[2])
+
+
 def scan_prices(path, name, want):
     with zipfile.ZipFile(path) as z:
         F = filings(z); main = collections.Counter(f['period'] for f in F.values()).most_common(1)[0][0]
         A = {k: (1000.0 if f['filed'] < UNIT_DAY else 1.0) for k, f in F.items() if f['period'] == main and f['form'] == '13F-HR'}
-        it = rows(z, 'INFOTABLE'); a, cu, va, sh, st, pc = cols(it, 'ACCESSION_NUMBER', 'CUSIP', 'VALUE', 'SSHPRNAMT', 'SSHPRNAMTTYPE', 'PUTCALL'); P = {}; S = collections.Counter()
+        it = rows(z, 'INFOTABLE'); a, cu, va, sh, st, pc = cols(it, 'ACCESSION_NUMBER', 'CUSIP', 'VALUE', 'SSHPRNAMT', 'SSHPRNAMTTYPE', 'PUTCALL'); P = {}; S = collections.Counter(); C = {}   # C = 종목별 지금 읽는 공시 [공시번호, 금액, 주식 수]
         for r in it:
             if len(r) <= pc or r[pc].strip() or r[st].strip().upper() != 'SH': continue
             c = r[cu].strip().upper().zfill(9)
             if c not in want or r[a] not in A: continue
             s = num(r[sh]); v = num(r[va]) * A[r[a]]
             if s < 100 or v <= 0: continue
-            S[c] += s; p = P.setdefault(c, array.array('d'))
-            if len(p) < 401: p.append(v / s)          # 앞 401개면 가운데값엔 충분(램)
+            S[c] += s; k = C.get(c)
+            if k and k[0] == r[a]: k[1] += v; k[2] += s; continue
+            if k: put(P, c, k)
+            C[c] = [r[a], v, s]
+        for c, k in C.items(): put(P, c, k)
     part = os.path.join(WORK, name[:-4] + '.px.csv')
     with open(part + '.tmp', 'w', encoding='utf-8', newline='') as fp:
         w = csv.writer(fp); w.writerow(['period', 'cusip', 'px', 'n', 'shares'])
@@ -285,7 +295,7 @@ def merge(names, panel, push):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--probe', action='store_true'); ap.add_argument('--limit', type=int, default=0); ap.add_argument('--no-push', action='store_true'); ap.add_argument('--prices', action='store_true'); A = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('--probe', action='store_true'); ap.add_argument('--limit', type=int, default=0); ap.add_argument('--no-push', action='store_true'); ap.add_argument('--prices', action='store_true'); ap.add_argument('--redo', action='store_true', help='--prices와 같이: 이미 받은 분기도 처음부터 다시'); A = ap.parse_args()
     if '@' not in os.environ.get('SEC_UA', ''): die('SEC_UA가 없음 — . ~/.env_secrets 먼저 (이름 + 메일)')
     try: L = links()
     except IOError as e: die('목록 페이지를 못 엶: %s — 403이면 이 서버에서 막힌 것' % e)
@@ -300,7 +310,12 @@ def main():
         for f in top: print('  %s | %s 보유 | %s 공개 | %.1f억 달러 | 평균 주가 %.0f달러 %s' % (f['name'][:40], f['period'], f['filed'], f['usd'] / 1e8, f['px'], f['fix']))
         print('✅ 열림 — 전체 받기 해도 됨'); return
     L = [x for x in L if order(x[0]) >= order(BASE_FILE)]      # 2013q2는 시범 제출 몇 곳뿐이라 뺌
-    if A.prices: run_prices(L, tmp, not A.no_push, A.limit); return
+    if A.prices:
+        if A.redo:
+            for n, _ in L:
+                f = os.path.join(WORK, n[:-4] + '.px.csv')
+                if os.path.exists(f): os.remove(f)
+        run_prices(L, tmp, not A.no_push, A.limit); return
     pf = os.path.join(WORK, 'panel.json'); panel = json.load(open(pf, encoding='utf-8')) if os.path.exists(pf) else None
     done = lambda n: os.path.exists(os.path.join(WORK, n[:-4] + '.holdings.csv')); todo = [x for x in L if not done(x[0])]
     if panel is None: todo = L
