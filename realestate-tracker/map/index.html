@@ -174,10 +174,28 @@ function agoYmd(y){var d=new Date();d.setFullYear(d.getFullYear()-y);return +sfD
 /* ── 네이버 ── */
 function loadLib(){return new Promise(function(res,rej){
   window.navermap_authFailure=function(){say('⚠️ 네이버 지도 인증 실패 — 이용 한도(네이버 클라우드 > Maps > Application)나 등록 주소를 확인');};
-  var s=document.createElement('script');s.src='https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId='+NID+'&submodules=geocoder';
-  s.onerror=function(){rej(new Error('네이버 지도를 못 불러옴'));};
-  s.onload=function(){var n=0;(function t(){if(window.naver&&naver.maps&&naver.maps.Service)return res();if(++n>40)return rej(new Error('네이버 주소 찾기를 못 불러옴'));setTimeout(t,250);})();};
-  document.head.appendChild(s);});}
+  var no=0; (function go(){
+    addJs('https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId='+NID+'&submodules=geocoder',function(){return window.naver&&naver.maps&&naver.maps.Map;},function(ok){
+      if(ok)return res(); if(++no<3){say('네이버 지도를 다시 부르는 중… ('+no+')');return setTimeout(go,1500);}
+      rej(new Error('네이버 지도를 세 번 불러도 안 옴 — 인터넷 연결이나 광고 차단을 보고 새로고침(F5)'));});
+  })();});}
+// 스크립트 하나 받기 — 받은 뒤 ready()가 참이 될 때까지 8초 기다림
+function addJs(src,ready,cb){
+  var s=document.createElement('script'),end=0,t0=Date.now(),fin=function(v){if(end)return;end=1;cb(v);}; s.src=src;
+  s.onerror=function(){fin(false);}; document.head.appendChild(s);
+  (function t(){if(end)return;if(ready())return fin(true);if(Date.now()-t0>8000)return fin(false);setTimeout(t,150);})();
+}
+// 주소 찾기 파일은 네이버가 따로 하나 더 보냄 — 늦거나 끊기면 그것만 다시 받음(지도는 먼저 띄움). 175: 예전엔 여기서 지도까지 통째로 멈췄음
+var gLoad=false;
+function hasGeo(){return !!(naver.maps.Service&&naver.maps.Service.geocode);}
+function needGeo(){
+  if(gLoad)return; gLoad=true; var no=0,t0=Date.now();
+  (function first(){if(hasGeo())return ok(true);if(Date.now()-t0<3000)return setTimeout(first,150);again();})();
+  function again(){if(no++>=3)return ok(false);addJs('https://oapi.map.naver.com/openapi/v3/maps-geocoder.js',hasGeo,function(v){v?ok(true):setTimeout(again,1000);});}
+  function ok(v){gLoad=false;if(v)return pump();
+    gq.splice(0).forEach(function(j){delete GEO[j[0]];j[2]({err:1});});
+    setTimeout(function(){say('⚠️ 네이버 주소 찾기 파일이 안 와서 핀을 못 찍음 — 지도를 조금 움직이면 다시 시도');},400);}
+}
 // 주소 찾기 — 같은 주소는 이 창에서 한 번만. 한꺼번에 8개까지. must = 결과 주소에 꼭 있어야 하는 동 이름(엉뚱한 곳 막기)
 var gq=[],gn=0;
 function geo(q,must){
@@ -185,6 +203,7 @@ function geo(q,must){
   return GEO[q]=new Promise(function(res){gq.push([q,must,res]);pump();});
 }
 function pump(){
+  if(gq.length&&!LIMIT&&!hasGeo())return needGeo();
   while(gn<8&&gq.length){(function(j){
     if(LIMIT)return j[2]({err:1}); gn++;
     var done=false,fin=function(v){if(done)return;done=true;gn--;j[2](v);if(v&&v.err)delete GEO[j[0]];pump();};
