@@ -33,6 +33,7 @@ def run(name, script, year):
 def main():
     now = datetime.now()
     year = int(sys.argv[1]) if len(sys.argv) > 1 else now.year - 1
+    print(f'━━━ 지난해 실거래 다시 받기 {now:%Y-%m-%d %H:%M} ({year}년)', flush=True)   # (181) 날짜 = due_check.py가 봄
     probs = {n: b for n, s in JOBS for b in [run(n, s, year)] if b}
     if probs:
         import html

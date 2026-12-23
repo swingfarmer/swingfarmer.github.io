@@ -148,3 +148,7 @@ if __name__ == '__main__':
             subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'schedule_alert.py')], timeout=120)
         except Exception as e:
             print('❌ 내일 일정 알림:', type(e).__name__)
+        try:                                    # (181) 날짜 걸린 확인 대신 보기 — 21:30 헬스체크 끝에도 돎
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'due_check.py')], timeout=120)
+        except Exception as e:
+            print('❌ 날짜 걸린 확인:', type(e).__name__)

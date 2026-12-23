@@ -167,7 +167,7 @@ def main():
         stocks = [s for s in stocks if s['code'] == a.code] or [{'code': a.code, 'name': a.code}]
     sectors = [] if (a.only in ('stock', 'etf') or a.code) else fsp.load_sectors()
     token = base.get_access_token()
-    print(f'📊 주봉·월봉 수집 {"처음 채우기" if a.full else "최근"} — {len(stocks)}종목 + 업종·지수 {len(sectors)}개', flush=True)
+    print(f'📊 주봉·월봉 수집 {date.today()} {"처음 채우기" if a.full else "최근"} — {len(stocks)}종목 + 업종·지수 {len(sectors)}개', flush=True)
     saved, errs, etf_fixed = 0, [], 0
     for i, s in enumerate(stocks, 1):
         for p in ('W', 'M'):

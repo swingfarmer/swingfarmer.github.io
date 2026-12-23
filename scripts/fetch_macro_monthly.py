@@ -210,7 +210,7 @@ def main():
     for l in log: print(' ', l)
     for l in bad: print('  ⚠', l)
     last = rows[ms[-1]] if ms else {}
-    print(f'거시 월별: {len(ms)}달 {ms[0] if ms else "-"} ~ {ms[-1] if ms else "-"} · 바뀜 {"있음" if text != old_text.replace(chr(65279), "") else "없음"} · 실패 {len(bad)}건')
+    print(f'거시 월별 {date.today()}: {len(ms)}달 {ms[0] if ms else "-"} ~ {ms[-1] if ms else "-"} · 바뀜 {"있음" if text != old_text.replace(chr(65279), "") else "없음"} · 실패 {len(bad)}건')
     if a.dry:
         print('(--dry) 저장 안 함'); return 1 if bad else 0
     if len(ms) < 100:

@@ -290,7 +290,7 @@ def main():
     if total_calls > 10000:
         print(f'⚠️ API 콜 {total_calls} > 10,000. 옵션 줄이세요'); sys.exit(1)
 
-    print(f'🏠 실거래가 수집 v5 (구마다 바로 DB 적재 — 메모리 최소)')
+    print(f'🏠 실거래가 수집 v5 {time.strftime("%Y-%m-%d %H:%M")} (구마다 바로 DB 적재 — 메모리 최소)', flush=True)   # (181) 날짜 = due_check.py가 봄
     print(f'   연도: {min(year_regions)}~{max(year_regions)} ({len(year_regions)}년)')
     print(f'   API 콜: {total_calls}건 | 예상: {total_calls*CALL_DELAY/60:.0f}분')
     print()

@@ -682,3 +682,14 @@ if __name__ == "__main__":
         except Exception:
             pass
         sys.exit(1)
+    # (181) 날짜 걸린 확인 대신 보기 — 위 기록까지 로그에 내려쓴 뒤 돌려야 오늘 헬스체크 줄도 볼 수 있음. 이것이 죽으면 DM
+    import subprocess
+    sys.stdout.flush()
+    try:
+        r = subprocess.run([sys.executable, os.path.join(SCRIPT_DIR, "due_check.py")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+        txt, rc = r.stdout.decode("utf-8", "replace"), r.returncode
+    except Exception as e:
+        txt, rc = f"{type(e).__name__}: {e}", 1
+    print(txt)
+    if rc:
+        send_dm("🚨 <b>날짜 걸린 확인(due_check) 자체 에러</b>\n" + (txt.strip().splitlines() or ["-"])[-1][:200].replace("&", "&amp;").replace("<", "&lt;"))
