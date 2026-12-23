@@ -2139,6 +2139,28 @@ def flow_amount(text):
     return int(m.group(1).replace(',', '')) if m else None
 
 
+def flow_date(text, when):
+    """글 맨 앞이나 맨 끝의 날짜 말(어제·그제·3일 전·12/23·12월 23일) → (날짜 말을 뺀 글, 그 날짜의 when). 없으면 그대로.
+    연도 없이는 12/23처럼 빗금만(7.5 같은 숫자를 날짜로 읽지 않게). 가운데 있는 날짜·반년 넘게 지난 날짜는 안 봄. when = 보낸 시각 "2026-12-24 01:25" """
+    from datetime import timedelta, date as _d
+    base = datetime.strptime(when[:10], '%Y-%m-%d').date()
+    word = r'(?P<w>오늘|어제|그저께|그제|엊그제)|(?P<n>\d{1,2})\s*일\s*전|(?P<y>20\d\d)[-./](?P<m>\d{1,2})[-./](?P<d>\d{1,2})|(?P<m3>\d{1,2})/(?P<d3>\d{1,2})|(?P<m2>\d{1,2})월\s*(?P<d2>\d{1,2})일'
+    m = _re.match(r'^\s*(?:' + word + r')(?:자로|날짜로|에|자|날)?(?:[\s:,)]+(?=\S))', text) or _re.search(r'\s(?:' + word + r')(?:자로|날짜로|에|자|날)?\s*$', text)
+    if not m: return text, when
+    g = m.groupdict()
+    if g['w']: day = base - timedelta(days={'오늘': 0, '어제': 1}.get(g['w'], 2))
+    elif g['n']: day = base - timedelta(days=int(g['n']))
+    else:
+        mm, dd = int(g['m'] or g['m2'] or g['m3']), int(g['d'] or g['d2'] or g['d3'])
+        try:
+            day = _d(int(g['y'] or base.year), mm, dd)
+            if day > base and not g['y']: day = _d(base.year - 1, mm, dd)      # 1월에 12/30이라고 쓰면 지난해
+        except ValueError: return text, when
+    if day > base or (base - day).days > 183: return text, when
+    rest = (text[:m.start()] + ' ' + text[m.end():]).strip()
+    return (rest, day.isoformat() + when[10:]) if rest else (text, when)
+
+
 def flow_won(n):
     if not n: return ''
     n = int(n)
@@ -2158,21 +2180,24 @@ def _flow_line(x):
     return '%s · <b>%s</b>\n   %s' % (x['at'][5:10].replace('-', '/'), FLOW_NAME.get(x['kind'], '미분류'), _h.escape(x['memo'][:200], quote=False))
 
 
-def _flow_card(x, ask=False):
-    """저장한 한 건을 보여 주는 글 + 버튼"""
+def _flow_card(x, ask=False, sent=None):
+    """저장한 한 건을 보여 주는 글 + 버튼. sent = 보낸 날(다른 날짜로 저장했을 때만 「오늘 날짜로」 버튼)"""
     import html as _h
+    past = bool(sent) and x['at'][:10] != sent
+    today = [[{'text': '오늘 날짜로', 'callback_data': 't:%s:%s' % (x['id'], sent)}]] if past else []
+    note = '\n(%s 날짜로 저장)' % x['at'][5:10].replace('-', '/') if past else ''
     if x['dead']:
         return '🗑 지웠어요\n<s>%s</s>' % _h.escape(x['memo'][:500], quote=False), [[{'text': '되돌리기', 'callback_data': 'u:' + x['id']}]]
     kinds = [[{'text': n, 'callback_data': 'k:%s:%s' % (x['id'], k)} for k, n in FLOW_KINDS[a:b]] for a, b in ((0, 2), (2, 5))]
     body = _h.escape(x['memo'][:500], quote=False) + ('\n금액 ' + flow_won(x['amount']) if x['amount'] else '')
     if ask or not x['kind']:
-        return '%s\n%s' % ('❓ 저장했어요. 어떤 돈인가요?' if not x['kind'] else '어떤 분류로 바꿀까요?', body), kinds + [[{'text': '지우기', 'callback_data': 'd:' + x['id']}]]
-    return '✅ 저장 · %s · <b>%s</b>\n%s' % (x['at'][5:10].replace('-', '/'), FLOW_NAME.get(x['kind'], x['kind']), body), \
-        [[{'text': '분류 바꾸기', 'callback_data': 'm:' + x['id']}, {'text': '지우기', 'callback_data': 'd:' + x['id']}]]
+        return '%s\n%s' % ('❓ 저장했어요. 어떤 돈인가요?' if not x['kind'] else '어떤 분류로 바꿀까요?', body + note), kinds + today + [[{'text': '지우기', 'callback_data': 'd:' + x['id']}]]
+    return '✅ 저장 · %s · <b>%s</b>\n%s' % (x['at'][5:10].replace('-', '/'), FLOW_NAME.get(x['kind'], x['kind']), body + note), \
+        today + [[{'text': '분류 바꾸기', 'callback_data': 'm:' + x['id']}, {'text': '지우기', 'callback_data': 'd:' + x['id']}]]
 
 
 FLOW_HELP = ('💸 <b>돈의 흐름 메모</b>\n돈이 왜 움직였는지 한 줄로 보내면 저장돼요. 금액은 안 적어도 됩니다.\n\n'
-             '예) 신용이자 때문에 현금주식 매도\n예) 담보비율 낮아서 추가입금\n\n'
+             '예) 신용이자 때문에 현금주식 매도\n예) 담보비율 낮아서 추가입금\n예) 어제 생활비 출금 · 12/23 대한항공 매도 (지난 날짜)\n\n'
              '<b>최근</b> 마지막 5건 (최근 20)\n<b>찾기 신용이자</b> 그 말이 든 기록\n<b>미분류</b> 아직 분류 안 한 것\n<b>취소</b> 방금 보낸 것 지우기\n'
              '보낸 글을 고치면 기록도 같이 고쳐져요.')
 
@@ -2210,14 +2235,14 @@ def _flow_say(cur, conn, text, upd, msg, when):
         if not rows: return '지울 기록이 없어요', None
         cur.execute('UPDATE money_notes SET dead = 1 WHERE id = :v_id', {'v_id': rows[0]['id']}); conn.commit()
         return _flow_card(dict(rows[0], dead=1))
-    memo = t[:1000]
+    memo, at = flow_date(t[:1000], when)
     old = _flow_get(cur, 'upd_id = :v_u', {'v_u': upd})           # 텔레그램이 같은 글을 다시 보낸 것 — 두 번 저장하지 않음
-    if old: return _flow_card(old[0])
-    x = {'id': uuid.uuid4().hex[:12], 'at': when, 'kind': flow_kind(memo), 'memo': memo, 'amount': flow_amount(memo), 'src': 'tg', 'dead': 0}
+    if old: return _flow_card(old[0], sent=when[:10])
+    x = {'id': uuid.uuid4().hex[:12], 'at': at, 'kind': flow_kind(memo), 'memo': memo, 'amount': flow_amount(memo), 'src': 'tg', 'dead': 0}
     cur.execute("INSERT INTO money_notes (id, at_kst, kind, memo, amount, src, upd_id, msg_id, dead) VALUES (:v_id, :v_at, :v_kind, :v_memo, :v_amt, 'tg', :v_u, :v_m, 0)",
-                {'v_id': x['id'], 'v_at': when, 'v_kind': x['kind'], 'v_memo': memo, 'v_amt': x['amount'], 'v_u': upd, 'v_m': msg})
+                {'v_id': x['id'], 'v_at': at, 'v_kind': x['kind'], 'v_memo': memo, 'v_amt': x['amount'], 'v_u': upd, 'v_m': msg})
     conn.commit()
-    return _flow_card(x)
+    return _flow_card(x, sent=when[:10])
 
 
 @app.route('/api/tg/hook', methods=['POST'])
@@ -2261,15 +2286,18 @@ def tg_hook():
             elif p[0] in 'du':
                 x['dead'] = 1 if p[0] == 'd' else 0
                 cur.execute('UPDATE money_notes SET dead = :v_d WHERE id = :v_id', {'v_d': x['dead'], 'v_id': x['id']})
+            elif p[0] == 't' and len(p) == 3 and _re.match(r'^20\d\d-\d\d-\d\d$', p[2]):
+                x['at'] = p[2] + x['at'][10:]
+                cur.execute('UPDATE money_notes SET at_kst = :v_at WHERE id = :v_id', {'v_at': x['at'], 'v_id': x['id']})
             conn.commit()
             return reply(*_flow_card(x, ask=p[0] == 'm'), edit=True)
+        when = datetime.fromtimestamp(msg.get('date') or time.time(), timezone(timedelta(hours=9))).strftime('%Y-%m-%d %H:%M')
         if ed:                                                # 보낸 글을 고침 → 기록도 고침(직접 고른 분류는 그대로)
             rows = _flow_get(cur, "msg_id = :v_m AND src = 'tg' AND dead = 0", {'v_m': msg.get('message_id')})
             if not rows: return jsonify({'ok': True})
-            x = rows[0]; x['memo'] = text.strip()[:1000]; x['amount'] = flow_amount(x['memo']); x['kind'] = x['kind'] or flow_kind(x['memo'])
-            cur.execute('UPDATE money_notes SET memo = :v_memo, amount = :v_a, kind = :v_k WHERE id = :v_id', {'v_memo': x['memo'], 'v_a': x['amount'], 'v_k': x['kind'], 'v_id': x['id']}); conn.commit()
-            t, kb = _flow_card(x); return reply(t.replace('✅ 저장', '✏️ 고침', 1), kb)
-        when = datetime.fromtimestamp(msg.get('date') or time.time(), timezone(timedelta(hours=9))).strftime('%Y-%m-%d %H:%M')
+            x = rows[0]; x['memo'], at = flow_date(text.strip()[:1000], when); x['at'] = at if at != when else x['at']; x['amount'] = flow_amount(x['memo']); x['kind'] = x['kind'] or flow_kind(x['memo'])
+            cur.execute('UPDATE money_notes SET memo = :v_memo, amount = :v_a, kind = :v_k, at_kst = :v_at WHERE id = :v_id', {'v_memo': x['memo'], 'v_a': x['amount'], 'v_k': x['kind'], 'v_at': x['at'], 'v_id': x['id']}); conn.commit()
+            t, kb = _flow_card(x, sent=when[:10]); return reply(t.replace('✅ 저장', '✏️ 고침', 1), kb)
         t, kb = _flow_say(cur, conn, text, d.get('update_id'), msg.get('message_id'), when)
         return reply(t + ('\n(사진은 저장하지 않았어요)' if msg.get('caption') else ''), kb)
     except Exception as e:
