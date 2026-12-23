@@ -2,11 +2,11 @@
  * 쓰는 법: 페이지에서 script 태그로 /tax-rates.js?v=N 를 페이지 스크립트보다 먼저 넣고 window.SF_TAX 를 읽는다.
  * 구간 배열: [[상한(원), 세율%], ...] 누진. 세율은 국세 기준, 지방소득세(국세의 10%)는 별도 → SF_TAX.wl(세율)로 포함값.
  * 바꾼 뒤: 이 파일 ?v= 를 쓰는 페이지 전부 올릴 것. 확인일(checked)도 고칠 것.
- * 이 파일을 쓰는 페이지: /bond/, /tax/stock-kr/, /dividend-manager/, /property/, /realestate/entity-choice/, /realestate/commercial-yield/, /tax/income/, /tax/retirement/, /tax/retirement-compare/, /severance-exec/, /salary/, /insurance4/, /tax/corp-invest/, /tax/house/, /tax/land/, /realestate/home-swap/, /stock-tools/dividend/, /finance-tools/compound/, /fire/, /tax/financial-income/, /barbell/, /paygrowth/, /landtax/, /tax/inheritance/, /tax/gift/, /tax/acquisition/, /corp-tax/, /tax/pension-deduction/, /pension/, /realestate/office-buy-vs-rent/, /realestate/jeonse-vs-buy/, /gambuk/, /tax-calendar/, /realestate/jaechohwan/ 외 (나머지 세금 페이지는 순차 이전 예정)
+ * 이 파일을 쓰는 페이지: /bond/, /tax/stock-kr/, /dividend-manager/, /property/, /realestate/entity-choice/, /realestate/commercial-yield/, /tax/income/, /tax/retirement/, /tax/retirement-compare/, /severance-exec/, /salary/, /insurance4/, /tax/corp-invest/, /tax/house/, /tax/land/, /realestate/home-swap/, /stock-tools/dividend/, /finance-tools/compound/, /fire/, /tax/financial-income/, /barbell/, /paygrowth/, /landtax/, /tax/inheritance/, /tax/gift/, /tax/acquisition/, /corp-tax/, /tax/pension-deduction/, /pension/, /realestate/office-buy-vs-rent/, /realestate/jeonse-vs-buy/, /gambuk/, /tax-calendar/, /realestate/jaechohwan/, /tax/holding/ 외 (나머지 세금 페이지는 순차 이전 예정)
  */
 window.SF_TAX = Object.freeze({
   year: 2026,
-  checked: '2026-12-09',  // 160: 장특 개편(소득세법) 2026.12.2 국회 통과 → cgtPlan status '확정', 2028 보유공제 최대 20%(40 잘못)·1주택 우대 기본요건 3년 보유+2년 거주 유지(minLive 2)·다주택 2028 보유 연1% 최대 15%(ltcGen holdMax) / 150: 이월과세 giftCarry(기간·사망 배제·부당행위 기간) / 149: 건보 연도별(healthPlan·healthRule — 2027 장기요양 13.90%)·금융소득 1천만 기준(finFloor)·보수외소득 건보료(nhisOther)·개편안 공제 1천만(healthGov, 미확정) / 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
+  checked: '2026-12-23',  // 177: 재산세·종부세(propHouse·jongbu·jongbuPlan·holdTax) 추가 / 160: 장특 개편(소득세법) 2026.12.2 국회 통과 → cgtPlan status '확정', 2028 보유공제 최대 20%(40 잘못)·1주택 우대 기본요건 3년 보유+2년 거주 유지(minLive 2)·다주택 2028 보유 연1% 최대 15%(ltcGen holdMax) / 150: 이월과세 giftCarry(기간·사망 배제·부당행위 기간) / 149: 건보 연도별(healthPlan·healthRule — 2027 장기요양 13.90%)·금융소득 1천만 기준(finFloor)·보수외소득 건보료(nhisOther)·개편안 공제 1천만(healthGov, 미확정) / 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
   // 이자·배당 원천징수 (소득세 14% + 지방소득세 1.4%)
   interest: 15.4,
   // 금융소득 종합과세 기준 (이자+배당, 연)
@@ -195,6 +195,28 @@ window.SF_TAX = Object.freeze({
   //   br: 조합원 1인당 초과이익 누진 [[상한(원), 부과율%]], 첫 구간 0% = 면제 → prog(초과이익, rebuild.br)
   //   hold: 1세대 1주택 장기보유 감경 [[보유 연수 이상, 감경률%]] (준공 시점 기준 보유기간)
   rebuild: {br: [[8e7,0],[1.3e8,10],[1.8e8,20],[2.3e8,30],[2.8e8,40],[Infinity,50]], hold: [[6,10],[7,20],[8,30],[9,40],[10,50],[15,60],[20,70]]},
+  // ── 보유세: 재산세(주택)·종합부동산세(주택) (177) — /tax/holding/, 🔒 목동6 계산기 ──────────────
+  // 재산세 주택 (지방세법 110·111조·111조의2, 시행령 109조) — 과세표준 = 공시가격 × 공정시장가액비율 fmr%, 1세대1주택은 fmrOne 구간별 [공시가 상한, %]
+  //   br 표준세율 / brOne 1주택 특례세율(공시 oneMax 이하). city 도시지역분(과세표준 대비 %) / edu 지방교육세(재산세 본세 대비 %)
+  //   baseCap 과세표준상한율: 올해 과세표준은 「작년 과세표준 + 올해 과세표준 × baseCap%」를 못 넘음
+  //   fmrOne 43~45%는 시행령이 해마다 정함(2026년분까지 확정, 2027~은 이어진다고 가정). brOne은 2026년분까지 → 2029년분까지 연장안이 2026.12.21 국회 행안위 통과(본회의 전)
+  propHouse: {fmr: 60, fmrOne: [[3e8,43],[6e8,44],[Infinity,45]], fmrOneSure: 2026, br: [[6e7,0.1],[1.5e8,0.15],[3e8,0.25],[Infinity,0.4]],
+    brOne: [[6e7,0.05],[1.5e8,0.1],[3e8,0.2],[Infinity,0.35]], oneMax: 9e8, brOneUntil: 2029, brOneSure: 2026, city: 0.14, edu: 20, baseCap: 5},
+  // 종부세 주택 개인 (종부세법 7~10조) — 2026년분 현행. 다음 해부터는 jongbuPlan이 덮어씀 → 페이지는 jongbuRule(연도)
+  //   thrOne·thr 과세 기준(이하면 0) / dedLive·dedOut 1세대1주택 공제(거주·비거주) / jointLive·jointOut 부부 공동 1주택 각자 공제
+  //   etcBase + etcLive × (사는 집 공시가 ÷ 합계) 그 밖 / fmr·fmrMulti 공정시장가액비율(fmrMulti = 3주택↑·조정지역 주택 보유, 1세대1주택 제외)
+  //   br 2주택 이하·br3 3주택 이상 / age 고령자·term 기간 공제율 [이상, %] / holdPct·livePct 보유·거주 기간에 term의 몇 %를 주나(큰 쪽) / crMax 합계 상한 % / crCap 공제 금액 한도
+  //   burden 세부담 상한 %(재산세 본세 + 종부세, 작년 대비) / rural 농특세 % / prop 재산세 중복분 뺄 때 쓰는 세율 %
+  jongbu: {thrOne: 12e8, thr: 9e8, dedLive: 12e8, dedOut: 12e8, jointLive: 9e8, jointOut: 9e8, etcBase: 9e8, etcLive: 0, fmr: 60, fmrMulti: 60,
+    br: [[3e8,0.5],[6e8,0.7],[12e8,1],[25e8,1.3],[50e8,1.5],[94e8,2],[Infinity,2.7]], br3: [[3e8,0.5],[6e8,0.7],[12e8,1],[25e8,2],[50e8,3],[94e8,4],[Infinity,5]],
+    age: [[60,20],[65,30],[70,40]], term: [[5,20],[10,40],[15,50]], holdPct: 100, livePct: 0, crMax: 80, crCap: Infinity, burden: 150, rural: 20, prop: 0.4},
+  //   2026.12.2 국회 본회의 통과(종부세법 개정안 대안). 공정시장가액비율은 법이 하한 70%만 정함 — fmr 70·fmrMulti 2028년 80은 정부 발표안, 시행령 확정 전
+  jongbuPlan: {
+    2027: {thrOne: 14e8, dedLive: 14e8, jointOut: 6e8, etcBase: 4e8, etcLive: 5e8, fmr: 70, fmrMulti: 70,
+      br: [[3e8,0.5],[6e8,0.7],[12e8,1.3],[25e8,1.5],[50e8,2],[94e8,2.7],[Infinity,3.5]], br3: [[3e8,0.5],[6e8,0.7],[12e8,1.3],[25e8,2],[50e8,3],[94e8,4],[Infinity,5]],
+      holdPct: 50, livePct: 100, crCap: 8e6},
+    2028: {fmrMulti: 80, br: [[3e8,0.5],[6e8,0.7],[12e8,1.3],[25e8,2],[50e8,3],[94e8,4],[Infinity,5]], holdPct: 0, crCap: 6e6}
+  },
   // corpBr(사업연도 시작 연도, 소규모 성실신고법인) → 그 해 법인세 구간
   corpBr: function(y, small){ var T=window.SF_TAX; y = y || new Date().getFullYear();
     if (y >= T.corpFrom) return small ? T.corpSmall : T.corp;
@@ -335,6 +357,62 @@ window.SF_TAX = Object.freeze({
       st = sr ? Math.max(0, base) * sr / 100 : b, at = add ? b + Math.max(0, base) * add / 100 : -1;
     if (at > st) return {tax: at, basic: b, kind: 'add', short: sr};
     return {tax: st, basic: b, kind: sr ? 'short' : 'basic', short: sr}; },
+  // ── 보유세 계산 (177) ──
+  jongbuRule: function(year){ var T = window.SF_TAX, r = {}, k, y = year == null ? new Date().getFullYear() : year;
+    for (k in T.jongbu) r[k] = T.jongbu[k];
+    Object.keys(T.jongbuPlan).map(Number).sort(function(a,b){return a-b;}).forEach(function(p){ if (p <= y) for (var q in T.jongbuPlan[p]) r[q] = T.jongbuPlan[p][q]; });
+    r.year = y; return r; },
+  // propTax(공시가격, {year, one 1세대1주택, prevBase 작년 과세표준(없으면 상한 안 봄), city false면 도시지역분 없음, oneFmr false면 1주택도 fmr 60%})
+  //   → {fmr, raw 상한 전 과세표준, base, capped, special 특례세율, main 본세, city, edu, total}
+  propTax: function(price, o){ o = o || {}; var T = window.SF_TAX, P = T.propHouse, f = P.fmr, i, y = o.year || new Date().getFullYear(); price = Math.max(0, +price || 0);
+    if (o.one && o.oneFmr !== false) for (i = 0; i < P.fmrOne.length; i++) if (price <= P.fmrOne[i][0]){ f = P.fmrOne[i][1]; break; }
+    var raw = price * f / 100, base = o.prevBase > 0 ? Math.min(raw, o.prevBase + raw * P.baseCap / 100) : raw,
+        sp = !!o.one && price <= P.oneMax && y <= P.brOneUntil, main = T.prog(base, sp ? P.brOne : P.br), c = o.city === false ? 0 : base * P.city / 100, e = main * P.edu / 100;
+    return {fmr: f, raw: raw, base: base, capped: base < raw - 0.5, special: sp, main: main, city: c, edu: e, total: main + c + e}; },
+  // jongbuCalc — 한 사람(또는 1세대1주택 특례)의 한 해 종부세, 세부담 상한 전
+  //   {year, kind: 'one' 1세대1주택 | 'joint' 부부 공동 각자 | 'etc' 그 밖, sum 내 몫 공시 합계, liveSum 그중 사는 집, count 주택 수, adj 조정지역 주택 보유, living 거주 중,
+  //    age, hold, live(만 년수), main 내 몫 재산세 본세, propFmr 재산세 공정시장가액비율 %}
+  //   재산세 중복분 = 재산세 본세 × (종부세 과세표준 × 재산세 비율 × 0.4%) ÷ (공시 합계 × 재산세 비율에 표준세율) — 시행규칙 서식 계산식
+  jongbuCalc: function(o){ var T = window.SF_TAX, R = T.jongbuRule(o.year), one = o.kind === 'one', S = Math.max(0, o.sum || 0), r = {rule: R, sum: S, thr: one ? R.thrOne : R.thr};
+    r.ded = one ? (o.living ? R.dedLive : R.dedOut) : o.kind === 'joint' ? (o.living ? R.jointLive : R.jointOut) : R.etcBase + (S > 0 ? R.etcLive * Math.min(1, (o.liveSum || 0) / S) : 0);
+    r.fmr = (!one && o.kind !== 'joint' && (o.count >= 3 || o.adj)) ? R.fmrMulti : R.fmr;
+    r.base = S > r.thr ? Math.max(0, S - r.ded) * r.fmr / 100 : 0;
+    r.gross = T.prog(r.base, o.count >= 3 ? R.br3 : R.br);
+    var std = T.prog(S * o.propFmr / 100, T.propHouse.br);
+    r.dup = std > 0 ? Math.min(r.gross, (o.main || 0) * Math.min(1, r.base * o.propFmr / 100 * R.prop / 100 / std)) : 0;
+    r.after = r.gross - r.dup;
+    function pick(t, v){ var x = 0; t.forEach(function(a){ if (v >= a[0]) x = a[1]; }); return x; }
+    r.ageR = one ? pick(R.age, o.age || 0) : 0; r.termR = one ? Math.max(pick(R.term, o.hold || 0) * R.holdPct, pick(R.term, o.live || 0) * R.livePct) / 100 : 0;
+    r.crR = Math.min(R.crMax, r.ageR + r.termR); r.crRaw = r.after * r.crR / 100; r.cr = Math.min(r.crRaw, R.crCap); r.crCapped = r.crRaw > R.crCap;
+    r.net = r.after - r.cr; return r; },
+  // holdTax(o, 연도) → 그 해 보유세 전체. 작년 값(세부담 상한·과세표준상한)은 o.from 해부터 차례로 계산
+  //   o: {type 'one'|'joint'|'etc', price(집 번호, 연도) → 공시가격, homes: [{share 내 지분 %, live 사는 집}], from 첫 해, base 나이·보유·거주의 기준 연도,
+  //       age, hold, live, living(1주택에 지금 거주), adj, city, fmrEnd(이 해부터 1주택 재산세 비율 특례가 끝난다고 볼 때), method 'auto'|'each'|'one'(공동명의)}
+  //   → {year, sum(집값 합, 내 몫), prop:{main, city, edu, total, homes}, jb(종부세 계산 과정), jbEach·jbOne(공동명의 두 방식), burdenCut, jongbu, rural, total, method}
+  holdTax: function(o, year){ var T = window.SF_TAX, H = o.homes && o.homes.length ? o.homes : [{share: 100, live: !!o.living}], isOne = o.type !== 'etc', prev = null, out = null, bases = [], y;
+    function sharp(h){ return Math.max(0, Math.min(100, h.share == null ? 100 : +h.share)) / 100; }
+    function burden(main, net, pm, pn, R){ var lim = (pm + pn) * R.burden / 100; return pm + pn > 0 ? Math.min(net, Math.max(0, main + net - lim)) : 0; }
+    for (y = o.from; y <= year; y++){
+      var d = y - o.base, pr = {main: 0, city: 0, edu: 0, total: 0, homes: []}, sum = 0, liveSum = 0, n = 0;
+      H.forEach(function(h, i){ var p = Math.max(0, +o.price(i, y) || 0), t = T.propTax(p, {year: y, one: isOne, prevBase: bases[i], city: o.city, oneFmr: !(o.fmrEnd && y >= o.fmrEnd)}), s = o.type === 'etc' ? sharp(h) : 1;
+        bases[i] = t.base; if (p <= 0) return; n++;
+        pr.main += t.main * s; pr.city += t.city * s; pr.edu += t.edu * s; pr.total += t.total * s; pr.homes.push(t); sum += p * s; if (h.live) liveSum += p * s; });
+      var living = !!o.living, yr = {age: (o.age || 0) + d, hold: Math.max(0, (o.hold || 0) + d), live: Math.max(0, (o.live || 0) + (living ? d : 0))},
+          c = {year: y, living: living, count: n, adj: !!o.adj, age: yr.age, hold: yr.hold, live: yr.live, propFmr: pr.homes.length ? pr.homes[0].fmr : T.propHouse.fmr},
+          R = T.jongbuRule(y), pp = prev && prev.prop.main, cur = {year: y, sum: sum, prop: pr, who: yr, method: o.type};
+      function mk(kind, w){ var q = {}; for (var k in c) q[k] = c[k]; q.kind = kind; q.sum = sum * w; q.liveSum = liveSum * w; q.main = pr.main * w; return T.jongbuCalc(q); }
+      if (o.type === 'joint'){
+        var sh = sharp(H[0]), a = [mk('joint', sh), mk('joint', 1 - sh)], one = mk('one', 1),
+            ce = prev ? burden(pr.main * sh, a[0].net, pp * sh, prev.raw.each[0], R) + burden(pr.main * (1 - sh), a[1].net, pp * (1 - sh), prev.raw.each[1], R) : 0, co = prev ? burden(pr.main, one.net, pp, prev.raw.one, R) : 0,
+            te = a[0].net + a[1].net - ce, to = one.net - co, useOne = o.method === 'one' || (o.method !== 'each' && to < te);
+        cur.raw = {each: [a[0].net, a[1].net], one: one.net}; cur.jbEach = a; cur.jbOne = one; cur.jb = useOne ? one : a[0]; cur.each = te; cur.one = to; cur.method = useOne ? 'one' : 'each';
+        cur.burdenCut = useOne ? co : ce; cur.jongbu = useOne ? to : te;
+      } else {
+        cur.jb = mk(o.type, 1); cur.raw = {one: cur.jb.net}; cur.burdenCut = prev ? burden(pr.main, cur.jb.net, pp, prev.raw.one, R) : 0; cur.jongbu = cur.jb.net - cur.burdenCut;
+      }
+      cur.rural = cur.jongbu * R.rural / 100; cur.total = pr.total + cur.jongbu + cur.rural; prev = cur; out = cur;
+    }
+    return out; },
   // ── 화면 문구 채우기 (099, 101 확장) — <span data-tx="경로" data-tx-f="형식">기본값</span> ──
   //   페이지 JS로 글을 넣지 말고 이 속성만 쓴다 (101: 옛 class="tx-…" + put() 방식 전부 이걸로 바꿈). 공통 파일을 못 읽으면 span 안 기본값이 그대로 보인다.
   //   경로: SF_TAX 안 점 경로, 숫자 칸은 배열 번호(음수 = 뒤에서, 객체도 키 순서). 예) income.0.1 → 6, income.-1.1 → 45, socialPlan.-1.nps → 6.5

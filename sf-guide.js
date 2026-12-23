@@ -124,6 +124,7 @@ window.SF_GUIDE = {
     { p: '/return-calc/', t: '수익률 계산기', c: '', w: '가중평균·복리·손익분기·CAGR', ask: ['sell'] },
     { p: '/tax/stock-kr/', t: '주식 수수료·세금 (국내·해외)', c: '', w: '거래세·양도세·법인세·환전', ask: ['tax'] },
     { p: '/tax/house/', t: '주택 양도소득세', c: '', w: '1세대1주택·장특공', ask: ['tax', 'home'] },
+    { p: '/tax/holding/', t: '재산세·종부세 (보유세)', c: '', w: '2026~2029 보유세·종부세 개편·살 때 vs 안 살 때', ask: ['tax', 'home'] },
     { p: '/tax/acquisition/', t: '취득세 계산기', c: '', w: '주택·토지·상가 취득세', ask: ['tax', 'home'] },
     { p: '/tax/land/', t: '토지 양도소득세', c: '', w: '농지·임야·대지 양도세', ask: ['tax'] },
     { p: '/landtax/', t: '토지수용 양도세', c: '', w: '현금·채권 보상 감면율', ask: ['tax'] },
