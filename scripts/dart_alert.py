@@ -527,6 +527,12 @@ def main():
             push_live('실적 초안')
     except Exception as e:
         print('  ⚠ 실적 초안:', repr(e)[:300])
+    if a.digest:                                # (178) 실적 발표일(일정표) — 실패해도 위는 이미 끝남
+        try:
+            import fetch_earnings_dates
+            fetch_earnings_dates.run()
+        except Exception as e:
+            print('  ⚠ 실적 발표일:', repr(e)[:300])
     if sent or fail or first or bad or a.digest:
         print('%s %d종목 · 보냄 %d · 저녁 묶음 대기 %d%s%s%s' % (tag, len([c for c in codes if corp.get(c)]), sent, len(quiet), ' · 처음 본 것 %d(알림 안 함)' % first if first else '', ' · 발송 실패 %d' % fail if fail else '', ' · 조회 실패 %d종목' % len(bad) if bad else ''))
 

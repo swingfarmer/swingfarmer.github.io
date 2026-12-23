@@ -49,10 +49,10 @@ header .back-link { display: inline-block; margin-bottom: 6px; }
   .today-btn { font-size: 12px; padding: 6px 12px; border-radius: 7px; background: #eff6ff; color: #1F4E78; border: 1px solid #bfdbfe; cursor: pointer; font-weight: 600; }
   /* 달력 그리드 */
   .calendar { background: white; border-radius: 12px; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); margin-bottom: 14px; }
-  .cal-weekdays { display: grid; grid-template-columns: repeat(7,1fr); margin-bottom: 6px; }
+  .cal-weekdays { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); margin-bottom: 6px; }
   .cal-weekday { text-align: center; font-size: 11.5px; font-weight: 700; color: #888; padding: 4px 0; }
   .cal-weekday.sun { color: #dc2626; } .cal-weekday.sat { color: #2563eb; }
-  .cal-grid { display: grid; grid-template-columns: repeat(7,1fr); gap: 3px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; }
   .cal-cell { min-height: 62px; border-radius: 7px; padding: 4px; cursor: pointer; border: 1px solid transparent; transition: all .1s; background: #fafbfc; }
   .cal-cell:hover { background: #eff6ff; }
   .cal-cell.other-month { opacity: .35; }
@@ -107,6 +107,7 @@ header .back-link { display: inline-block; margin-bottom: 6px; }
   footer { text-align: center; margin-top: 30px; color: #999; font-size: 12px; }
 /* (098) 다크 글자색 — 라이트 색(빨강·파랑·갈색·초록·남색)이 어두운 배경에서 안 읽히던 것 */
 body.sf-dark .cal-cell.sat .cal-daynum{color:#60a5fa}
+.info-box.sc-auto{display:none;margin-bottom:14px;line-height:1.7}
 </style>
 
 <script src="/sf-fmt.js?v=4"></script>
@@ -141,6 +142,20 @@ body.sf-dark .cal-cell.sat .cal-daynum{color:#60a5fa}
   </label>
   <div id="taxNote" style="display:none;font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin-bottom:14px;line-height:1.6">
     ⚠️ 주말이면 다음 영업일로 자동 보정되지만, <b>공휴일(빨간날)은 반영되지 않습니다.</b> 신고일이 공휴일이면 실제 기한은 더 밀릴 수 있어요. 12월 결산 법인 기준이며, 큰 신고는 홈택스에서 확인하세요.
+  </div>
+
+  <label style="display:flex;align-items:center;gap:8px;background:white;border-radius:10px;padding:10px 14px;margin-bottom:6px;box-shadow:0 1px 3px rgba(0,0,0,.06);cursor:pointer;font-size:13px;font-weight:600;color:#b91c1c">
+    <input type="checkbox" id="earnToggle" onchange="toggleEarn()" style="width:18px;height:18px">
+    🏢 관심 종목 실적 발표 <span id="earnNote" style="font-size:11px;color:#888;font-weight:400">(회사가 공시한 날 = 확정, 그 전에는 지난해 같은 때로 예상)</span>
+  </label>
+
+  <div style="margin:0 0 14px;font-size:12px;color:#666">🔄 자동으로 바뀌는 것 <span class="info-btn" onclick="toggleInfo('autoInfo')">i</span></div>
+  <div class="info-box sc-auto" id="autoInfo">
+    <b>🏢 실적 발표</b> — 평일 저녁 7시 10분에 하루 한 번 VM이 DART 공시를 다시 봅니다. 회사가 「결산실적 공시예고」나 실적 설명회 공시를 내면 「예상」이 「확정」으로 바뀌고, 실제로 실적을 내면 「발표」로 남습니다. 종목은 공시 알림과 같습니다(관심 종목 + /today/ ⭐).<br>
+    <b>예상 날짜</b>는 지난해 같은 분기에 발표한 날과 같은 주·같은 요일이라 며칠 다를 수 있습니다.<br>
+    <b>📈 경제지표</b> — 기관이 공개한 2027년 12월까지의 날짜가 들어 있습니다. 해마다 12월에 다음 해 것을 넣고(정기 갱신 목록에 있음), 그 사이 기관이 날짜를 바꾸면 저절로 따라가지 않습니다. 옵션만기는 저절로 계산됩니다.<br>
+    <b>🧾 세금</b> — 저절로 계산됩니다(공휴일은 반영 안 됨).<br>
+    <b>직접 넣은 일정</b> — 바뀌지 않습니다.
   </div>
 
   <!-- 오늘/이번주 요약 위젯 -->
@@ -261,6 +276,8 @@ let pickedCat = '';
 let listFilter = 'all';
 let showEcon = false; // 경제지표 표시 여부
 let showTax = false; // 세금 일정 표시 여부
+let showEarn = true; // (178) 관심 종목 실적 발표
+let earnings = [];
 
 // === 경제지표 자동 생성 ===
 // N번째 특정요일 날짜 구하기 (year, month0, weekday0=일~6, nth=1~4)
@@ -342,6 +359,36 @@ function getTaxEvents(centerDate){
 }
 function taxColor(cat){ return cat==='__tax_big' ? '#b45309' : '#d97706'; } // 큰 신고=진한주황, 일반=주황
 
+// === (178) 관심 종목 실적 발표일 — VM fetch_earnings_dates.py(평일 19:10)가 비공개 자료로 씀, 로그인해야 보임 ===
+function getEarnEvents(){
+  return earnings.map((x,i)=>({
+    id:'earn_'+i, isEarn:true, done:false, date:x.date, st:x.status, cat:'__earn',
+    title:x.name+' '+x.q+(x.label?' '+x.label:'')+' 실적',
+    memo: x.status==='확정' ? '회사 공시로 정해진 날짜'+(x.time?' · '+x.time:'')+(x.by==='설명회'?' (실적 설명회 공시)':' (결산실적 공시예고)')
+        : x.status==='예상' ? '지난해 같은 분기 발표일('+x.base+') 기준 예상 — 회사가 공시하면 바뀜'+(x.date<todayStr()?' · 예상일이 지났는데 아직 공시 없음':'')
+        : '실적을 낸 날 (DART 공시)' }));
+}
+function earnColor(st){ return st==='확정' ? '#dc2626' : st==='예상' ? '#a8606c' : '#8a6d6d'; } // 확정=빨강, 예상=흐린 빨강 점선, 지난 발표=회갈색
+async function loadEarnings(){
+  const note=$('earnNote');
+  const fail=t=>{ note.innerHTML='('+t+')'; };
+  try{
+    for(let i=0;i<60 && !window._sfAuth;i++) await new Promise(r=>setTimeout(r,250));
+    const a=window._sfAuth; if(!a) return fail('로그인하면 보입니다');
+    if(a.authStateReady) await a.authStateReady();
+    if(!a.currentUser) return fail('로그인하면 보입니다');
+    const t=await a.currentUser.getIdToken();
+    const r=await fetch('https://swingfarmer.duckdns.org/api/private?path=data/live/earnings_dates.json',{headers:{Authorization:'Bearer '+t}});
+    if(r.status===404) return fail('아직 자료 없음 — 평일 저녁 7시 10분에 만들어집니다');
+    if(!r.ok) throw new Error(r.status);
+    const d=await r.json(); earnings=d.items||[];
+    const c=s=>earnings.filter(x=>x.status===s).length;
+    note.textContent='(확정 '+c('확정')+' · 예상 '+c('예상')+' · 마지막으로 바뀐 날 '+String(d.updated||'').slice(0,10)+(d.none&&d.none.length?' · 날짜를 모르는 종목: '+d.none.join(', '):'')+')';
+    render();
+  }catch(e){ fail('⚠️ 실적 발표일을 못 불러옴 — 새로고침해 보세요'); }
+}
+function toggleEarn(){ showEarn=$('earnToggle').checked; save(); render(); }
+
 const DEFAULT_CATS = [
   { name:'실적', color:'#dc2626' },
   { name:'배당', color:'#16a34a' },
@@ -351,10 +398,10 @@ const DEFAULT_CATS = [
 ];
 
 function load(){
-  try{ const raw=localStorage.getItem(STORE_KEY); if(raw){ const d=JSON.parse(raw); events=d.events||[]; categories=d.categories||[]; showEcon=d.showEcon||false; showTax=d.showTax||false; } }catch(e){}
+  try{ const raw=localStorage.getItem(STORE_KEY); if(raw){ const d=JSON.parse(raw); events=d.events||[]; categories=d.categories||[]; showEcon=d.showEcon||false; showTax=d.showTax||false; showEarn=d.showEarn!==false; } }catch(e){}
   if(categories.length===0) categories=JSON.parse(JSON.stringify(DEFAULT_CATS));
 }
-function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify({events, categories, showEcon, showTax})); }catch(e){} }
+function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify({events, categories, showEcon, showTax, showEarn})); }catch(e){} }
 function toggleEcon(){ showEcon=$('econToggle').checked; save(); render(); }
 function toggleTax(){ showTax=$('taxToggle').checked; $('taxNote').style.display=showTax?'block':'none'; save(); render(); }
 
@@ -412,19 +459,20 @@ function eventsOn(dateStr){
   let arr = userEventsOn(dateStr);
   if(showEcon) arr = arr.concat(getEconEvents(center).filter(e=>e.date===dateStr));
   if(showTax) arr = arr.concat(getTaxEvents(center).filter(e=>e.date===dateStr));
+  if(showEarn) arr = arr.concat(getEarnEvents().filter(e=>e.date===dateStr));
   return arr;
 }
 // 자동(지표/세금) 이벤트를 id로 찾기 (클릭 상세용)
 function findAutoEvent(id){
   const all = getEconEvents(viewDate).concat(getTaxEvents(viewDate))
-    .concat(getEconEvents(new Date())).concat(getTaxEvents(new Date()));
+    .concat(getEconEvents(new Date())).concat(getTaxEvents(new Date())).concat(getEarnEvents());
   return all.find(e=>e.id===id);
 }
 // 자동 이벤트 상세 팝업
 function showAutoDetail(id){
   const e = findAutoEvent(id);
   if(!e) return;
-  const typeLabel = e.isEcon ? (e.cat==='__econ_est'?'경제지표 (예상)':'경제지표') : '세금 일정';
+  const typeLabel = e.isEarn ? '실적 '+e.st : e.isEcon ? (e.cat==='__econ_est'?'경제지표 (예상)':'경제지표') : '세금 일정';
   alert('📌 '+e.title+'\n\n['+typeLabel+']\n날짜: '+e.date+'\n'+(e.memo||''));
 }
 
@@ -454,18 +502,19 @@ function renderSummary(){
   box.innerHTML = html;
 }
 
-function buildCell(c, today, econ, tax){
+function buildCell(c, today, econ, tax, earn){
   const dow=new Date(c.date).getDay();
   const userEv=userEventsOn(c.date).sort((a,b)=>(a.done?1:0)-(b.done?1:0));
   const econEv=econ.filter(e=>e.date===c.date);
   const taxEv=tax.filter(e=>e.date===c.date);
-  const dayEvents=userEv.concat(econEv).concat(taxEv);
+  const dayEvents=userEv.concat(earn.filter(e=>e.date===c.date)).concat(econEv).concat(taxEv);
   const limit = calView==='week' ? 8 : 3;
   const shown=dayEvents.slice(0,limit);
   const more=dayEvents.length-shown.length;
   const evHtml=shown.map(e=>{
     let col, style, click;
-    if(e.isEcon){ col=econColor(e.cat); style=`background:${col};${e.cat==='__econ_est'?'border:1px dashed rgba(255,255,255,.6)':''}`; click=`event.stopPropagation();showAutoDetail('${e.id}')`; }
+    if(e.isEarn){ col=earnColor(e.st); style=`background:${col};${e.st==='예상'?'border:1px dashed rgba(255,255,255,.6)':''}`; click=`event.stopPropagation();showAutoDetail('${e.id}')`; }
+    else if(e.isEcon){ col=econColor(e.cat); style=`background:${col};${e.cat==='__econ_est'?'border:1px dashed rgba(255,255,255,.6)':''}`; click=`event.stopPropagation();showAutoDetail('${e.id}')`; }
     else if(e.isTax){ col=taxColor(e.cat); style=`background:${col}`; click=`event.stopPropagation();showAutoDetail('${e.id}')`; }
     else { col=catColor(e.cat); style=`background:${col}`; click=`event.stopPropagation();openEdit('${e.baseId||e.id}')`; }
     const rep = e.isRepeat ? '🔁' : '';
@@ -481,6 +530,7 @@ function renderCalendar(){
   const today=todayStr();
   const econ = showEcon ? getEconEvents(viewDate) : [];
   const tax = showTax ? getTaxEvents(viewDate) : [];
+  const earn = showEarn ? getEarnEvents() : [];
   let cells=[];
 
   if(calView==='week'){
@@ -504,7 +554,7 @@ function renderCalendar(){
     if(lastDow===6){ for(let k=0;k<7;k++){ cells.push({day:next, other:true, date:fmtDate(new Date(y,m+1,next))}); next++; } }
   }
 
-  $('calGrid').innerHTML = cells.map(c=>buildCell(c, today, econ, tax)).join('');
+  $('calGrid').innerHTML = cells.map(c=>buildCell(c, today, econ, tax, earn)).join('');
   renderLegend();
 }
 
@@ -515,6 +565,7 @@ function renderLegend(){
   categories.forEach(c=> items.push(`<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:${c.color}"></span>${c.name}</span>`));
   if(showEcon){ items.push(`<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:#0891b2"></span>📈 지표</span>`); items.push(`<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:#94a3b8;border:1px dashed #666"></span>예상</span>`); }
   if(showTax){ items.push(`<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:#b45309"></span>🧾 세금</span>`); }
+  if(showEarn && earnings.length) [['확정','#dc2626',''],['예상','#a8606c',';border:1px dashed #666'],['발표함','#8a6d6d','']].forEach(x=> items.push(`<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:${x[1]}${x[2]}"></span>🏢 실적 ${x[0]}</span>`));
   box.innerHTML = '<span style="font-weight:700;color:#888">범례:</span> ' + items.join(' ');
 }
 
@@ -535,6 +586,7 @@ function renderList(){
   if(listFilter==='all'){
     if(showEcon) allEvents = allEvents.concat(getEconEvents(new Date()));
     if(showTax) allEvents = allEvents.concat(getTaxEvents(new Date()));
+    if(showEarn) allEvents = allEvents.concat(getEarnEvents().filter(e=>e.st!=='발표' || e.date>=fmtDate(new Date(Date.now()-100*864e5))));   // 지난 발표는 최근 100일만
   }
   let evs = allEvents.filter(e=> listFilter==='all' || e.cat===listFilter);
   evs.sort((a,b)=> a.date<b.date?-1:a.date>b.date?1:0);
@@ -583,6 +635,21 @@ function listItemHtml(e, today){
         ${e.memo?`<div class="list-memo">${e.memo.replace(/</g,'&lt;')}</div>`:''}
       </div>
       <span class="list-cat" style="background:${col}">지표</span>
+      <span class="list-dday" style="color:${ddayColor}">${ddayText}</span>
+    </div>`;
+  }
+
+  // (178) 실적 발표일 (자동) — 체크/삭제 없음
+  if(e.isEarn){
+    const col=earnColor(e.st);
+    return `<div class="list-item" style="border-left-color:${col};opacity:.92">
+      <div style="width:24px;flex-shrink:0;text-align:center;font-size:16px">🏢</div>
+      <div class="list-date"><b>${d.getDate()}</b>${WEEK[d.getDay()]}</div>
+      <div class="list-body">
+        <div class="list-title" style="font-weight:600">${e.title.replace(/</g,'&lt;')}${e.st==='예상'?'<span style="font-size:9px;background:#fef3c7;color:#92400e;padding:1px 5px;border-radius:3px;margin-left:4px">예상</span>':''}</div>
+        <div class="list-memo">${e.memo.replace(/</g,'&lt;')}</div>
+      </div>
+      <span class="list-cat" style="background:${col}">실적</span>
       <span class="list-dday" style="color:${ddayColor}">${ddayText}</span>
     </div>`;
   }
@@ -673,13 +740,15 @@ function loadJson(e){ const f=e.target.files[0]; if(!f)return; const r=new FileR
 $('evModal').addEventListener('click', e=>{ if(e.target===$('evModal')) closeModal(); });
 $('catModal').addEventListener('click', e=>{ if(e.target===$('catModal')) $('catModal').classList.remove('show'); });
 
-window.scGetState = ()=>({events, categories});
-window.scSetState = (d)=>{ events=d.events||[]; categories=d.categories||JSON.parse(JSON.stringify(DEFAULT_CATS)); save(); render(); };
+// (178) 켜고 끈 상태도 같이 — 전엔 빠져 있어서 공통 자동 저장(sf-slots)이 덮어쓰고, 새로고침하면 체크가 풀렸음
+window.scGetState = ()=>({events, categories, showEcon, showTax, showEarn});
+function syncToggles(){ $('econToggle').checked=showEcon; $('taxToggle').checked=showTax; $('taxNote').style.display=showTax?'block':'none'; $('earnToggle').checked=showEarn; }
+window.scSetState = (d)=>{ events=d.events||[]; categories=d.categories||JSON.parse(JSON.stringify(DEFAULT_CATS)); if('showEcon' in d) showEcon=!!d.showEcon; if('showTax' in d) showTax=!!d.showTax; if('showEarn' in d) showEarn=!!d.showEarn; syncToggles(); save(); render(); };
 
 load();
-if($('econToggle')) $('econToggle').checked = showEcon;
-if($('taxToggle')){ $('taxToggle').checked = showTax; $('taxNote').style.display = showTax?'block':'none'; }
+syncToggles();
 render();
+loadEarnings();
 </script>
 </body>
 </html>
