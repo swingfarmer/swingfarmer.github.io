@@ -17,9 +17,12 @@ fetch_sec13f.py — (177) 미국 기관 보유 공시(13F) 모으기 → ~/sf-pr
   python3 scripts/fetch_sec13f.py --probe        # 열리는지 + 작은 파일 하나 읽어 보기(저장 안 함)
   nohup nice -n 19 python3 -u scripts/fetch_sec13f.py > ~/logs/sec13f_full.log 2>&1 &   # 전부. 끊겨도 다시 돌리면 받은 분기는 건너뜀
   python3 scripts/fetch_sec13f.py --limit 2      # 새 분기 2개까지만
+  nohup nice -n 19 python3 -u scripts/fetch_sec13f.py --prices > ~/logs/sec13f_px.log 2>&1 &   # 종목별 분기 말 주가 → prices.csv
+      고른 기관이 한 번이라도 상위 50에 담은 종목 + SPY. 주가 = 모든 기관이 적은 금액÷주수의 가운데값(상장폐지 종목도 그때까지 나옴, 배당 없음).
+      shares = 신고된 주식 수 합 — 주가가 1/n이 되고 주식 수가 n배면 액면분할
 한 분기씩 받아 읽고 바로 지움(디스크·램 1GB). 끝나면 한 번에 합쳐 sf-private에 push.
 """
-import os, sys, re, csv, io, json, time, heapq, zipfile, argparse, datetime, subprocess, urllib.request, urllib.error
+import array, collections, os, sys, re, csv, io, json, time, heapq, zipfile, argparse, datetime, subprocess, urllib.request, urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from priv_git import pull_rebase
@@ -204,8 +207,65 @@ def process(path, name, panel):
     return panel
 
 
+def scan_prices(path, name, want):
+    with zipfile.ZipFile(path) as z:
+        F = filings(z); main = collections.Counter(f['period'] for f in F.values()).most_common(1)[0][0]
+        A = {k: (1000.0 if f['filed'] < UNIT_DAY else 1.0) for k, f in F.items() if f['period'] == main and f['form'] == '13F-HR'}
+        it = rows(z, 'INFOTABLE'); a, cu, va, sh, st, pc = cols(it, 'ACCESSION_NUMBER', 'CUSIP', 'VALUE', 'SSHPRNAMT', 'SSHPRNAMTTYPE', 'PUTCALL'); P = {}; S = collections.Counter()
+        for r in it:
+            if len(r) <= pc or r[pc].strip() or r[st].strip().upper() != 'SH': continue
+            c = r[cu].strip().upper().zfill(9)
+            if c not in want or r[a] not in A: continue
+            s = num(r[sh]); v = num(r[va]) * A[r[a]]
+            if s < 100 or v <= 0: continue
+            S[c] += s; p = P.setdefault(c, array.array('d'))
+            if len(p) < 401: p.append(v / s)          # 앞 401개면 가운데값엔 충분(램)
+    part = os.path.join(WORK, name[:-4] + '.px.csv')
+    with open(part + '.tmp', 'w', encoding='utf-8', newline='') as fp:
+        w = csv.writer(fp); w.writerow(['period', 'cusip', 'px', 'n', 'shares'])
+        for c in sorted(P): p = sorted(P[c]); w.writerow([main, c, '%.6g' % p[len(p) // 2], len(p), round(S[c])])
+    os.replace(part + '.tmp', part); print('  %s · 종목 %d / %d' % (main, len(P), len(want)))
+
+
+def run_prices(L, tmp, push, limit):
+    h = os.path.join(PRIV, REL, 'holdings.csv')
+    if not os.path.exists(h): die('holdings.csv가 없음 — 먼저 전체 받기')
+    want = {r['cusip'] for r in csv.DictReader(open(h, encoding='utf-8'))} | {DAL, '78462F103'}
+    pt = lambda n: os.path.join(WORK, n[:-4] + '.px.csv'); todo = [x for x in L if not os.path.exists(pt(x[0]))]; bad = 0
+    if limit: todo = todo[:limit]
+    print('종목 %d개 · 받을 분기 %d개' % (len(want), len(todo)))
+    for i, (n, u) in enumerate(todo):
+        try: b = req(u, tmp); print('[%d/%d] %s %.0fMB' % (i + 1, len(todo), n, b / 1e6)); scan_prices(tmp, n, want); bad = 0
+        except (IOError, ValueError, zipfile.BadZipFile) as e:
+            bad += 1; print('  ❌ %s: %s' % (n, e))
+            if bad >= 3: print('3번 이어서 실패 — 멈춤. 다시 돌리면 이어서 함'); break
+        finally:
+            if os.path.exists(tmp): os.remove(tmp)
+    ok = [n for n, _ in L if os.path.exists(pt(n))]
+    if ok:
+        d = os.path.join(PRIV, REL, 'prices.csv'); k = 0
+        with open(d + '.tmp', 'w', encoding='utf-8', newline='') as o:
+            for i, n in enumerate(ok):
+                with open(pt(n), encoding='utf-8', newline='') as f:
+                    q = f.readline(); o.write(q if i == 0 else '')
+                    for l in f: o.write(l); k += 1
+        os.replace(d + '.tmp', d); print('  prices.csv %s줄 %.1fMB' % (format(k, ','), os.path.getsize(d) / 1e6))
+        if push: commit('auto: 미국 13F 종목별 분기 말 주가 %d분기 %s' % (len(ok), datetime.date.today()))
+    print('끝: %d/%d분기' % (len(ok), len(L)) + (' ✅ 전부' if len(ok) == len(L) else ''))
+
+
 def git(*a):
     return subprocess.run(['git', '-C', PRIV] + list(a), capture_output=True, text=True)
+
+
+def commit(msg):
+    git('add', REL)
+    r = git('-c', 'user.name=swingfarmer-vm', '-c', 'user.email=vm@swingfarmer.local', 'commit', '-q', '-m', msg)
+    if r.returncode: print('바뀐 것 없음 — push 안 함' if 'nothing' in r.stdout else '❌ commit 실패: ' + (r.stderr or r.stdout).strip()[-300:]); return
+    for _ in range(2):
+        pull_rebase(git); r = git('push', '-q', 'origin', 'HEAD:main')
+        if not r.returncode: print('✅ sf-private push: ' + git('log', '--oneline', '-1').stdout.strip()); return
+    print('❌ push 실패: ' + r.stderr.strip()[-300:])
 
 
 def merge(names, panel, push):
@@ -221,17 +281,11 @@ def merge(names, panel, push):
         os.replace(tmp, os.path.join(dst, kind + '.csv')); print('  %s.csv %s줄 %.1fMB' % (kind, format(n, ','), os.path.getsize(os.path.join(dst, kind + '.csv')) / 1e6))
     with open(os.path.join(dst, 'panel.json'), 'w', encoding='utf-8') as f: json.dump(dict(panel, files=names, updated=str(datetime.date.today())), f, ensure_ascii=False, indent=1)
     if not push: print('--no-push — 파일만'); return
-    git('add', REL)
-    r = git('-c', 'user.name=swingfarmer-vm', '-c', 'user.email=vm@swingfarmer.local', 'commit', '-q', '-m', 'auto: 미국 13F 보유 공시 %d분기 %s' % (len(names), datetime.date.today()))
-    if r.returncode: print('바뀐 것 없음 — push 안 함' if 'nothing' in r.stdout else '❌ commit 실패: ' + (r.stderr or r.stdout).strip()[-300:]); return
-    for _ in range(2):
-        pull_rebase(git); r = git('push', '-q', 'origin', 'HEAD:main')
-        if not r.returncode: print('✅ sf-private push: ' + git('log', '--oneline', '-1').stdout.strip()); return
-    print('❌ push 실패: ' + r.stderr.strip()[-300:])
+    commit('auto: 미국 13F 보유 공시 %d분기 %s' % (len(names), datetime.date.today()))
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--probe', action='store_true'); ap.add_argument('--limit', type=int, default=0); ap.add_argument('--no-push', action='store_true'); A = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('--probe', action='store_true'); ap.add_argument('--limit', type=int, default=0); ap.add_argument('--no-push', action='store_true'); ap.add_argument('--prices', action='store_true'); A = ap.parse_args()
     if '@' not in os.environ.get('SEC_UA', ''): die('SEC_UA가 없음 — . ~/.env_secrets 먼저 (이름 + 메일)')
     try: L = links()
     except IOError as e: die('목록 페이지를 못 엶: %s — 403이면 이 서버에서 막힌 것' % e)
@@ -246,6 +300,7 @@ def main():
         for f in top: print('  %s | %s 보유 | %s 공개 | %.1f억 달러 | 평균 주가 %.0f달러 %s' % (f['name'][:40], f['period'], f['filed'], f['usd'] / 1e8, f['px'], f['fix']))
         print('✅ 열림 — 전체 받기 해도 됨'); return
     L = [x for x in L if order(x[0]) >= order(BASE_FILE)]      # 2013q2는 시범 제출 몇 곳뿐이라 뺌
+    if A.prices: run_prices(L, tmp, not A.no_push, A.limit); return
     pf = os.path.join(WORK, 'panel.json'); panel = json.load(open(pf, encoding='utf-8')) if os.path.exists(pf) else None
     done = lambda n: os.path.exists(os.path.join(WORK, n[:-4] + '.holdings.csv')); todo = [x for x in L if not done(x[0])]
     if panel is None: todo = L
