@@ -204,7 +204,7 @@ window.SF_TAX = Object.freeze({
   // ── 보유세: 재산세(주택)·종합부동산세(주택) (177) — /tax/holding/, 🔒 목동6 계산기 ──────────────
   // 재산세 주택 (지방세법 110·111조·111조의2, 시행령 109조) — 과세표준 = 공시가격 × 공정시장가액비율 fmr%, 1세대1주택은 fmrOne 구간별 [공시가 상한, %]
   //   br 표준세율 / brOne 1주택 특례세율(공시 oneMax 이하). city 도시지역분(과세표준 대비 %) / edu 지방교육세(재산세 본세 대비 %)
-  //   baseCap 과세표준상한율: 올해 과세표준은 「작년 과세표준 + 올해 과세표준 × baseCap%」를 못 넘음
+  //   baseCap 과세표준상한율: 올해 과세표준은 「작년 과세표준 상당액 + 올해 과세표준 × baseCap%」를 못 넘음. 작년 상당액 = 작년 공시가격 × 올해 비율(시행령 109조의2 — 작년에 깎인 값이 아님, 179 고침)
   //   fmrOne 43~45%는 시행령이 해마다 정함(2026년분까지 확정, 2027~은 이어진다고 가정). brOne은 2026년분까지 → 2029년분까지 연장안이 2026.12.21 국회 행안위 통과(본회의 전)
   propHouse: {fmr: 60, fmrOne: [[3e8,43],[6e8,44],[Infinity,45]], fmrOneSure: 2026, br: [[6e7,0.1],[1.5e8,0.15],[3e8,0.25],[Infinity,0.4]],
     brOne: [[6e7,0.05],[1.5e8,0.1],[3e8,0.2],[Infinity,0.35]], oneMax: 9e8, brOneUntil: 2029, brOneSure: 2026, city: 0.14, edu: 20, baseCap: 5},
@@ -368,11 +368,11 @@ window.SF_TAX = Object.freeze({
     for (k in T.jongbu) r[k] = T.jongbu[k];
     Object.keys(T.jongbuPlan).map(Number).sort(function(a,b){return a-b;}).forEach(function(p){ if (p <= y) for (var q in T.jongbuPlan[p]) r[q] = T.jongbuPlan[p][q]; });
     r.year = y; return r; },
-  // propTax(공시가격, {year, one 1세대1주택, prevBase 작년 과세표준(없으면 상한 안 봄), city false면 도시지역분 없음, oneFmr false면 1주택도 fmr 60%})
+  // propTax(공시가격, {year, one 1세대1주택, prevPrice 작년 공시가격(없으면 상한 안 봄), city false면 도시지역분 없음, oneFmr false면 1주택도 fmr 60%})
   //   → {fmr, raw 상한 전 과세표준, base, capped, special 특례세율, main 본세, city, edu, total}
   propTax: function(price, o){ o = o || {}; var T = window.SF_TAX, P = T.propHouse, f = P.fmr, i, y = o.year || new Date().getFullYear(); price = Math.max(0, +price || 0);
     if (o.one && o.oneFmr !== false) for (i = 0; i < P.fmrOne.length; i++) if (price <= P.fmrOne[i][0]){ f = P.fmrOne[i][1]; break; }
-    var raw = price * f / 100, base = o.prevBase > 0 ? Math.min(raw, o.prevBase + raw * P.baseCap / 100) : raw,
+    var raw = price * f / 100, base = o.prevPrice > 0 ? Math.min(raw, o.prevPrice * f / 100 + raw * P.baseCap / 100) : raw,
         sp = !!o.one && price <= P.oneMax && y <= P.brOneUntil, main = T.prog(base, sp ? P.brOne : P.br), c = o.city === false ? 0 : base * P.city / 100, e = main * P.edu / 100;
     return {fmr: f, raw: raw, base: base, capped: base < raw - 0.5, special: sp, main: main, city: c, edu: e, total: main + c + e}; },
   // jongbuCalc — 한 사람(또는 1세대1주택 특례)의 한 해 종부세, 세부담 상한 전
@@ -395,13 +395,13 @@ window.SF_TAX = Object.freeze({
   //   o: {type 'one'|'joint'|'etc', price(집 번호, 연도) → 공시가격, homes: [{share 내 지분 %, live 사는 집}], from 첫 해, base 나이·보유·거주의 기준 연도,
   //       age, hold, live, living(1주택에 지금 거주), adj, city, fmrEnd(이 해부터 1주택 재산세 비율 특례가 끝난다고 볼 때), method 'auto'|'each'|'one'(공동명의)}
   //   → {year, sum(집값 합, 내 몫), prop:{main, city, edu, total, homes}, jb(종부세 계산 과정), jbEach·jbOne(공동명의 두 방식), burdenCut, jongbu, rural, total, method}
-  holdTax: function(o, year){ var T = window.SF_TAX, H = o.homes && o.homes.length ? o.homes : [{share: 100, live: !!o.living}], isOne = o.type !== 'etc', prev = null, out = null, bases = [], y;
+  holdTax: function(o, year){ var T = window.SF_TAX, H = o.homes && o.homes.length ? o.homes : [{share: 100, live: !!o.living}], isOne = o.type !== 'etc', prev = null, out = null, y;
     function sharp(h){ return Math.max(0, Math.min(100, h.share == null ? 100 : +h.share)) / 100; }
     function burden(main, net, pm, pn, R){ var lim = (pm + pn) * R.burden / 100; return pm + pn > 0 ? Math.min(net, Math.max(0, main + net - lim)) : 0; }
     for (y = o.from; y <= year; y++){
       var d = y - o.base, pr = {main: 0, city: 0, edu: 0, total: 0, homes: []}, sum = 0, liveSum = 0, n = 0;
-      H.forEach(function(h, i){ var p = Math.max(0, +o.price(i, y) || 0), t = T.propTax(p, {year: y, one: isOne, prevBase: bases[i], city: o.city, oneFmr: !(o.fmrEnd && y >= o.fmrEnd)}), s = o.type === 'etc' ? sharp(h) : 1;
-        bases[i] = t.base; if (p <= 0) return; n++;
+      H.forEach(function(h, i){ var p = Math.max(0, +o.price(i, y) || 0), t = T.propTax(p, {year: y, one: isOne, prevPrice: y > o.from ? +o.price(i, y - 1) || 0 : 0, city: o.city, oneFmr: !(o.fmrEnd && y >= o.fmrEnd)}), s = o.type === 'etc' ? sharp(h) : 1;
+        if (p <= 0) return; n++;
         pr.main += t.main * s; pr.city += t.city * s; pr.edu += t.edu * s; pr.total += t.total * s; pr.homes.push(t); sum += p * s; if (h.live) liveSum += p * s; });
       var living = !!o.living, yr = {age: (o.age || 0) + d, hold: Math.max(0, (o.hold || 0) + d), live: Math.max(0, (o.live || 0) + (living ? d : 0))},
           c = {year: y, living: living, count: n, adj: !!o.adj, age: yr.age, hold: yr.hold, live: yr.live, propFmr: pr.homes.length ? pr.homes[0].fmr : T.propHouse.fmr},
