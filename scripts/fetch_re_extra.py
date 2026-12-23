@@ -105,7 +105,7 @@ def conn_():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--probe', action='store_true'); ap.add_argument('--months', type=int); ap.add_argument('--years', type=int)
+    ap.add_argument('--probe', action='store_true'); ap.add_argument('--months', type=int); ap.add_argument('--years', type=int); ap.add_argument('--year', type=int, help='그 해만')
     ap.add_argument('--type', choices=list(KINDS))
     a = ap.parse_args()
     if not API_KEY: print('❌ DATA_GO_KR_KEY 미설정 — . ~/.env_secrets 먼저'); sys.exit(1)
@@ -113,8 +113,9 @@ def main():
     t = date.today()
     if a.months:
         years = sorted({(t.replace(day=1) - timedelta(days=30 * i)).year for i in range(a.months)})
+    elif a.year: years = [a.year]
     elif a.years: years = list(range(t.year - a.years + 1, t.year + 1))
-    else: ap.error('--probe / --months N / --years N 중 하나')
+    else: ap.error('--probe / --months N / --years N / --year Y 중 하나')
     conn = conn_(); cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM user_tables WHERE table_name='RE_EXTRA'")
     if not cur.fetchone()[0]:
