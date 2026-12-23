@@ -152,11 +152,11 @@ body:not(.sf-dark) .badge-danger{background:rgba(220,38,38,.12);color:#dc2626}
 <div class="summary-grid">
 <div class="summary-box">
 <b>ATH (전고점) 기준</b><br>
-전체 기간 최고점 대비 낙폭 측정. 깊은 하락(DD-30~50)에서 정밀한 진입 타이밍. B&H 초과 76% <span style="color:var(--text-dim);font-size:11px">(2026.10.19까지 데이터로 연구할 때)</span>.
+전체 기간 최고점 대비 낙폭 측정. 깊은 하락(DD-30~50)에서 정밀한 진입 타이밍. B&H 초과 <b id="beatAth">-</b> <span style="color:var(--text-dim);font-size:11px">(Lev 50%·비용 10%, 스윕 126조합, 지금 데이터로 계산)</span>.
 </div>
 <div class="summary-box" style="border-left-color:var(--green)">
 <b>익절후 리셋 기준</b><br>
-매 익절 시 고점 리셋 → 같은 하락장에서 여러 번 회전 가능. 얕은 낙폭(DD-5~15)에서 고빈도 회전. B&H 초과 72% <span style="color:var(--text-dim);font-size:11px">(2026.10.19까지 데이터로 연구할 때)</span>.
+매 익절 시 고점 리셋 → 같은 하락장에서 여러 번 회전 가능. 얕은 낙폭(DD-5~15)에서 고빈도 회전. B&H 초과 <b id="beatReset">-</b> <span style="color:var(--text-dim);font-size:11px">(같은 조건)</span>.
 </div>
 </div>
 
@@ -172,7 +172,8 @@ body:not(.sf-dark) .badge-danger{background:rgba(220,38,38,.12);color:#dc2626}
 <tbody id="cmpBody"></tbody>
 </table>
 </div>
-<p style="margin-top:6px;font-size:11px;color:var(--text-dim)">(133) 위 표는 페이지를 열 때 이 시뮬레이터로 다시 계산한 값. 예전에 박혀 있던 숫자(DD-12% TP+3% 9.18%·13.05% 등)는 같은 기간(~2026.10.19)을 이 시뮬레이터로 돌려도 안 나와서(10.83%·12.85%) 계산식으로 바꿈 — 유리한 쪽은 그때도 같았음.</p>
+<p style="margin-top:6px;font-size:11px;color:var(--text-dim)">(133) 위 표는 페이지를 열 때 이 시뮬레이터로 다시 계산한 값. 예전에 박혀 있던 숫자(DD-12% TP+3% 9.18%·13.05% 등)는 같은 기간(~2026.10.19)을 이 시뮬레이터로 돌려도 안 나와서(8.69%·12.85%) 계산식으로 바꿈 — 유리한 쪽은 그때도 같았음.</p>
+<p style="margin-top:6px;font-size:11px;color:var(--text-dim)">(백테스트 002, 2026.12.23) 계산 오류 고침 — 이자가 수익보다 커서 손해로 끝난 거래의 손실을 자산에서 빼지 않고 있었음. 그래서 얕은 낙폭 조합 수익이 부풀어 있었고(DD-12% TP+3% ATH 10.83% → 8.69%), B&H 초과 비율도 연구 때 적은 76%·72%가 아니라 위 값이 맞음. DD-30% TP+15%·리셋 DD-12% TP+3%·추천 믹스는 값이 그대로임.</p>
 <p style="margin-top:10px"><b>믹스 전략:</b> 깊은 낙폭용(ATH DD-30% TP+15%) + 얕은 낙폭용(리셋 DD-12% TP+3%)을 동시 운용하여 양쪽 강점 결합.</p>
 </div>
 </div>
@@ -287,6 +288,7 @@ body:not(.sf-dark) .badge-danger{background:rgba(220,38,38,.12);color:#dc2626}
 <b>믹스</b>: 깊은 낙폭용(ATH) + 얕은 낙폭용(리셋) 두 오버레이 동시 운용. 양쪽 강점 결합.<br><br>
 <b>단일 시뮬레이션</b>: 파라미터 1개 조합의 자산곡선 + 거래 내역 확인.<br>
 <b>파라미터 스윕</b>: 설정한 레버리지 비중 고정, DD × TP 전 조합 일괄 비교.<br><br>
+<b>최저 담보비율</b>: (보유 주식 + 레버리지 주식 평가액) ÷ (빌린 돈 + 이자)의 가장 낮았던 값. 140% 아래로 가면 실제로는 강제청산되는데, 이 시뮬레이터는 청산하지 않고 계속 들고 간 것으로 계산하니 ⚠️가 뜬 조합의 수익률은 믿으면 안 됨.<br><br>
 <b>주의</b>: 과거 데이터 기반 시뮬레이션이며 미래 수익을 보장하지 않습니다. 레버리지 투자는 원금 손실 위험이 있습니다. 실제 거래 시 슬리피지, 수수료, 세금 등 추가 비용이 발생합니다.
 
 <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
@@ -426,6 +428,7 @@ function simulate(levPct,ddThresh,tpTarget,annualCost,mode){
   let totalProfit=0;
   const log=[];
   const equity=new Float64Array(N);
+  let minCol=Infinity;
   let entryDateIdx=0;
 
   // 리셋 모드용: 동적 고점 추적
@@ -456,7 +459,7 @@ function simulate(levPct,ddThresh,tpTarget,annualCost,mode){
         const cost=levShares*levEntry*dailyCost*levHoldDays;
         const net=gross-cost;
         totalProfit+=net;
-        if(net>0){baseShares+=net/p;wins++;}else{losses++;}
+        baseShares+=net/p; if(net>0)wins++;else losses++; // (백테스트 002) 이자가 수익보다 커서 손해면 그 손실도 뺌
         log.push({ed:DATES[entryDateIdx],xd:DATES[i],ep:levEntry,xp:p,gain,days:levHoldDays,net,win:net>0});
         levShares=0;
         // 리셋 모드: 익절 후 고점 리셋
@@ -465,7 +468,8 @@ function simulate(levPct,ddThresh,tpTarget,annualCost,mode){
     }
     const lPnl=levShares>0?levShares*(p-levEntry):0;
     const lCost=levShares>0?levShares*levEntry*dailyCost*levHoldDays:0;
-    equity[i]=baseVal+lPnl-lCost;
+    equity[i]=baseShares*p+lPnl-lCost;
+    if(levShares>0)minCol=Math.min(minCol,(baseShares*p+levShares*p)/(levShares*levEntry+lCost)*100);
   }
   if(levShares>0){
     const fg=(CLOSES[N-1]/levEntry-1)*100;
@@ -482,7 +486,7 @@ function simulate(levPct,ddThresh,tpTarget,annualCost,mode){
   const closed=trades-hasOpen;
   const wr=closed>0?(wins/closed*100):0;
   const calmar=mdd!==0?cagr/Math.abs(mdd):0;
-  return{levPct,ddThresh,tpTarget,ret:ret*100,cagr,mdd,trades,closed,wins,losses,hasOpen,wr,excess:cagr-BNH_CAGR,calmar,log,equity};
+  return{levPct,ddThresh,tpTarget,ret:ret*100,cagr,mdd,trades,closed,wins,losses,hasOpen,wr,excess:cagr-BNH_CAGR,calmar,log,equity,minCol};
 }
 
 // ---- 믹스 시뮬레이션 ----
@@ -502,6 +506,7 @@ function simulateMix(levPct,dd1,tp1,dd2,tp2,annualCost){
   let resetPeak=CLOSES[0];
 
   const equity=new Float64Array(N);
+  let minCol=Infinity;
 
   for(let i=0;i<N;i++){
     const p=CLOSES[i];
@@ -523,7 +528,7 @@ function simulateMix(levPct,dd1,tp1,dd2,tp2,annualCost){
         const gross=lev1Shares*(p-lev1Entry);
         const cost=lev1Shares*lev1Entry*dailyCost*lev1Days;
         const net=gross-cost;
-        if(net>0){baseShares+=net/p;w1++;}else{l1++;}
+        baseShares+=net/p; if(net>0)w1++;else l1++;
         log1.push({ed:DATES[lev1EntryIdx],xd:DATES[i],ep:lev1Entry,xp:p,gain,days:lev1Days,net,win:net>0,src:'ATH'});
         lev1Shares=0;
       }
@@ -542,7 +547,7 @@ function simulateMix(levPct,dd1,tp1,dd2,tp2,annualCost){
         const gross=lev2Shares*(p-lev2Entry);
         const cost=lev2Shares*lev2Entry*dailyCost*lev2Days;
         const net=gross-cost;
-        if(net>0){baseShares+=net/p;w2++;}else{l2++;}
+        baseShares+=net/p; if(net>0)w2++;else l2++;
         log2.push({ed:DATES[lev2EntryIdx],xd:DATES[i],ep:lev2Entry,xp:p,gain,days:lev2Days,net,win:net>0,src:'리셋'});
         lev2Shares=0;
         resetPeak=p;
@@ -553,7 +558,9 @@ function simulateMix(levPct,dd1,tp1,dd2,tp2,annualCost){
     const lCost1=lev1Shares>0?lev1Shares*lev1Entry*dailyCost*lev1Days:0;
     const lPnl2=lev2Shares>0?lev2Shares*(p-lev2Entry):0;
     const lCost2=lev2Shares>0?lev2Shares*lev2Entry*dailyCost*lev2Days:0;
-    equity[i]=baseVal+lPnl1-lCost1+lPnl2-lCost2;
+    equity[i]=baseShares*p+lPnl1-lCost1+lPnl2-lCost2;
+    const loan=lev1Shares*lev1Entry+lCost1+lev2Shares*lev2Entry+lCost2;
+    if(loan>0)minCol=Math.min(minCol,(baseShares+lev1Shares+lev2Shares)*p/loan*100);
   }
   // 미청산 포지션
   if(lev1Shares>0){
@@ -579,7 +586,7 @@ function simulateMix(levPct,dd1,tp1,dd2,tp2,annualCost){
   for(let i=0;i<N;i++){eMax=Math.max(eMax,equity[i]);mdd=Math.min(mdd,(equity[i]/eMax-1)*100);}
   const wr=closed>0?(wins/closed*100):0;
   const calmar=mdd!==0?cagr/Math.abs(mdd):0;
-  return{levPct,ret:ret*100,cagr,mdd,trades,closed,wins,losses,hasOpen:ho1+ho2,wr,excess:cagr-BNH_CAGR,calmar,log:allLog,equity,
+  return{levPct,ret:ret*100,cagr,mdd,trades,closed,wins,losses,hasOpen:ho1+ho2,wr,excess:cagr-BNH_CAGR,calmar,log:allLog,equity,minCol,
     detail:{ath:{trades:t1,wins:w1,losses:l1,open:ho1},reset:{trades:t2,wins:w2,losses:l2,open:ho2}}};
 }
 
@@ -628,7 +635,8 @@ function renderStats(r){
     <div class="stat-card"><div class="val ${r.wr>=90?'pos':r.wr>=70?'warn':'neg'}">${r.wr.toFixed(0)}%</div><div class="lbl">승률 (${r.wins}W/${r.losses}L${r.hasOpen?' +진행중':''})</div></div>
     ${detailHtml}
     <div class="stat-card"><div class="val">${r.ret.toFixed(1)}%</div><div class="lbl">총 수익률</div></div>
-    <div class="stat-card"><div class="val">${r.calmar.toFixed(3)}</div><div class="lbl">Calmar</div></div>`;
+    <div class="stat-card"><div class="val">${r.calmar.toFixed(3)}</div><div class="lbl">Calmar</div></div>
+    <div class="stat-card"><div class="val ${r.minCol<140?'neg':r.minCol<170?'warn':''}">${isFinite(r.minCol)?r.minCol.toFixed(0)+'%':'-'}</div><div class="lbl">최저 담보비율${r.minCol<140?' ⚠️ 140% 아래 = 강제청산':''}</div></div>`;
 }
 
 function renderChart(r){
@@ -669,14 +677,14 @@ function renderTradeLog(r){
 }
 
 // ---- 스윕 ----
+const SWEEP_DD=[-3,-5,-7,-10,-12,-15,-18,-20,-25,-30,-35,-40,-45,-50], SWEEP_TP=[3,5,7,10,15,20,25,30,35];
 function runSweep(){
   if(curMode==='mix') return;
   const lev=+document.getElementById('pLev').value;
   const cost=+document.getElementById('pCost').value;
   document.getElementById('btnSweep').className='btn-primary';
   document.getElementById('btnSingle').className='btn-secondary';
-  const dds=[-3,-5,-7,-10,-12,-15,-18,-20,-25,-30,-35,-40,-45,-50];
-  const tps=[3,5,7,10,15,20,25,30,35];
+  const dds=SWEEP_DD, tps=SWEEP_TP;
   sweepData=[];
   for(const dd of dds){for(const tp of tps){
     const r=simulate(lev,dd,tp,cost,curMode);
@@ -769,10 +777,19 @@ function buildCmpTable(){
   document.getElementById('cmpBody').innerHTML=html;
 }
 
+// (백테스트 002) B&H 초과 비율 — 스윕과 같은 126조합
+function buildBeat(){
+  for(const [m,id] of [['ath','beatAth'],['reset','beatReset']]){
+    let n=0,w=0;
+    for(const dd of SWEEP_DD)for(const tp of SWEEP_TP){n++; if(simulate(50,dd,tp,10,m).excess>0)w++;}
+    document.getElementById(id).textContent=(w/n*100).toFixed(0)+'%';
+  }
+}
+
 // 초기화 — 종가 기록을 읽어 이어 붙인 뒤 계산 (못 읽으면 파일 안 데이터만)
 function startAll(add,failed){
   setupData(); renderDataInfo(add,failed);
-  buildCmpTable(); buildMainTable();
+  buildCmpTable(); buildMainTable(); buildBeat();
   switchMode('ath',document.querySelector('.mode-tab'));
 }
 fetch('/data/market_history.json?t='+Date.now())
