@@ -2092,5 +2092,234 @@ def _db_files(what):
     return {'dir': key, 'f': f, 'cols': head, 'rows': list(tail)[::-1], 'n': n}
 
 
+# ══ (181) 돈의 흐름 메모 — 봇1 대화창에 한 줄 보내면 저장(「왜 움직였나」). 금액은 적었을 때만 ══
+#   POST /api/tg/hook     텔레그램이 부름(웹훅). 비밀 머리글 + 주인 대화방만. 연결·확인·끊기 = scripts/tg_hook.py
+#   GET/POST /api/flow/notes   관리자만 — 비공개 포트폴리오 「💸 돈의 흐름」 칸
+#   표 MONEY_NOTES(처음 쓸 때 만듦). 지우기는 dead=1(되돌리기 가능). 메모 글은 로그에 찍지 않음.
+#   분류 낱말 = sf-private data/money_note/words.json (고치면 재시작 없이 바로 반영), 없으면 아래 기본값
+FLOW_KINDS = (('S2C', '주식 → 현금'), ('C2S', '현금 → 주식'), ('IN', '추가입금'), ('OUT', '출금'), ('MEMO', '그냥 메모'))
+FLOW_NAME = dict(FLOW_KINDS)
+FLOW_WORDS_FILE = os.path.join(PRIVATE_DIR, 'data', 'money_note', 'words.json')
+FLOW_WORDS = {'S2C': ['매도', '팔았', '팔아', '팔고', '익절', '손절', '현금화'], 'C2S': ['매수', '샀', '담았', '추매', '물타기'],
+              'IN': ['입금', '넣었', '넣음'], 'OUT': ['출금', '인출', '뺐'], 'skip': ['공매도', '순매도', '순매수']}
+FLOW_DDL = """CREATE TABLE IF NOT EXISTS money_notes (
+  id VARCHAR2(32) PRIMARY KEY, at_kst VARCHAR2(16) NOT NULL, kind VARCHAR2(8), memo VARCHAR2(4000) NOT NULL,
+  amount NUMBER(16), src VARCHAR2(8), upd_id NUMBER(20) UNIQUE, msg_id NUMBER(20), dead NUMBER(1) DEFAULT 0 NOT NULL)"""
+_flow_state = {'table': False}
+
+
+def _flow_conn():
+    conn = get_conn()
+    if not _flow_state['table']:
+        cur = conn.cursor(); cur.execute(FLOW_DDL); cur.close(); _flow_state['table'] = True
+    return conn
+
+
+def flow_kind(text):
+    """낱말로 분류. 딱 한 가지에만 걸릴 때만 정함 — 둘 이상이거나 없으면 None(버튼으로 물음)"""
+    try:
+        with open(FLOW_WORDS_FILE, encoding='utf-8') as fp: w = json.load(fp)
+    except Exception:
+        w = FLOW_WORDS
+    if _re.match(r'^\s*메모(?:\s|:|$)', text): return 'MEMO'
+    t = _re.sub(r'\s+', '', text)
+    for s in w.get('skip', []): t = t.replace(s, '')
+    hit = [k for k in ('S2C', 'C2S', 'IN', 'OUT') if any(x in t for x in w.get(k, []))]
+    return hit[0] if len(hit) == 1 else None
+
+
+def flow_amount(text):
+    """「300만」「1억 2천만원」「3,000,000원」 → 원. 없으면 None. 주식 수(3만주)는 금액으로 안 봄"""
+    unit = {'억': 10 ** 8, '천만': 10 ** 7, '백만': 10 ** 6, '만': 10 ** 4}
+    one = r'\d[\d,]*(?:\.\d+)?\s*(?:억|천만|백만|만)'
+    for m in _re.finditer(one + r'(?:\s*' + one + r')*(?:\s*원)?(?!\s*(?:주(?!식)|명|대|개|배|km))', text):
+        v = sum(float(a.replace(',', '')) * unit[u] for a, u in _re.findall(r'(\d[\d,]*(?:\.\d+)?)\s*(억|천만|백만|만)', m.group(0)))
+        if 0 < v < 10 ** 13: return int(round(v))
+    m = _re.search(r'(\d{1,3}(?:,\d{3})+|\d{4,12})\s*원', text)
+    return int(m.group(1).replace(',', '')) if m else None
+
+
+def flow_won(n):
+    if not n: return ''
+    n = int(n)
+    if n % 10000: return '{:,}원'.format(n)
+    e, m = divmod(n // 10000, 10000)
+    return ' '.join(x for x in ('{:,}억'.format(e) if e else '', '{:,}만'.format(m) if m else '') if x) + '원'
+
+
+def _flow_get(cur, where, p, by_time=True):
+    """by_time=False = 텔레그램에 보낸 순서(같은 분에 여러 건이어도 맞음)"""
+    cur.execute('SELECT id, at_kst, kind, memo, amount, src, dead FROM money_notes WHERE ' + where + ' ORDER BY ' + ('' if by_time else 'COALESCE(upd_id, 0) DESC, ') + 'at_kst DESC, COALESCE(upd_id, 0) DESC, id DESC', p)
+    return [dict(zip(('id', 'at', 'kind', 'memo', 'amount', 'src', 'dead'), [_convert(v) for v in r])) for r in cur.fetchall()]
+
+
+def _flow_line(x):
+    import html as _h
+    return '%s · <b>%s</b>\n   %s' % (x['at'][5:10].replace('-', '/'), FLOW_NAME.get(x['kind'], '미분류'), _h.escape(x['memo'][:200], quote=False))
+
+
+def _flow_card(x, ask=False):
+    """저장한 한 건을 보여 주는 글 + 버튼"""
+    import html as _h
+    if x['dead']:
+        return '🗑 지웠어요\n<s>%s</s>' % _h.escape(x['memo'][:500], quote=False), [[{'text': '되돌리기', 'callback_data': 'u:' + x['id']}]]
+    kinds = [[{'text': n, 'callback_data': 'k:%s:%s' % (x['id'], k)} for k, n in FLOW_KINDS[a:b]] for a, b in ((0, 2), (2, 5))]
+    body = _h.escape(x['memo'][:500], quote=False) + ('\n금액 ' + flow_won(x['amount']) if x['amount'] else '')
+    if ask or not x['kind']:
+        return '%s\n%s' % ('❓ 저장했어요. 어떤 돈인가요?' if not x['kind'] else '어떤 분류로 바꿀까요?', body), kinds + [[{'text': '지우기', 'callback_data': 'd:' + x['id']}]]
+    return '✅ 저장 · %s · <b>%s</b>\n%s' % (x['at'][5:10].replace('-', '/'), FLOW_NAME.get(x['kind'], x['kind']), body), \
+        [[{'text': '분류 바꾸기', 'callback_data': 'm:' + x['id']}, {'text': '지우기', 'callback_data': 'd:' + x['id']}]]
+
+
+FLOW_HELP = ('💸 <b>돈의 흐름 메모</b>\n돈이 왜 움직였는지 한 줄로 보내면 저장돼요. 금액은 안 적어도 됩니다.\n\n'
+             '예) 신용이자 때문에 현금주식 매도\n예) 담보비율 낮아서 추가입금\n\n'
+             '<b>최근</b> 마지막 5건 (최근 20)\n<b>찾기 신용이자</b> 그 말이 든 기록\n<b>미분류</b> 아직 분류 안 한 것\n<b>취소</b> 방금 보낸 것 지우기\n'
+             '보낸 글을 고치면 기록도 같이 고쳐져요.')
+
+
+def flow_secret():
+    """웹훅 비밀 머리글 — 봇 토큰에서 만들어 따로 보관할 값이 없음. scripts/tg_hook.py와 같은 식"""
+    import hmac, hashlib
+    tok = os.environ.get('TELEGRAM_BOT_TOKEN', '')
+    return hmac.new(tok.encode(), b'sf-tg-hook-181', hashlib.sha256).hexdigest() if tok else ''
+
+
+def _flow_say(cur, conn, text, upd, msg, when):
+    """글 한 줄 → (답 글, 버튼)"""
+    t = text.strip()
+    if _re.match(r'^(/start|/help|도움말?|\?)$', t): return FLOW_HELP, None
+    m = _re.match(r'^최근\s*(\d{1,2})?\s*(?:건|개)?$', t)
+    if m or t == '미분류' or _re.match(r'^찾기\s+\S', t):
+        rows = _flow_get(cur, 'dead = 0', {})
+        if t == '미분류':
+            rows = [x for x in rows if not x['kind']]; n = 5; name = '미분류'
+        elif m: n = max(1, min(int(m.group(1) or 5), 30)); name = '최근'
+        else:
+            q = _re.sub(r'\s+', '', t[2:]).lower(); n = 15; name = '찾기'
+            rows = [x for x in rows if q in _re.sub(r'\s+', '', x['memo'] + FLOW_NAME.get(x['kind'], '')).lower()]
+        if not rows: return '%s: 기록이 없어요' % name, None
+        out = '<b>%s</b> %d건%s' % (name, len(rows[:n]), ' (전체 %d건)' % len(rows) if len(rows) > n else '')
+        for x in rows[:n]:
+            l = '\n' + _flow_line(x)
+            if len(out) + len(l) > 3900: break
+            out += l
+        kb = [[{'text': '분류: ' + x['memo'][:24], 'callback_data': 'm:' + x['id']}] for x in rows[:n]] if t == '미분류' else None
+        return out, kb
+    if t == '취소':
+        rows = _flow_get(cur, "dead = 0 AND src = 'tg'", {}, by_time=False)
+        if not rows: return '지울 기록이 없어요', None
+        cur.execute('UPDATE money_notes SET dead = 1 WHERE id = :v_id', {'v_id': rows[0]['id']}); conn.commit()
+        return _flow_card(dict(rows[0], dead=1))
+    memo = t[:1000]
+    old = _flow_get(cur, 'upd_id = :v_u', {'v_u': upd})           # 텔레그램이 같은 글을 다시 보낸 것 — 두 번 저장하지 않음
+    if old: return _flow_card(old[0])
+    x = {'id': uuid.uuid4().hex[:12], 'at': when, 'kind': flow_kind(memo), 'memo': memo, 'amount': flow_amount(memo), 'src': 'tg', 'dead': 0}
+    cur.execute("INSERT INTO money_notes (id, at_kst, kind, memo, amount, src, upd_id, msg_id, dead) VALUES (:v_id, :v_at, :v_kind, :v_memo, :v_amt, 'tg', :v_u, :v_m, 0)",
+                {'v_id': x['id'], 'v_at': when, 'v_kind': x['kind'], 'v_memo': memo, 'v_amt': x['amount'], 'v_u': upd, 'v_m': msg})
+    conn.commit()
+    return _flow_card(x)
+
+
+@app.route('/api/tg/hook', methods=['POST'])
+@limiter.exempt
+def tg_hook():
+    import hmac
+    from datetime import timezone, timedelta
+    sec = flow_secret()
+    if not sec or not hmac.compare_digest(request.headers.get('X-Telegram-Bot-Api-Secret-Token', '').encode(), sec.encode()):
+        return jsonify({'error': '권한 없음'}), 403
+    d = request.get_json(silent=True) or {}
+    cb = d.get('callback_query'); ed = d.get('edited_message'); msg = (cb or {}).get('message') or d.get('message') or ed or {}
+    chat = msg.get('chat') or {}; who = ((cb or msg).get('from') or {}).get('id')
+    me = os.environ.get('TELEGRAM_CHAT_ID', '').strip()
+    if not me or str(chat.get('id')) != me or str(who) != me or chat.get('type') != 'private':
+        return jsonify({'ok': True})                          # 남이 보낸 글 — 답하지 않고 버림
+    def reply(text, kb=None, edit=False):
+        r = {'method': 'editMessageText' if edit else 'sendMessage', 'chat_id': chat['id'], 'text': text, 'parse_mode': 'HTML'}
+        if edit: r['message_id'] = msg.get('message_id')
+        if kb: r['reply_markup'] = {'inline_keyboard': kb}
+        return jsonify(r)
+    if cb:                                                    # 버튼의 돌아가는 표시 멈추기(실패해도 상관없음)
+        try:
+            urllib.request.urlopen(urllib.request.Request('https://api.telegram.org/bot%s/answerCallbackQuery' % os.environ['TELEGRAM_BOT_TOKEN'],
+                data=json.dumps({'callback_query_id': cb.get('id')}).encode(), headers={'Content-Type': 'application/json'}), timeout=4).close()
+        except Exception as e:
+            print('⚠ tg answer:', type(e).__name__, flush=True)
+    text = msg.get('text') or msg.get('caption') or ''
+    if not cb and not text.strip():
+        return jsonify({'ok': True}) if ed else reply('글만 저장할 수 있어요. 사진은 저장하지 않았습니다.')
+    conn = None
+    try:
+        conn = _flow_conn(); cur = conn.cursor()
+        if cb:
+            p = str(cb.get('data') or '').split(':')
+            rows = _flow_get(cur, 'id = :v_id', {'v_id': p[1]}) if len(p) > 1 else []
+            if not rows: return reply('그 기록을 찾지 못했어요', edit=True)
+            x = rows[0]
+            if p[0] == 'k' and len(p) == 3 and p[2] in FLOW_NAME:
+                cur.execute('UPDATE money_notes SET kind = :v_k WHERE id = :v_id', {'v_k': p[2], 'v_id': x['id']}); x['kind'] = p[2]
+            elif p[0] in 'du':
+                x['dead'] = 1 if p[0] == 'd' else 0
+                cur.execute('UPDATE money_notes SET dead = :v_d WHERE id = :v_id', {'v_d': x['dead'], 'v_id': x['id']})
+            conn.commit()
+            return reply(*_flow_card(x, ask=p[0] == 'm'), edit=True)
+        if ed:                                                # 보낸 글을 고침 → 기록도 고침(직접 고른 분류는 그대로)
+            rows = _flow_get(cur, "msg_id = :v_m AND src = 'tg' AND dead = 0", {'v_m': msg.get('message_id')})
+            if not rows: return jsonify({'ok': True})
+            x = rows[0]; x['memo'] = text.strip()[:1000]; x['amount'] = flow_amount(x['memo']); x['kind'] = x['kind'] or flow_kind(x['memo'])
+            cur.execute('UPDATE money_notes SET memo = :v_memo, amount = :v_a, kind = :v_k WHERE id = :v_id', {'v_memo': x['memo'], 'v_a': x['amount'], 'v_k': x['kind'], 'v_id': x['id']}); conn.commit()
+            t, kb = _flow_card(x); return reply(t.replace('✅ 저장', '✏️ 고침', 1), kb)
+        when = datetime.fromtimestamp(msg.get('date') or time.time(), timezone(timedelta(hours=9))).strftime('%Y-%m-%d %H:%M')
+        t, kb = _flow_say(cur, conn, text, d.get('update_id'), msg.get('message_id'), when)
+        return reply(t + ('\n(사진은 저장하지 않았어요)' if msg.get('caption') else ''), kb)
+    except Exception as e:
+        print('⚠ 돈의 흐름 저장 실패:', type(e).__name__, str(e)[:120], flush=True)
+        return reply('❌ 저장하지 못했어요. 잠시 뒤 다시 보내 주세요. (%s)' % type(e).__name__)
+    finally:
+        if conn:
+            try: conn.close()
+            except Exception: pass
+
+
+@app.route('/api/flow/notes')
+@require_admin_read
+def flow_notes():
+    conn = _flow_conn()
+    try: rows = _flow_get(conn.cursor(), 'dead = 0', {})
+    finally: conn.close()
+    resp = jsonify({'kinds': [list(k) for k in FLOW_KINDS], 'list': rows}); resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.route('/api/flow/notes', methods=['POST'])
+@require_auth
+def flow_notes_save():
+    d = request.get_json(force=True, silent=True) or {}
+    act, i = d.get('action'), str(d.get('id') or '')
+    if act not in ('add', 'edit', 'del'): return jsonify({'error': 'action'}), 400
+    v = None
+    if act != 'del':
+        memo = str(d.get('memo') or '').strip()[:1000]; kind = d.get('kind') or None; at = str(d.get('at') or '')
+        try: datetime.strptime(at, '%Y-%m-%d %H:%M')
+        except ValueError: return jsonify({'error': '날짜 형식'}), 400
+        try: amt = int(d['amount']) if d.get('amount') not in (None, '') else None
+        except (TypeError, ValueError): return jsonify({'error': '금액 형식'}), 400
+        if not memo or (kind and kind not in FLOW_NAME) or (amt is not None and not 0 <= amt < 10 ** 13): return jsonify({'error': '내용 확인'}), 400
+        v = {'v_at': at, 'v_kind': kind, 'v_memo': memo, 'v_amt': amt}
+    conn = _flow_conn()
+    try:
+        cur = conn.cursor()
+        if act == 'add':
+            i = uuid.uuid4().hex[:12]
+            cur.execute("INSERT INTO money_notes (id, at_kst, kind, memo, amount, src, dead) VALUES (:v_id, :v_at, :v_kind, :v_memo, :v_amt, 'web', 0)", dict(v, v_id=i))
+        elif act == 'edit':
+            cur.execute('UPDATE money_notes SET at_kst = :v_at, kind = :v_kind, memo = :v_memo, amount = :v_amt WHERE id = :v_id AND dead = 0', dict(v, v_id=i))
+        else:
+            cur.execute('UPDATE money_notes SET dead = 1 WHERE id = :v_id AND dead = 0', {'v_id': i})
+        if cur.rowcount != 1: conn.rollback(); return jsonify({'error': '기록 없음'}), 404
+        conn.commit(); return jsonify({'ok': True, 'id': i})
+    finally: conn.close()
+
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=False)
