@@ -71,11 +71,14 @@ def download_corp_codes():
     mapping = {}
     with zipfile.ZipFile(io.BytesIO(zip_data)) as zf:
         with zf.open('CORPCODE.xml') as f:
-            for corp in ET.parse(f).getroot().findall('list'):
-                cc = corp.findtext('corp_code', '').strip()
-                sc = corp.findtext('stock_code', '').strip()
+            it = ET.iterparse(f, events=('start', 'end')); _, root = next(it)
+            for ev, corp in it:   # (178) 한 줄씩 읽고 버림 (메모리 — fetch_dart.py와 같음)
+                if ev != 'end' or corp.tag != 'list': continue
+                cc = (corp.findtext('corp_code') or '').strip()
+                sc = (corp.findtext('stock_code') or '').strip()
                 if sc and cc:
                     mapping[sc] = cc
+                root.clear()
     print(f'   ✓ {len(mapping)}개 매핑')
     return mapping
 
