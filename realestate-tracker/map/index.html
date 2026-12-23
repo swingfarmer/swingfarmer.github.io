@@ -134,7 +134,7 @@ var SIDO={'하남시':'경기 하남시','성남분당구':'경기 성남시 분
 function sido(r){return SIDO[r]||('서울 '+r);}
 var HOME=['APT','OFT'], EXTRA=['LND','DET','OFC','SHP'], HC=['APT','OFT','COM'];   // 자료는 COM 하나, 화면에선 사무실(OFC)·상가(SHP)로 나눔
 function prop(k){return k==='OFC'||k==='SHP'?'COM':k;}
-// 지역: q=[구, 동…], k=그 지역에서 볼 종류, re=건물 이름 거르기, c=이름표 자리(대략), r=c에서 몇 km 안의 건물만(179), on=처음 켜 둠
+// 지역: q=[구, 동…], k=그 지역에서 볼 종류, re=건물 이름 거르기, c=이름표 자리(대략), r=c에서 몇 km 안의 건물만(179), jb=지번 거르기(180, 지번을 모르는 건물은 남김), on=처음 켜 둠
 var AREAS=[
  {id:'mok',n:'목동 1~14단지',q:[['양천구','목동'],['양천구','신정동']],k:['APT'],re:/^목동신시가지\d+/,c:[37.5265,126.8715],on:1},
  {id:'yeo',n:'여의도',q:[['영등포구','여의도동']],k:['APT','OFT','COM'],c:[37.5235,126.9290],on:1},
@@ -148,6 +148,7 @@ var AREAS=[
  {id:'pan',n:'판교(토지·단독)',q:[['성남분당구','판교동'],['성남분당구','운중동'],['성남분당구','백현동'],['성남분당구','삼평동'],['성남분당구','하산운동'],['성남분당구','대장동'],['성남분당구','석운동']],k:['LND','DET'],c:[37.3890,127.0830],on:1},
  {id:'sej',n:'세종',q:[['세종시','']],k:['APT','OFT','LND','DET','COM'],c:[36.5000,127.2650],on:1},
  {id:'song',n:'송도 센트럴파크',q:[['인천연수구','송도동']],k:['APT'],c:[37.3925,126.6390],r:1.1,on:1},
+ {id:'song68',n:'송도 6·8공구',q:[['인천연수구','송도동']],k:['APT'],jb:/^3\d\d(-|$)/,c:[37.4010,126.6175],on:1},   // 랜드마크시티 = 지번 300번대(8공구 308~319 · 6공구 396·397)
  {id:'chung',n:'청라 호수공원',q:[['인천서해구','청라동']],k:['APT'],c:[37.5325,126.6380],r:1.3,on:1},
  {id:'bun',n:'분당 서현·수내·정자',q:[['성남분당구','서현동'],['성남분당구','수내동'],['성남분당구','정자동']],k:['APT'],c:[37.3750,127.1160],on:1},
  {id:'dang',n:'당산·영등포동7가',q:[['영등포구','당산동4가'],['영등포구','당산동5가'],['영등포구','영등포동7가']],k:HC,c:[37.5270,126.9040]}
@@ -158,6 +159,7 @@ var st={v:0,on:AREAS.filter(function(a){return a.on;}).map(function(a){return a.
 try{var _s=JSON.parse(localStorage.getItem(LSK)); if(_s)Object.keys(st).forEach(function(k){if(_s[k]!==undefined)st[k]=_s[k];});}catch(e){}
 if(!st.v){st.v=2;if(st.k.indexOf('OFC')<0)st.k.push('OFC');}   // 사무실은 175 둘째 판부터 처음에 켜 둠
 if(st.v<3){st.v=3;['song','chung','bun'].forEach(function(i){if(st.on.indexOf(i)<0)st.on.push(i);});}   // 179: 중심지만 남기고 켬
+if(st.v<4){st.v=4;if(st.on.indexOf('song68')<0)st.on.push('song68');}   // 180: 송도 6·8공구 더함
 if(st.k.indexOf('COM')>=0)st.k=st.k.filter(function(k){return k!=='COM'&&k!=='OFC'&&k!=='SHP';}).concat(['OFC','SHP']);
 function save(){try{localStorage.setItem(LSK,JSON.stringify(st));}catch(e){}}
 var MAP,GEO={},DATA={},EXT={},ADDR={},ADDR_OK=false,WL=null,WL_OK=false,MK=[],SEL=null,CH=null,LIMIT=false,VIEW=[];
@@ -229,7 +231,8 @@ function loadArea(a){ // 건물 자료
     var by={};
     d.rows.forEach(function(r){
       if(a.re&&!a.re.test(r[3]))return;
-      var k=r[0]+'|'+r[1]+'|'+r[2]+'|'+r[3], b=by[k]||(by[k]={k:k,p:r[0],rg:r[1],dg:r[2],n:r[3],by:r[4],rows:[],jb:d.addr[k]||null,ar:a.id});
+      var k=r[0]+'|'+r[1]+'|'+r[2]+'|'+r[3]; if(a.jb&&d.addr[k]&&!a.jb.test(d.addr[k]))return;
+      var b=by[k]||(by[k]={k:k,p:r[0],rg:r[1],dg:r[2],n:r[3],by:r[4],rows:[],jb:d.addr[k]||null,ar:a.id});
       b.rows.push({t:r[5],a:r[6],v:r[7],m:r[8],f:r[9],d:r[10],pv:r[11],pm:r[12],pd:r[13],n1:r[14]});
     });
     return Object.keys(by).map(function(k){var b=by[k];b.n1=b.rows.reduce(function(s,r){return s+r.n1;},0);return b;});
@@ -446,7 +449,7 @@ function bar(){
   document.querySelector('[data-pop="area"]').textContent='📍 지역 '+onAreas().length;
 }
 function tog(a,v){var i=a.indexOf(v);if(i<0)a.push(v);else a.splice(i,1);}
-function goArea(a){ if(!a.c)return; MAP.setCenter(LL(a.c[0],a.c[1])); MAP.setZoom(a.id==='sej'||a.id==='hanam'?13:(a.id==='pan'||a.id==='bun'?14:15)); draw(); }
+function goArea(a){ if(!a.c)return; MAP.setCenter(LL(a.c[0],a.c[1])); MAP.setZoom(a.id==='sej'||a.id==='hanam'?13:(a.id==='pan'||a.id==='bun'||a.id==='song68'?14:15)); draw(); }
 var PRE=[['전체',null,null],['~40㎡',null,40],['40~60',40,60],['60~85',60,85.99],['85~102',86,102],['102~135',102,135],['135㎡~',135,null]];
 function pop(w){
   var p=$('gPop'); if(!w||(!p.hidden&&p.dataset.w===w)){p.hidden=true;return;} p.dataset.w=w;p.hidden=false; var h='<button class="cl" data-cl>✕</button>';
