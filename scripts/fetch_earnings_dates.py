@@ -21,7 +21,7 @@ REL = 'data/live/earnings_dates.json'
 OUT = os.path.join(DA.PRIV, REL)
 STATE = os.path.join(DA.STATE, 'earnings_dates.json')
 BACK = 480                      # 지난해 같은 분기까지 보이게
-OFF = {'2027-01-01', '2027-02-08', '2027-02-09', '2027-03-01', '2027-05-05', '2027-05-13', '2027-08-16', '2027-10-04', '2027-10-11'}   # 예상일이 휴일에 걸릴 때만 씀(틀려도 확정 공시가 나오면 바뀜)
+import krx_day   # (181) 예상일이 휴일에 걸릴 때 쓰는 목록 = scripts/krx_day.py 하나로
 PRELIM = re.compile(r'영업\(잠정\)실적')
 SKIP = re.compile(r'자회사|전망|기재정정|첨부정정|정정')
 D_RX = re.compile(r'(20\d\d)\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})')
@@ -47,7 +47,7 @@ def step(q, n=1):
 
 
 def biz(d):
-    while d.weekday() > 4 or d.isoformat() in OFF: d += timedelta(days=1)
+    while d.weekday() > 4 or d.isoformat() in krx_day.CLOSED: d += timedelta(days=1)
     return d
 
 

@@ -169,7 +169,8 @@ def main():
         return 0
 
     total_vol = sum(q.get('v', 0) for q in quotes.values())
-    holiday = hm >= (9, 10) and total_vol == 0
+    import krx_day
+    holiday = hm >= krx_day.zero_from() and total_vol == 0   # (181) 늦게 여는 날(새해 첫날 10시)엔 10:10부터 판정
     if holiday and not force:
         state['closed_date'] = today
         state['closed_until'] = time.time() + 1800

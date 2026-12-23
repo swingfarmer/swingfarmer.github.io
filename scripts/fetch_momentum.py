@@ -493,4 +493,6 @@ def _print_summary(out):
 
 
 if __name__ == '__main__':
+    if '--weekly' not in sys.argv:              # (181) 금요일이 휴장이어도 주간은 돎(이번 주 마지막 거래일까지)
+        import krx_day; krx_day.stop_if_closed('모멘텀')
     main()

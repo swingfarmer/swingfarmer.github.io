@@ -143,6 +143,9 @@ def build_message(data, opinet=None):
     session = '🌅 아침' if hour < 12 else '🌙 저녁'
 
     lines = [f'<b>{session} 시장 브리핑 — {now.strftime("%m/%d %H:%M")}</b>\n']
+    import krx_day                              # (181) 휴장일엔 한국 지수가 지난 거래일 값이라 밝힘
+    if now.weekday() < 5 and not krx_day.is_open(now.date()):
+        d = krx_day.last_open(now.date()); lines.append(f'<i>오늘 한국 증시 휴장 — 한국 지수는 {d.month}/{d.day} 종가</i>\n')
 
     indicators = {ind['ticker']: ind for ind in data.get('indicators', [])}
     rates = data.get('rates', {})

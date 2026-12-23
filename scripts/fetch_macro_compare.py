@@ -164,8 +164,8 @@ def load_json(path):
 
 
 def save_json(path, data):
-    with open(path, 'w') as f:
-        json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
+    text = json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False)   # (181) 빈값(NaN)이 있으면 여기서 멈춤 — 옛 파일 유지, 헬스체크가 알림
+    with open(path, 'w') as f: f.write(text)
     print(f"  💾 {os.path.basename(path)} 저장 ({os.path.getsize(path)//1024}KB)")
 
 
@@ -303,8 +303,10 @@ def fetch_sector_etf():
     etfs = []
     for t in SECTOR_TICKERS:
         try:
-            df = yf.download(t, period='5d', progress=False)
+            df = yf.download(t, period='10d', progress=False)
             time.sleep(0.5)
+            c = df['Close']; c = (c.iloc[:, 0] if hasattr(c, 'columns') else c)
+            df = df[c.notna().values]          # (181) 야후가 마지막 날을 빈칸으로 준 날 NaN이 저장돼 화면이 깨졌음(12/23) → 값 있는 날만
             if len(df) < 2:
                 print(f"  ⚠ {t}: 데이터 부족")
                 continue
@@ -320,12 +322,12 @@ def fetch_sector_etf():
                 prev = float(df.iloc[-2].iloc[3])
                 curr = float(df.iloc[-1].iloc[3])
             change = round((curr / prev - 1) * 100, 2)
-            etfs.append({"ticker": t, "close": round(curr, 2), "change": change})
+            etfs.append({"ticker": t, "close": round(curr, 2), "change": change, "_d": df.index[-1].strftime("%Y-%m-%d")})
         except Exception as e:
             print(f"  ✗ {t}: {e}")
 
     if etfs:
-        last_date = df.index[-1].strftime("%Y-%m-%d")
+        last_date = max(e.pop('_d') for e in etfs)
         data = {"date": last_date, "etfs": etfs}
         save_json(SECTOR_FILE, data)
         up = sum(1 for e in etfs if e['change'] > 0)

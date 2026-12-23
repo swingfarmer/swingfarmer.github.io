@@ -131,6 +131,8 @@ def get_effective_max_stale(cycle, max_stale_override, now):
     - weekly/monthly: 고정값 사용 (max_stale_override 그대로)
     """
     dow = now.weekday()  # 0=월 ~ 6=일
+    import krx_day       # (181) 평일 휴장(성탄절·연말 등)을 주말처럼 봄 — 마지막 거래일부터 센 날 수 + 1
+    kr = (now.date() - krx_day.last_open(now.date())).days + 1
 
     if max_stale_override > 0:
         # weekly, monthly 등 고정값이 있는 항목
@@ -141,12 +143,7 @@ def get_effective_max_stale(cycle, max_stale_override, now):
         return max_stale_override
 
     if cycle == "weekday":
-        if dow <= 4:    # 월~금: 오늘 업데이트 안 됐으면 알람
-            return 1
-        elif dow == 5:  # 토: 금요일(1일전) 데이터 허용
-            return 2
-        else:           # 일: 금요일(2일전) 데이터 허용
-            return 3
+        return kr       # 거래일 1 · 토 2 · 일 3 · 금요일 휴장이면 금 2·토 3·일 4
     elif cycle == "tue_sat":
         # (127) 화~토 아침 수집: 토요일 것이 일요일 밤 1일·월요일 밤 2일 경과
         if dow == 0:    # 월
@@ -378,9 +375,10 @@ def content_hash(abs_path):
 def change_days(since, today, cycle):
     """since 다음 날부터 today까지, 데이터가 바뀌어야 하는 날 수 (weekday면 월~금만)"""
     a = datetime.strptime(since, "%Y-%m-%d"); b = datetime.strptime(today, "%Y-%m-%d")
+    import krx_day       # (181) 평일 = 한국 거래일(추석 사흘 연휴에 「그대로」 거짓 경고가 안 나게)
     n, d = 0, a + timedelta(days=1)
     while d <= b:
-        if cycle == "daily" or (cycle == "tue_sat" and 1 <= d.weekday() <= 5) or (cycle == "weekday" and d.weekday() <= 4): n += 1
+        if cycle == "daily" or (cycle == "tue_sat" and 1 <= d.weekday() <= 5) or (cycle == "weekday" and krx_day.is_open(d.date())): n += 1
         d += timedelta(days=1)
     return n
 
@@ -398,6 +396,10 @@ def check_unchanged(rel_path, abs_path, cycle, st, today):
         return None
     n = change_days(prev["since"], today, cycle)
     return (n, prev["since"]) if n >= HASH_DAYS else None
+
+
+def bad_const(x):
+    raise ValueError(f'값이 {x}')
 
 
 def check_freshness():
@@ -431,16 +433,22 @@ def check_freshness():
             entry["stale_days"] = stale_days
             entry["size_kb"] = round(os.path.getsize(abs_path) / 1024, 1)
 
+            broken = None
             # date 필드 읽기 시도
             try:
                 with open(abs_path) as f:
-                    d = json.load(f)
+                    d = json.load(f, parse_constant=bad_const)
                 if isinstance(d, dict) and "date" in d:
                     entry["data_date"] = d["date"]
+            except (ValueError, UnicodeDecodeError) as e:      # (181) 깨진 json·NaN = 화면이 못 읽음. 갱신은 되니 날짜만 봐선 안 잡혔음
+                if abs_path.endswith('.json'): broken = str(e)[:60]
             except Exception:
                 pass
 
-            if stale_days >= effective_max:
+            if broken:
+                entry["status"] = "stale"
+                entry["message"] = f"파일이 깨짐({broken}) — 화면에서 못 읽음, 만든 스크립트 확인"
+            elif stale_days >= effective_max:
                 entry["status"] = "stale"
                 entry["message"] = f"{stale_days}일 경과 (허용 {effective_max}일)"
             else:

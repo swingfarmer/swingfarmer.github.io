@@ -230,4 +230,5 @@ def main():
 
 
 if __name__ == '__main__':
+    import krx_day; krx_day.stop_if_closed('국내 ETF')   # (181) 휴장일엔 전날 값을 새 날짜로 저장·발송하지 않게
     main()

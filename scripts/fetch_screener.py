@@ -859,7 +859,11 @@ def detect_signals(ohlcv):
 def load_investor_history():
     if os.path.exists(HIST_FILE):
         with open(HIST_FILE, 'r', encoding='utf-8') as f:
-            return json.load(f)
+            hist = json.load(f)
+        import krx_day                       # (181) 휴장일 날짜로 들어간 전날 복사본(2026-10-05·10-09)을 뺌 — 연속 순매수·60일 합이 하루씩 늘던 것
+        for code in hist:
+            for d in [d for d in hist[code] if d in krx_day.CLOSED]: del hist[code][d]
+        return hist
     return {}
 
 
@@ -900,6 +904,8 @@ def update_index():
     files = glob.glob(os.path.join(OUT_DIR, '20??-??-??.json'))
     dates = sorted([os.path.splitext(os.path.basename(f))[0]
                      for f in files], reverse=True)
+    import krx_day
+    dates = [d for d in dates if d not in krx_day.CLOSED]   # (181) 휴장일 복사본은 날짜 목록에서 뺌(파일은 그대로)
     idx = {'dates': dates, 'latest': dates[0] if dates else None}
     with open(INDEX_FILE, 'w', encoding='utf-8') as f:
         json.dump(idx, f, ensure_ascii=False, indent=2)
@@ -1284,4 +1290,5 @@ def main():
 
 
 if __name__ == '__main__':
+    import krx_day; krx_day.stop_if_closed('스크리너')   # (181) 휴장일엔 전날 값을 새 날짜로 저장·발송하지 않게
     main()
