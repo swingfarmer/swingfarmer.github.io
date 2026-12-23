@@ -132,7 +132,7 @@ body.sf-dark .cal-cell.sat .cal-daynum{color:#60a5fa}
 
   <label style="display:flex;align-items:center;gap:8px;background:white;border-radius:10px;padding:10px 14px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.06);cursor:pointer;font-size:13px;font-weight:600;color:#1F4E78">
     <input type="checkbox" id="econToggle" onchange="toggleEcon()" style="width:18px;height:18px">
-    📈 경제지표 자동 표시 <span style="font-size:11px;color:#888;font-weight:400">(마녀의날·CPI·FOMC·옵션만기 등)</span>
+    📈 경제지표 자동 표시 <span style="font-size:11px;color:#888;font-weight:400">(FOMC·금통위·CPI·고용·PCE·옵션만기 — 기관이 공개한 실제 날짜, 한국 시간)</span>
   </label>
 
   <label style="display:flex;align-items:center;gap:8px;background:white;border-radius:10px;padding:10px 14px;margin-bottom:6px;box-shadow:0 1px 3px rgba(0,0,0,.06);cursor:pointer;font-size:13px;font-weight:600;color:#b45309">
@@ -243,6 +243,7 @@ window.CALC_KEY = 'schedule';
 window.slGetState = function(){ return window.scGetState ? window.scGetState() : {}; };
 window.slSetState = function(d){ if(window.scSetState) window.scSetState(d); };
 </script>
+<script src="/sf-econ.js?v=1"></script>
 <script src="/sf-slots.js?v=10"></script>
 <script src="/common.js?v=30"></script>
 <script>
@@ -274,22 +275,18 @@ function fmtD(d){ return sfDate(d); }
 function genEconForMonth(y, m){
   const list = [];
   // 1=월요일 기준 아님, 0=일 1=월 2=화 3=수 4=목 5=금 6=토
-  // NFP 미국 고용보고서: 첫째 주 금요일 (확실)
-  list.push({ date: fmtD(nthWeekday(y,m,5,1)), title:'미국 고용보고서(NFP)', cat:'__econ_sure', memo:'매월 첫째 주 금요일' });
-  // 미국 CPI: 둘째 주 화요일 근처 (예상)
-  list.push({ date: fmtD(nthWeekday(y,m,2,2)), title:'미국 CPI (예상)', cat:'__econ_est', memo:'보통 둘째 주 화요일~, 실제 10~15일 사이 변동' });
-  // PPI: CPI 다음날(수) 근처 (예상)
-  list.push({ date: fmtD(nthWeekday(y,m,3,2)), title:'미국 PPI (예상)', cat:'__econ_est', memo:'보통 CPI 다음날 전후' });
+  // (177) 연준·노동통계국·경제분석국·한은이 공개한 실제 발표일 — /sf-econ.js. 자료가 없는 달(다음 해 일정이 나오기 전)만 어림 날짜
+  const real = window.SF_ECON ? SF_ECON.month(y, m) : null;
+  if(real) real.forEach(e => list.push({ date:e.date, title:e.title, cat:'__econ_sure', memo:e.memo }));
+  else {
+    list.push({ date: fmtD(nthWeekday(y,m,5,1)), title:'미국 고용보고서 (예상)', cat:'__econ_est', memo:'보통 첫째 주 금요일 — 실제 일정이 나오면 바뀜' });
+    list.push({ date: fmtD(nthWeekday(y,m,2,2)), title:'미국 CPI (예상)', cat:'__econ_est', memo:'보통 10~15일 사이 — 실제 일정이 나오면 바뀜' });
+  }
   // 미국 옵션만기: 셋째 주 금요일 (확실)
   list.push({ date: fmtD(nthWeekday(y,m,5,3)), title:'미국 옵션만기', cat:'__econ_sure', memo:'매월 셋째 주 금요일' });
   // 네 마녀의 날: 3·6·9·12월 둘째 주 목요일 (한국, 확실)
   if([2,5,8,11].includes(m)){
     list.push({ date: fmtD(nthWeekday(y,m,4,2)), title:'네 마녀의 날 (선물·옵션 동시만기)', cat:'__econ_sure', memo:'3·6·9·12월 둘째 주 목요일 (한국)' });
-  }
-  // FOMC: 분기말 대표월 (1·3·4·6·7·9·10·12월 중 점도표는 3·6·9·12) — 예상
-  // 간단히 3·6·9·12월 셋째 주 수요일로 표기 (예상)
-  if([2,5,8,11].includes(m)){
-    list.push({ date: fmtD(nthWeekday(y,m,3,3)), title:'FOMC 금리결정 (예상·점도표)', cat:'__econ_est', memo:'분기말, 실제 일정은 연준 공지 확인' });
   }
   return list;
 }
