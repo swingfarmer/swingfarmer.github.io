@@ -154,6 +154,13 @@
 </div>
 
 <div class="panel">
+  <h2>🧾 2026년 고지서와 맞춰 보기 <span class="info-btn" onclick="toggleInfo('billInfo')">i</span></h2>
+  <div class="info-box" id="billInfo">위에 넣은 값으로 계산한 <b>2026년</b> 세금을 고지서에 적힌 항목대로 나눈 거예요. 고지서가 없으면 재산세는 위택스(서울은 이택스), 종부세는 홈택스에서 볼 수 있어요.<br><b>안 맞을 때 볼 것</b> ① <b>2025년 공시가격</b>을 비워 뒀나 — 작년보다 많이 올랐으면 과세표준 상한 때문에 실제가 더 적게 나와요. ② 고지서의 <b>지역자원시설세</b>는 이 계산에 없으니 빼고 비교. ③ 2023년 전부터 있던 집은 옛 세부담 상한(설명서 ④) 때문에 본세가 더 적을 수 있어요. ④ 재산세가 적으면(20만원 이하) 7월에 한꺼번에 나오기도 해요.</div>
+  <div class="hd-wrap"><table class="hd-tbl" id="billTbl"></table></div>
+  <div class="hd-msg" id="billMsg"></div>
+</div>
+
+<div class="panel">
   <h2>🧮 연도별 비교 <span class="info-btn" onclick="toggleInfo('cmpInfo')">i</span></h2>
   <div class="info-box" id="cmpInfo"><b>재산세</b>(7월·9월) = 본세 + 도시지역분 + 지방교육세. <b>종부세</b>(12월) = 공시가 합계에서 공제를 뺀 값 × 비율에 세율을 매기고, 이미 낸 재산세와 겹치는 몫과 나이·기간 세액공제를 뺀 뒤 농어촌특별세를 더해요.<br><b>세부담 상한</b>: 재산세 본세 + 종부세가 작년의 <span data-tx="jongbu.burden">150</span>%를 넘으면 넘는 만큼 종부세를 깎아 줍니다. <b>과세표준 상한</b>: 재산세 과세표준은 한 해에 올해 과세표준의 <span data-tx="propHouse.baseCap">5</span>%까지만 늘어요.</div>
   <div class="hd-wrap"><table class="hd-tbl" id="cmpTbl"></table></div>
@@ -252,6 +259,18 @@ function calculate() {
   $('finLabel').textContent = '💰 ' + cy + '년 보유세 (재산세 + 종부세)';
   $('finVal').textContent = won(F.total) + ' 원';
   $('finSub').innerHTML = '재산세 ' + man(F.prop.total) + ' + 종부세 ' + man(F.jongbu + F.rural) + ' · ' + YEARS.filter(y => y !== cy).map(y => y + '년 ' + man(R[YEARS.indexOf(y)].total)).join(' · ');
+
+  // (179) 2026년 고지서 모양 — 재산세는 7월·9월 반씩, 종부세는 12월
+  const B0 = R[0], P0 = B0.prop, half = (l, v) => tr('sub', l, [won(v / 2), won(v / 2), '-', won(v)]);
+  $('billTbl').innerHTML = '<thead><tr><th></th><th>7월</th><th>9월</th><th>12월</th><th>1년 합계</th></tr></thead><tbody>' +
+    half('재산세 본세', P0.main) + half('도시지역분', P0.city) + half('지방교육세', P0.edu) +
+    tr('sub', '종합부동산세', ['-', '-', won(B0.jongbu), won(B0.jongbu)]) + tr('sub', '농어촌특별세', ['-', '-', won(B0.rural), won(B0.rural)]) +
+    tr('fin', '고지서 합계', [won(P0.total / 2), won(P0.total / 2), won(B0.jongbu + B0.rural), won(B0.total)]) + '</tbody>';
+  const bm = [];
+  if (!num('p2025')) bm.push('⚠ 2025년 공시가격이 비어 있어 2026년과 같다고 보고 계산했어요. 작년 값을 넣어야 고지서와 맞습니다.');
+  if (jt) bm.push('부부 공동명의라 고지서는 지분대로 두 장으로 나뉘어요 — 두 장을 더해서 비교하세요.');
+  if (type === 'etc') bm.push('재산세 고지서는 집마다 따로 나와요. 이 표는 내 몫을 전부 더한 값입니다.');
+  $('billMsg').innerHTML = bm.join('<br>'); $('billMsg').style.display = bm.length ? '' : 'none';
 
   // 무엇이 바뀌었나 한 줄
   const m = [], thr = F.jb.thr;
