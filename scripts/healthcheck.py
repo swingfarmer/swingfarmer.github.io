@@ -109,6 +109,7 @@ if time.strftime('%Y-%m-%d') >= '2026-12-24':
 # (178) 관심 종목 실적 발표일(일정표) — 평일 19:10 공시 묶음 끝에 같이 돎. 첫 자동 실행 12/24부터 봄
 if time.strftime('%Y-%m-%d') >= '2026-12-24':
     TARGETS.append(("~/sf_state/earnings_dates.json", "실적 발표일(일정표)", "weekday", 0))
+    TARGETS.append(("~/sf_state/schedule_alert.json", "내일 일정 알림", "daily", 0))
 
 # (175) 지난해 실거래 다시 받기 — 매월 2일 01:30, 다 성공했을 때만 파일을 새로 씀. 첫 실행 2027-01-02
 if time.strftime('%Y-%m-%d') >= '2027-01-02':

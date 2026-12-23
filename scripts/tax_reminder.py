@@ -144,3 +144,7 @@ if __name__ == '__main__':
             subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'deadline_alert.py')], timeout=120)
         except Exception as e:
             print('❌ 다가오는 날짜 알림:', type(e).__name__)
+        try:                                    # (178) 내일 일정(관심 종목 실적·큰 경제지표)
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'schedule_alert.py')], timeout=120)
+        except Exception as e:
+            print('❌ 내일 일정 알림:', type(e).__name__)
