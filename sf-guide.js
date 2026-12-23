@@ -145,6 +145,7 @@ window.SF_GUIDE = {
     { p: '/realestate/location-check/', t: '입지 체크리스트', c: '', w: '교통·학군·상권 점수', ask: ['home'] },
     { p: '/realestate/rebuild-share/', t: '재건축 분담금 계산기', c: '', w: '조합원 분담금', ask: ['home'] },
     { p: '/redevelopment/', t: '재건축 사업성 분석', c: '', w: '비례율·추가분담금', ask: ['home'] },
+    { p: '/risk/position-sizing/#log', t: '매매 복기 (매매 전 계산 탭)', c: '', w: '산 이유·결과 기록 → 내 승률·손익비', ask: ['buy', 'sell'] },
     { p: '/redevelopment/cases/', t: '재건축 사례 분석', c: '', w: '실제 사업지 비교', ask: ['home'] },
     { p: '/realestate/jaechohwan/', t: '재초환 계산기', c: '', w: '재건축 초과이익부담금', ask: ['home'] },
     { p: '/realestate/jeonse-vs-buy/', t: '전세 vs 매매 비교', c: '', w: '장기 순자산 비교', ask: ['home'] },
@@ -152,7 +153,7 @@ window.SF_GUIDE = {
     { p: '/realestate/office-buy-vs-rent/', t: '법인 사무실 매매 vs 월세', c: '', w: '순비용·손익분기', ask: ['home'] },
 
     /* ── 필요할 때 (나머지) ── */
-    { p: '/market/', t: '실시간 시장 대시보드', c: '', w: '코스피·다우·나스닥·환율·금리 위젯' },
+    { p: '/dashboard/#live', t: '실시간 위젯 (대시보드 탭)', c: '', w: '미국 지수·환율·원자재·M7·코인 위젯 + 바깥 시세 링크' },
     { p: 'https://longnshort.kr/', t: '야간선물 대시보드 ↗', c: '', w: '야간선물·달러원·나스닥 (외부)' },
     { p: '/events/', t: '증권사 이벤트 바로가기', c: '', w: '증권사 이벤트·프로모션' },
     { p: '/books/', t: '책 베스트셀러', c: '', w: '4개 서점 베스트셀러' },

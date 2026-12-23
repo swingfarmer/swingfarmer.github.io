@@ -14,8 +14,6 @@ body.sf-dark .risk-preset{background-color:#182534!important;color:#85b5e0!impor
 body.sf-dark .stat-card{background-color:#1e242e!important}
 body.sf-dark .stat-card .sc-val{color:#85b5e0!important}
 body.sf-dark .stat-card.warn{background-color:#373115!important;border-color:#736326!important}
-body.sf-dark .risk-preset.active{background:#1F4E78!important;color:white!important}
-body.sf-dark .stat-card.warn .sc-val{color:#d97706!important}
 body.sf-dark .name-input{background-color:#1e242e!important;color:#85b5e0!important}
 body.sf-dark .group-title{color:#85b5e0!important;border-bottom-color:#2c333f!important}
 body.sf-dark .check-item{border-bottom-color:#2c333f!important}
@@ -23,6 +21,8 @@ body.sf-dark .check-box{border-color:#384b61!important}
 body.sf-dark .check-item.checked .check-text{color:#81e4a7!important}
 body.sf-dark .critical-tag{background-color:#371515!important}
 body.sf-dark .gauge-fill{background-color:#1e242e!important}
+body.sf-dark .risk-preset.active{background:#1F4E78!important;color:white!important}
+body.sf-dark .stat-card.warn .sc-val{color:#d97706!important}
 body.sf-dark .check-item.checked .check-box{border-color:#16a34a!important}
 </style>
 <style>
@@ -85,6 +85,25 @@ body.sf-dark .minus{color:#f87171}
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .btn { border: none; border-radius: 6px; padding: 9px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
   .btn-blue { background: #1F4E78; color: white; } .btn-gray { background: #9ca3af; color: white; }
+/* (176) 📒 복기 — 이 탭은 사이트 등락 색(오름 빨강·내림 파랑) */
+#p-log .plus{color:#dc2626}#p-log .minus{color:#2563eb}
+body.sf-dark #p-log .plus{color:#f87171}body.sf-dark #p-log .minus{color:#60a5fa}
+.tj-msg{font-size:12.5px;padding:8px 12px;border-radius:8px;background:#eff6ff;color:#1e40af;margin-bottom:10px}
+.tj-msg.bad{background:#fef2f2;color:#b91c1c}
+.tj-line{font-size:12.5px;color:#555;margin:4px 0 10px;line-height:1.6}
+.tj-scroll{overflow-x:auto}
+.input-row input[type=date]{width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;font-family:inherit;box-sizing:border-box;background:#fff;color:inherit}
+body.sf-dark .input-row input[type=date]{background:#262b36;border-color:#3f4654;color:#e5e7eb;color-scheme:dark}
+body.sf-dark .tj-s,body.sf-dark #tjCsv{background:#334155;color:#e5e7eb}
+#tjT td{text-align:left;font-weight:400}#tjT td:nth-child(2),#tjT td:nth-child(3){white-space:nowrap}
+.tj-t th{font-size:12px;text-align:left;padding:6px 8px;white-space:nowrap}
+.tj-t td{font-size:13px;padding:7px 8px;vertical-align:top;line-height:1.45;text-align:left}
+.tj-t small{font-size:11.5px;color:#777}
+.tj-s{padding:4px 10px;font-size:12px}
+.tj-x{border:0;background:none;color:#999;cursor:pointer;font-size:13px;padding:4px}
+body.sf-dark .tj-msg{background:#1e293b;color:#93c5fd}
+body.sf-dark .tj-msg.bad{background:#3b1d1d;color:#f87171}
+body.sf-dark .tj-line,body.sf-dark .tj-t small{color:#a1a1aa}
 </style>
 
 <script src="/sf-fmt.js?v=4"></script>
@@ -144,6 +163,7 @@ body.sf-dark .minus{color:#f87171}
     <button class="tab active" data-p="size">🎯 수량</button>
     <button class="tab" data-p="rr">⚖️ 손익비·기대값</button>
     <button class="tab" data-p="check">✅ 체크리스트</button>
+    <button class="tab" data-p="log">📒 복기</button>
   </div>
 
   <div class="pane active" id="p-size">
@@ -287,6 +307,33 @@ body.sf-dark .minus{color:#f87171}
     종목을 사기 전에 항목을 하나씩 솔직하게 체크하세요. <b style="color:#dc2626">필수</b> 표시 항목은 리스크 관리의 핵심이라, 하나라도 못 지키면 경고가 떠요. 통과율이 낮으면 "지금 꼭 사야 하나"를 다시 생각해보세요. 항목은 자유롭게 추가·삭제할 수 있고, 체크 상태 저장: <span class="sf-save-note" data-f="short"></span>.
   </div>
 
+  </div>
+
+  <div class="pane" id="p-log">
+  <p class="desc">살 때 한 줄, 팔 때 가격 하나만 적으면 <b>내 진짜 승률·손익비</b>가 쌓입니다. 금액·수량은 적지 않습니다. <span class="info-btn" onclick="toggleInfo('tjInfo')">i</span></p>
+  <div class="info-box" id="tjInfo"><b>쓰는 법</b> — ① 위에 매수가·손절가·목표가를 넣고 종목명과 산 이유만 골라 「산 것 적기」 ② 팔면 그 줄의 「팔았음」을 눌러 판 가격을 넣기. 끝난 매매가 쌓이면 승률이 나오고, 「승률 칸에 넣기」로 기대값·켈리 계산에 바로 씁니다.<br>
+    · 수익률은 (판 가격 − 산 가격) ÷ 산 가격 — 수수료·세금 빼기 전. 나눠 샀으면 평균 단가를 적으면 됨<br>
+    · R = 손절폭의 몇 배를 벌었나(손절가를 적은 줄만). −1R보다 더 나쁘면 손절이 늦은 것<br>
+    · 끝난 매매 20건 아래면 승률이 우연에 크게 흔들립니다<br>
+    · 저장: 로그인한 관리자만 보는 서버(다른 기기에서도 보임). 오른쪽 아래 저장 버튼과는 따로, 적는 즉시 저장</div>
+  <div class="tj-msg" id="tjMsg">불러오는 중…</div>
+  <div class="panel" id="tjForm">
+    <div class="section-label" id="tjFormT">✏️ 산 것 적기</div>
+    <div class="two">
+      <div class="input-row"><label>종목명</label><input type="text" id="tjName" maxlength="30" placeholder="예: 현대건설"></div>
+      <div class="input-row"><label>산 이유</label><select id="tjWhy"><option>실적·가치</option><option>수급</option><option>차트</option><option>공포 매수</option><option>뉴스·테마</option><option>기타</option></select></div>
+      <div class="input-row"><label>산 날</label><input type="date" id="tjBuyD"></div>
+      <div class="input-row"><label>한 줄 메모 <span class="stat-sub">안 적어도 됨</span></label><input type="text" id="tjMemo" maxlength="100"></div>
+    </div>
+    <div class="tj-line" id="tjPrice"></div>
+    <div class="btn-row"><button class="btn btn-blue" id="tjAdd">산 것 적기</button></div>
+  </div>
+  <div class="stat-grid" id="tjStat"></div>
+  <div class="panel" id="tjByWhy" style="display:none"></div>
+  <div class="panel"><div class="section-label">📋 기록 <span class="stat-sub" id="tjCnt"></span></div>
+    <div class="tj-scroll"><table class="breakdown tj-t" id="tjT"></table></div>
+    <div class="btn-row"><button class="btn" id="tjCsv">표 복사 (엑셀용)</button></div>
+  </div>
   </div>
 
   <footer>© 스윙파머</footer>
@@ -538,10 +585,11 @@ function calculate(){
 }
 function showPane(p){
   document.querySelectorAll('.tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.p === p));
-  ['size', 'rr', 'check'].forEach(x => $('p-' + x).classList.toggle('active', x === p));
+  if (p === 'log' && window.tjOpen) window.tjOpen();
+  ['size', 'rr', 'check', 'log'].forEach(x => $('p-' + x).classList.toggle('active', x === p));
 }
 document.querySelectorAll('.tabs .tab').forEach(b => b.addEventListener('click', () => { showPane(b.dataset.p); history.replaceState(null, '', b.dataset.p === 'size' ? location.pathname : '#' + b.dataset.p); }));
-function fromHash(){ const h = location.hash.slice(1); if (h === 'rr' || h === 'check') showPane(h); }
+function fromHash(){ const h = location.hash.slice(1); if (h === 'rr' || h === 'check' || h === 'log') showPane(h); }
 window.addEventListener('hashchange', fromHash); fromHash();
 document.querySelectorAll('.wrap input[type=number], .wrap .sf-won-num').forEach(el => el.addEventListener('input', calculate));
 calculate();
@@ -559,6 +607,92 @@ window.slSetState = function(d){
 function save0(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify({ items, stockName })); }catch(e){} }
 const DEF = {}; F.forEach(k => { DEF[k] = $(k).defaultValue; });
 window.slReset = function(){ F.forEach(k => { $(k).value = DEF[k]; }); chkReset(); calculate(); };   // 저장 관리 창 [↺ 화면 처음으로] — 추가한 체크 항목은 남김
+</script>
+<script>
+// ── (176) 📒 복기 — 매매 기록. 저장: /api/settings/trade_journal (관리자만, 금액·수량 없음). 못 읽은 상태에선 저장 안 함(169 규칙)
+//   저장할 때마다 서버의 최신 목록을 다시 읽어 한 줄만 바꿈 → PC·폰에서 번갈아 적어도 서로 안 지움
+(function(){
+  const URL_ = 'https://swingfarmer.duckdns.org/api/settings/trade_journal';
+  let L = null, opened = false, busy = false;
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  const num = id => parseFloat($(id).value) || 0;
+  const msg = (t, bad) => { $('tjMsg').textContent = t; $('tjMsg').className = 'tj-msg' + (bad ? ' bad' : ''); $('tjMsg').style.display = t ? '' : 'none'; };
+  async function token(){
+    for (let n = 0; n < 20; n++){ const a = window._sfAuth; if (a){ if (a.authStateReady) await a.authStateReady(); if (a.currentUser) return a.currentUser.getIdToken(); } await new Promise(r => setTimeout(r, 500)); }
+    throw new Error('로그인 필요');
+  }
+  async function read(){
+    const r = await fetch(URL_, { cache:'no-store', headers:{ Authorization:'Bearer ' + await token() } });
+    if (!r.ok) throw new Error('서버 응답 ' + r.status);
+    const v = (await r.json()).value; if (v == null) return [];
+    const d = JSON.parse(v); if (!d || !Array.isArray(d.list)) throw new Error('기록 형식이 다름'); return d.list;
+  }
+  async function change(fn){   // 최신 목록을 읽어 fn으로 고친 뒤 저장
+    if (busy) return false; busy = true; msg('저장 중…');
+    try{
+      const list = await read(); fn(list);
+      const r = await fetch(URL_, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + await token() }, body:JSON.stringify({ value:JSON.stringify({ v:1, list }) }) });
+      if (!r.ok) throw new Error('서버 응답 ' + r.status);
+      L = list; msg(''); draw(); return true;
+    }catch(e){ msg('⚠️ 저장 못 함 (' + e.message + ') — 적은 것은 그대로 있으니 다시 눌러 주세요', true); return false; }
+    finally{ busy = false; }
+  }
+  const ret = x => x.sp ? (x.sp / x.bp - 1) * 100 : null;
+  const rOf = x => x.sp && x.st && x.st < x.bp ? (x.sp - x.bp) / (x.bp - x.st) : null;
+  const days = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+  const avg = a => a.length ? a.reduce((p, c) => p + c, 0) / a.length : null;
+  function stat(a){
+    const r = a.map(ret), w = r.filter(v => v > 0), l = r.filter(v => v <= 0), aw = avg(w), al = avg(l);
+    return { n:r.length, win:r.length ? w.length / r.length * 100 : null, aw, al, pl:aw != null && al != null && al < 0 ? aw / -al : null, ev:avg(r) };
+  }
+  window.tjStat = stat;
+  const cls = v => v > 0 ? 'plus' : v < 0 ? 'minus' : '';
+  const pc = (v, d) => v == null ? '-' : `<span class="${cls(v)}">${sfPct(v, d == null ? 1 : d, true)}</span>`;
+  function priceLine(){
+    const b = num('entry'), s = num('stop'), t = num('target');
+    $('tjPrice').innerHTML = `위에 넣은 값으로 적음 — 매수가 <b>${fmt(b)}</b> · 손절가 <b>${s ? fmt(s) : '없음'}</b> · 목표가 <b>${t ? fmt(t) : '없음'}</b> <span class="stat-sub">(다르면 맨 위 칸을 고치세요)</span>`;
+  }
+  function draw(){
+    if (!L) return;
+    const done = L.filter(x => x.sp), S = stat(done), few = S.n < 20;
+    $('tjCnt').textContent = `들고 있는 것 ${L.length - done.length} · 끝난 것 ${done.length}`;
+    const card = (a, b, c) => `<div class="stat-card"><div class="sc-label">${a}</div><div class="sc-val">${b}</div><div class="sc-sub">${c}</div></div>`;
+    $('tjStat').innerHTML = S.n ? card('승률', sfPct(S.win, 0), `${done.length}건 중 ${done.filter(x => ret(x) > 0).length}번 이김${few ? ' · ⚠ 표본 적음' : ''}`)
+      + card('손익비 (평균)', S.pl ? '1 : ' + S.pl.toFixed(2) : '-', `이길 때 ${pc(S.aw)} / 질 때 ${pc(S.al)}`)
+      + card('한 번에 평균', pc(S.ev, 2), '수수료·세금 빼기 전')
+      + card('승률 칸에 넣기', `<button class="btn btn-blue" id="tjUse">${sfPct(S.win, 0)} 쓰기</button>`, '⚖️ 손익비·기대값 계산에 씀') : '';
+    if (S.n) $('tjUse').onclick = () => { $('winRate').value = Math.round(S.win); calculate(); showPane('rr'); history.replaceState(null, '', '#rr'); };
+    const g = {}; done.forEach(x => (g[x.why] = g[x.why] || []).push(x));
+    $('tjByWhy').style.display = Object.keys(g).length > 1 ? '' : 'none';
+    $('tjByWhy').innerHTML = '<div class="section-label">🔍 산 이유별</div><table class="breakdown"><tbody>' + Object.keys(g).map(k => { const q = stat(g[k]); return `<tr><td>${esc(k)} <span class="stat-sub">${q.n}건${q.n < 10 ? ' ⚠' : ''}</span></td><td class="num">승률 ${sfPct(q.win, 0)} · 평균 ${pc(q.ev)}</td></tr>`; }).join('') + '</tbody></table>';
+    const R = L.slice().sort((a, b) => (!!a.sp - !!b.sp) || (b.sd || b.bd).localeCompare(a.sd || a.bd));
+    $('tjT').innerHTML = R.length ? '<thead><tr><th>종목</th><th>산 날 · 가격</th><th>판 날 · 가격</th><th>결과</th><th></th></tr></thead><tbody>' + R.map(x => { const r = rOf(x);
+      return `<tr><td><b>${esc(x.n)}</b><br><small>${esc(x.why)}${x.m ? ' · ' + esc(x.m) : ''}</small></td><td>${x.bd.slice(2)}<br>${fmt(x.bp)}</td><td>${x.sp ? x.sd.slice(2) + '<br>' + fmt(x.sp) : `<button class="btn tj-s" data-sell="${x.id}">팔았음</button>`}</td><td>${x.sp ? `<b>${pc(ret(x))}</b><br><small>${days(x.bd, x.sd)}일${r == null ? '' : ' · ' + r.toFixed(1) + 'R'}${r != null && r < -1.1 ? ' ⚠손절 늦음' : ''}</small>` : `<small>${x.st ? '손절 ' + fmt(x.st) : ''}${x.tg ? '<br>목표 ' + fmt(x.tg) : ''}</small>`}</td><td><button class="tj-x" data-del="${x.id}" title="지우기">✕</button></td></tr>`; }).join('') + '</tbody>'
+      : '<tbody><tr><td>아직 적은 것이 없습니다.</td></tr></tbody>';
+  }
+  async function loadL(){ msg('불러오는 중…'); try{ L = await read(); msg(''); draw(); }catch(e){ L = null; opened = false; msg('⚠️ 기록을 못 불러옴 (' + e.message + ') — 탭을 다시 누르면 다시 읽음', true); } }
+  window.tjOpen = function(){ priceLine(); if (!$('tjBuyD').value) $('tjBuyD').value = sfDate(); if (!$('tjName').value) $('tjName').value = $('stockName').value; if (!opened){ opened = true; loadL(); } };
+  ['entry', 'stop', 'target'].forEach(k => $(k).addEventListener('input', priceLine));
+  $('tjAdd').onclick = async () => {
+    const n = $('tjName').value.trim(), bp = num('entry'), st = num('stop'), tg = num('target'), bd = $('tjBuyD').value;
+    if (!n || !bp || !bd) return msg('종목명·매수가·산 날을 넣어 주세요', true);
+    if (!L) return msg('⚠️ 기록을 못 불러온 상태라 저장하지 않음 — 탭을 다시 눌러 주세요', true);
+    const x = { id:Date.now().toString(36), n, why:$('tjWhy').value, m:$('tjMemo').value.trim(), bd, bp }; if (st) x.st = st; if (tg) x.tg = tg;
+    if (await change(l => l.push(x))){ $('tjName').value = ''; $('tjMemo').value = ''; }
+  };
+  $('tjT').onclick = async e => {
+    const s = e.target.dataset.sell, d = e.target.dataset.del; if (!s && !d) return;
+    const x = L.find(y => y.id === (s || d)); if (!x) return;
+    if (d){ if (confirm(`「${x.n}」 기록을 지울까요?`)) change(l => { const i = l.findIndex(y => y.id === d); if (i >= 0) l.splice(i, 1); }); return; }
+    const sp = parseFloat(String(prompt(`${x.n} — 판 가격 (산 가격 ${fmt(x.bp)})`) || '').replace(/,/g, '')); if (!(sp > 0)) return;
+    const sd = (prompt('판 날', sfDate()) || '').trim(); if (!/^\d{4}-\d{2}-\d{2}$/.test(sd) || sd < x.bd) return msg('판 날은 2026-12-23 모양으로, 산 날과 같거나 뒤여야 합니다', true);
+    change(l => { const y = l.find(z => z.id === s); if (y){ y.sp = sp; y.sd = sd; } });
+  };
+  $('tjCsv').onclick = async () => { if (!L) return;
+    const t = [['종목','이유','산 날','산 가격','손절가','목표가','판 날','판 가격','수익률%','R','메모']].concat(L.map(x => [x.n, x.why, x.bd, x.bp, x.st || '', x.tg || '', x.sd || '', x.sp || '', x.sp ? ret(x).toFixed(2) : '', rOf(x) == null ? '' : rOf(x).toFixed(2), x.m])).map(r => r.join('\t')).join('\n');
+    try{ await navigator.clipboard.writeText(t); msg('복사함 — 엑셀에 붙여 넣으면 칸이 나뉨'); }catch(e){ msg('복사 못 함', true); } };
+  if ($('p-log').classList.contains('active')) window.tjOpen();   // #log로 바로 들어온 경우
+})();
 </script>
 <script src="/sf-slots.js?v=10"></script>
 </body>

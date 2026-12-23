@@ -180,6 +180,15 @@ body:not(.sf-dark) .badge-danger{background:rgba(220,38,38,.12);color:#dc2626}
   .d-card .lbl, .s-card .lbl, .flow-table th { font-size: 10px; }
   canvas { touch-action: pan-y !important; }   /* 그래프 위에서도 위아래로 화면이 내려가게 */
 }
+/* (176) 실시간 위젯 탭 — 옛 /market/ */
+.lw-sec{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px}
+.lw-sec h3{margin:0 0 8px;font-size:13px}.lw-sec h3 span{font-size:11px;color:var(--text-dim);font-weight:400;margin-left:6px}
+.lw-box{border-radius:8px;overflow:hidden;min-height:46px}
+.lw-links{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px}
+.lw-links a{display:block;padding:8px 10px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:inherit}
+.lw-links a:hover{border-color:var(--accent)}
+.lw-links b{display:block;font-size:12px}.lw-links small{font-size:10.5px;color:var(--text-dim)}
+.lw-box+.lw-links{margin-top:8px}
 </style>
 </head>
 <body>
@@ -202,6 +211,7 @@ body:not(.sf-dark) .badge-danger{background:rgba(220,38,38,.12);color:#dc2626}
     <button class="chart-tab" data-tab="bod">🇺🇸 S&amp;P 500</button>
     <button class="chart-tab" data-tab="putcall">⚖️ 풋콜레이쇼</button>
     <button class="chart-tab" data-tab="qcandle">🕯 분기봉</button>
+    <button class="chart-tab" data-tab="live">🌐 실시간 위젯</button>
   </div>
   <div class="tab-pane active ind-pane" id="tab-indicators"><div id="indContent"><div class="loading">데이터 로딩 중...</div></div></div>
   <div class="tab-pane" id="tab-oil"><div id="oilSec"><div class="section-title">⛽ 국제유가 · 석유제품 <span style="font-size:11px;color:var(--text-dim);font-weight:400">오피넷 · $/bbl</span><span class="oil-date" id="oilDate"></span></div>
@@ -209,6 +219,7 @@ body:not(.sf-dark) .badge-danger{background:rgba(220,38,38,.12);color:#dc2626}
   <div class="tab-pane" id="tab-vasily"><div id="vasilyContent"><div style="text-align:center;padding:30px;color:var(--text-dim);font-size:12px;">데이터 로딩중…</div></div></div>
   <div class="tab-pane" id="tab-bod"><div id="bodContent"><div style="text-align:center;padding:30px;color:var(--text-dim);font-size:12px;">데이터 로딩중…</div></div></div>
   <div class="tab-pane" id="tab-qcandle"><div id="qcContent"><div style="text-align:center;padding:30px;color:var(--text-dim);font-size:12px;">데이터 로딩중…</div></div></div>
+  <div class="tab-pane" id="tab-live"><div id="liveContent"></div></div>
   <div class="tab-pane" id="tab-putcall"><div id="putcallContent"><div style="text-align:center;padding:30px;color:var(--text-dim);font-size:12px;">데이터 로딩중…</div></div></div>
 
   <!-- 사용설명서 -->
@@ -224,7 +235,10 @@ body:not(.sf-dark) .badge-danger{background:rgba(220,38,38,.12);color:#dc2626}
       <p>코스피·코스닥 / 미국 3대 지수 / 미국 금리(13주·5·10·30년) / 환율 / VIX / WTI·금 히스토리 그래프 + 장단기 금리 스프레드(10년 − 13주, 마이너스면 역전). 아래에 GPU 임대료 외부 링크·주요 뉴스.</p>
       <h4>⛽ 국제유가 탭 🔒</h4>
       <p>오피넷 두바이·브렌트·WTI·항공유(싱가포르 등유)·스프레드(항공유 − 두바이)·휘발유·경유·나프타. 카드(전날 대비) + 추이 그래프(3개월·1년·3년) + 일별·월평균·분기평균 표. 오피넷 약관 때문에 관리자 로그인일 때만 보임.</p>
-      <p>주소 끝에 <code>#oil</code> · <code>#vasily</code> · <code>#bod</code> · <code>#putcall</code> · <code>#qcandle</code>을 붙이면 그 탭이 바로 열림.</p>
+      <p>주소 끝에 <code>#oil</code> · <code>#vasily</code> · <code>#bod</code> · <code>#putcall</code> · <code>#qcandle</code> · <code>#live</code>를 붙이면 그 탭이 바로 열림.</p>
+
+      <h4>🌐 실시간 위젯 탭</h4>
+      <p>옛 「실시간 시장 대시보드」(/market/)를 옮긴 것(176). 트레이딩뷰 무료 위젯(미국 지수·환율·원자재·M7·코인) + 위젯이 안 되는 것(코스피·코스닥·국채·구리·두바이유·야간선물) 바로가기 링크. 이 탭을 처음 열 때만 위젯을 불러옴.</p>
 
       <h4>🔴 바실리 탭 — 외국인 수급 역발상 시그널</h4>
       <p><strong>개념:</strong> 외국인이 극단적으로 팔 때(투매) 오히려 매수 기회, 극단적으로 살 때 과열 경계. 군중 심리의 반대편에 서는 역발상(Contrarian) 전략.</p>
@@ -270,6 +284,40 @@ body:not(.sf-dark) .badge-danger{background:rgba(220,38,38,.12);color:#dc2626}
   <div class="note">데이터 자동 수집 · 투자 판단의 참고 자료이며 매매 추천이 아닙니다</div>
 </div>
 
+<script>
+// ═══ (176) 옛 /market/(실시간 시장 대시보드)에서 옮김 — 🌐 실시간 위젯 탭. 처음 열 때 한 번만 트레이딩뷰를 불러옴 ═══
+(function(){
+var INV='https://kr.investing.com/', NV='https://finance.naver.com/', done=false;
+var tape=function(list){return {src:'ticker-tape',cfg:{symbols:list.map(function(x){return {description:x[0],proName:x[1]};}),showSymbolLogo:true,isTransparent:false,displayMode:'regular',colorTheme:'dark',locale:'kr'}};};
+var SEC=[
+ {t:'🌙 코스피200 야간선물',s:'18:00~익일 05:00 · 위젯이 안 되는 자료라 바깥 사이트로',l:[['🌐 롱앤숏','야간선물 전용 대시보드','https://longnshort.kr/']]},
+ {t:'🌐 글로벌 종합',s:'위쪽 이름을 누르면 그 차트로 바뀜',h:400,w:{src:'symbol-overview',cfg:{symbols:[['다우','FOREXCOM:DJI|1D'],['S&P 500','FOREXCOM:SPXUSD|1D'],['나스닥','FOREXCOM:NSXUSD|1D'],['니케이225','FOREXCOM:JPXJPY|1D'],['VIX','CAPITALCOM:VIX|1D'],['비트코인','BINANCE:BTCUSDT|1D'],['금(골드)','TVC:GOLD|1D'],['WTI 원유','TVC:USOIL|1D'],['달러인덱스','CAPITALCOM:DXY|1D']],chartOnly:false,width:'100%',height:400,locale:'kr',colorTheme:'dark',autosize:true,showVolume:false,showMA:false,hideDateRanges:false,scalePosition:'right',scaleMode:'Normal',fontFamily:'-apple-system, sans-serif',fontSize:'10',lineWidth:2,lineType:0,dateRanges:['1d|5','1m|30','3m|60','12m|1D']}}},
+ {t:'🇰🇷 지수',s:'위젯이 안 되는 지수',l:[['🇰🇷 코스피','인베스팅닷컴',INV+'indices/kospi'],['🇰🇷 코스닥','인베스팅닷컴',INV+'indices/kosdaq'],['🇺🇸 나스닥 100','인베스팅닷컴',INV+'indices/nq-100'],['📊 한국 지수 종합','네이버금융',NV+'sise/']]},
+ {t:'💱 환율',w:tape([['원/달러','FX_IDC:USDKRW'],['원/엔(100)','FX_IDC:JPYKRW'],['원/위안','FX_IDC:CNYKRW'],['달러 인덱스','CAPITALCOM:DXY'],['유로/달러','FX_IDC:EURUSD']])},
+ {t:'🛢️ 원자재',w:tape([['WTI 원유','TVC:USOIL'],['브렌트유','TVC:UKOIL'],['금','TVC:GOLD'],['은','TVC:SILVER']]),l:[['🥉 구리(전기동)','인베스팅닷컴',INV+'commodities/copper'],['🛢️ 두바이유 (Platts)','인베스팅닷컴','https://www.investing.com/commodities/dubai-crude-oil-platts-futures']]},
+ {t:'🇺🇸 미국 주식 M7',w:tape([['애플','NASDAQ:AAPL'],['마이크로소프트','NASDAQ:MSFT'],['알파벳(구글)','NASDAQ:GOOGL'],['아마존','NASDAQ:AMZN'],['엔비디아','NASDAQ:NVDA'],['메타','NASDAQ:META'],['테슬라','NASDAQ:TSLA']])},
+ {t:'🪙 코인',w:tape([['비트코인','BINANCE:BTCUSDT'],['이더리움','BINANCE:ETHUSDT'],['솔라나','BINANCE:SOLUSDT']])},
+ {t:'📊 국채 금리',s:'인베스팅닷컴',l:[['🇺🇸 미국 10년','기준 장기 금리',INV+'rates-bonds/u.s.-10-year-bond-yield'],['🇺🇸 미국 30년','초장기 금리',INV+'rates-bonds/u.s.-30-year-bond-yield'],['🇰🇷 한국 10년','장기 금리',INV+'rates-bonds/south-korea-10-year-bond-yield'],['🇰🇷 한국 30년','초장기 금리',INV+'rates-bonds/south-korea-30-year-bond-yield'],['🌐 세계 국채 종합','전 세계 금리',INV+'rates-bonds/world-government-bonds']]},
+ {t:'🇰🇷 한국 주식',s:'네이버',l:[['📱 삼성전자','005930',NV+'item/main.naver?code=005930'],['💾 SK하이닉스','000660',NV+'item/main.naver?code=000660'],['🚗 현대차','005380',NV+'item/main.naver?code=005380'],['📱 네이버증권 모바일','시세·뉴스','https://m.stock.naver.com/']]}
+];
+window.loadLiveW=function(){
+  if(done) return; done=true;
+  var el=document.getElementById('liveContent');
+  el.innerHTML=SEC.map(function(x,i){
+    return '<div class="lw-sec"><h3>'+x.t+(x.s?'<span>'+x.s+'</span>':'')+'</h3>'
+      +(x.w?'<div class="lw-box" id="lw'+i+'"'+(x.h?' style="height:'+x.h+'px"':'')+'></div>':'')
+      +(x.l?'<div class="lw-links">'+x.l.map(function(a){return '<a href="'+a[2]+'" target="_blank" rel="noopener"><b>'+a[0]+'</b><small>'+a[1]+' ↗</small></a>';}).join('')+'</div>':'')+'</div>';
+  }).join('')+'<div style="font-size:11px;color:var(--text-dim);line-height:1.6">위젯: TradingView(참고용, 시세가 조금 늦을 수 있음) · 링크: Investing.com · 네이버. 정확한 실시간 시세는 증권사 화면에서.</div>';
+  SEC.forEach(function(x,i){ if(!x.w) return;
+    var c=document.createElement('div'); c.className='tradingview-widget-container'; if(x.h) c.style.height='100%';
+    c.innerHTML='<div class="tradingview-widget-container__widget"></div>';
+    var s=document.createElement('script'); s.async=true; s.src='https://s3.tradingview.com/external-embedding/embed-widget-'+x.w.src+'.js'; x.w.cfg.colorTheme=document.body.classList.contains('sf-dark')?'dark':'light'; s.textContent=JSON.stringify(x.w.cfg);
+    s.onerror=function(){ c.innerHTML='<div style="padding:14px;font-size:12px;color:var(--text-dim)">위젯을 못 불러옴 — 새로고침하면 다시 시도</div>'; };
+    c.appendChild(s); document.getElementById('lw'+i).appendChild(c);
+  });
+};
+})();
+</script>
 <script>
 const DATA_BASE='../data';
 const fmt=(v,dec=2)=>sfNum(v,dec,'—');
@@ -382,7 +430,7 @@ function renderPC(data,el){const rows=data.history||[];if(!rows.length){el.inner
 // (129) 주소 #탭으로 들어오면 그 탭을 열고 탭 줄까지 내려 줌(위쪽 종합 진단에 가려 다른 페이지처럼 보이던 것) + 같은 페이지에서 #만 바뀌어도 동작(114 규칙)
 function openHash(){const h=location.hash.slice(1);if(!h||!document.querySelector('#tabBar .chart-tab[data-tab="'+h+'"]'))return;if(h!=='indicators')showTab(h);var last=-1,n=0,go=function(){if(last>=0&&Math.abs(scrollY-last)>5)return;var t=document.getElementById('tabBar');window.scrollTo(0,Math.max(0,t.getBoundingClientRect().top+scrollY-64));last=scrollY;if(++n<20)setTimeout(go,300);};setTimeout(go,80);}  /* 위 진단 카드·탭 내용이 늦게 그려져 탭 줄 자리가 바뀌므로 6초 동안 0.3초마다 다시 맞춤 — 사용자가 직접 스크롤하면 바로 멈춤. 64 = 위 고정 머리줄 */
 window.addEventListener('hashchange',openHash);
-function showTab(t){const b=document.querySelector('#tabBar .chart-tab[data-tab="'+t+'"]');if(!b)return;document.querySelectorAll('#tabBar .chart-tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.tab-pane').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById('tab-'+t).classList.add('active');if(t==='vasily')loadVasily();if(t==='bod')loadBOD();if(t==='putcall')loadPutCall();if(t==='qcandle')window.loadQC();if(t==='oil')window.initOil();}
+function showTab(t){const b=document.querySelector('#tabBar .chart-tab[data-tab="'+t+'"]');if(!b)return;document.querySelectorAll('#tabBar .chart-tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.tab-pane').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById('tab-'+t).classList.add('active');if(t==='vasily')loadVasily();if(t==='bod')loadBOD();if(t==='putcall')loadPutCall();if(t==='qcandle')window.loadQC();if(t==='oil')window.initOil();if(t==='live')window.loadLiveW();}
 document.getElementById('tabBar').addEventListener('click',e=>{const b=e.target.closest('.chart-tab');if(!b)return;showTab(b.dataset.tab);try{history.replaceState(null,'',b.dataset.tab==='indicators'?location.pathname:'#'+b.dataset.tab);}catch(_){}});
 document.getElementById('guideToggle').addEventListener('click',()=>{const b=document.getElementById('guideBody');b.classList.toggle('open');document.getElementById('guideToggle').textContent=b.classList.contains('open')?'📖 사용설명서 (클릭하여 접기)':'📖 사용설명서 (클릭하여 펼치기)';});
 

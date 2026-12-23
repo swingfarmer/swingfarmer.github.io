@@ -102,6 +102,10 @@ if time.strftime('%Y-%m-%d') >= '2026-12-23':
 if time.strftime('%Y-%m-%d') >= '2026-12-23':
     TARGETS.append(("~/sf-private/data/ma_signal/daily.json", "이평선 시그널 잠정판(sf-private)", "weekday", 1))
 
+# (176) 공포(VIX)·200일선 신호 알림 — 평일 10:25·18:56마다 다시 씀(평소 조용). 첫 자동 실행 12/24부터 봄
+if time.strftime('%Y-%m-%d') >= '2026-12-24':
+    TARGETS.append(("~/sf_state/fear_signal.json", "공포·200일선 신호 알림", "weekday", 0))
+
 # (175) 지난해 실거래 다시 받기 — 매월 2일 01:30, 다 성공했을 때만 파일을 새로 씀. 첫 실행 2027-01-02
 if time.strftime('%Y-%m-%d') >= '2027-01-02':
     TARGETS.append(("~/sf_state/re_lastyear.json", "지난해 실거래 다시 받기", "monthly", 35))
