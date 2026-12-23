@@ -293,10 +293,12 @@ function isNew(s){if(!s)return false;return(Date.now()-new Date(s.replace(' ','T
 function catName(id){var c=categories.find(function(x){return String(x.id)===String(id);});return c?c.name:'';}
 
 function apiFetch(url,opts){return sfApiFetch(url,opts);}
+// (181) 읽기(GET)도 관리자 토큰 필요(141에서 잠금) — 로그인 확인될 때까지 기다렸다가 토큰을 붙여 요청
+function authGet(url){return new Promise(function(ok){(function w(){typeof _sfFirebaseReady==='undefined'?setTimeout(w,50):ok();})();}).then(function(){return _sfFirebaseReady.promise;}).then(function(a){return new Promise(function(res){if(a.currentUser)return res(a.currentUser);var un=a.onAuthStateChanged(function(u){if(u){un();res(u);}});});}).then(function(u){return u.getIdToken();}).then(function(t){return fetch(url,{headers:{Authorization:'Bearer '+t}});});}
 
 // ── 카테고리 ──
 function loadCategories(){
-  return fetch(API+'/categories').then(function(r){return r.json();}).then(function(data){
+  return authGet(API+'/categories').then(function(r){return r.json();}).then(function(data){
     categories=data; renderFilterTabs(); renderCategorySelect(); renderCatList();
   }).catch(function(){categories=[];renderFilterTabs();renderCategorySelect();});
 }
@@ -343,7 +345,7 @@ function loadPosts(){
   if(currentFilter)q+='&category='+currentFilter;
   if(searchQuery)q+='&q='+encodeURIComponent(searchQuery);
   $('postArea').innerHTML='<div class="loading">불러오는 중...</div>';$('pager').style.display='none';$('cntInfo').textContent='';
-  fetch(API+'/posts'+q).then(function(r){return r.json();}).then(function(d){
+  authGet(API+'/posts'+q).then(function(r){return r.json();}).then(function(d){
     totalPages=d.pages||1;$('cntInfo').textContent='총 '+(d.total||0)+'건';renderTable(d.data||[],d.total||0);renderPager();
   }).catch(function(e){$('postArea').innerHTML='<div class="empty">불러오기 실패: '+esc(e.message)+'</div>';});
 }
@@ -378,7 +380,7 @@ $('pager').addEventListener('click',function(e){var b=e.target.closest('button[d
 
 // ── 글 상세 ──
 function openPost(id){
-  fetch(API+'/posts/'+id).then(function(r){return r.json();}).then(function(p){if(p.error){alert(p.error);return;}renderView(p);$('viewModal').classList.add('active');document.body.style.overflow='hidden';}).catch(function(e){alert('오류: '+e.message);});
+  authGet(API+'/posts/'+id).then(function(r){return r.json();}).then(function(p){if(p.error){alert(p.error);return;}renderView(p);$('viewModal').classList.add('active');document.body.style.overflow='hidden';}).catch(function(e){alert('오류: '+e.message);});
 }
 function closeView(){$('viewModal').classList.remove('active');document.body.style.overflow='';}
 function renderView(p){
@@ -475,7 +477,7 @@ $('wSubmit').addEventListener('click',function(){
 });
 
 function editPost(id){
-  fetch(API+'/posts/'+id).then(function(r){return r.json();}).then(function(p){
+  authGet(API+'/posts/'+id).then(function(r){return r.json();}).then(function(p){
     if(p.error){alert(p.error);return;}
     editingId=id;$('wTitle').textContent='글 수정';
     $('fCategory').value=p.category||'';$('fTitle').value=p.title||'';$('fAuthor').value=p.author||'';

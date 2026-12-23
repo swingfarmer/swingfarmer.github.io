@@ -249,11 +249,11 @@ function isNew(s){if(!s)return false;return(Date.now()-new Date(s.replace(' ','T
 function catName(id){var c=categories.find(function(x){return String(x.id)===String(id);});return c?c.name:'';}
 function apiFetch(url,opts){return sfApiFetch(url,opts);}
 // (109) 메모 읽기(GET)도 관리자 토큰 필요 — 로그인 확인될 때까지 기다렸다가 토큰을 붙여 요청
-function authGet(url){return _sfFirebaseReady.promise.then(function(a){return new Promise(function(res){if(a.currentUser)return res(a.currentUser);var un=a.onAuthStateChanged(function(u){if(u){un();res(u);}});});}).then(function(u){return u.getIdToken();}).then(function(t){return fetch(url,{headers:{Authorization:'Bearer '+t}});});}
+function authGet(url){return new Promise(function(ok){(function w(){typeof _sfFirebaseReady==='undefined'?setTimeout(w,50):ok();})();}).then(function(){return _sfFirebaseReady.promise;}).then(function(a){return new Promise(function(res){if(a.currentUser)return res(a.currentUser);var un=a.onAuthStateChanged(function(u){if(u){un();res(u);}});});}).then(function(u){return u.getIdToken();}).then(function(t){return fetch(url,{headers:{Authorization:'Bearer '+t}});});}
 
 // ── 카테고리 ──
 function loadCategories(){
-  return fetch(API+'/note-categories').then(function(r){return r.json();}).then(function(data){
+  return authGet(API+'/note-categories').then(function(r){return r.json();}).then(function(data){
     categories=data;renderFilterTabs();renderCategorySelects();renderCatList();
   }).catch(function(){categories=[];renderFilterTabs();renderCategorySelects();});
 }

@@ -219,7 +219,9 @@ const fmt = n => sfNum(n);
 // 수량 한글 (일만주·이천주·이백주, 십·백·천 앞 '일' 생략)
 function qtyToKorean(n){
   n=Math.round(Math.abs(n)); if(n===0)return '';
-  const units=[[1e8,'억'],[1e4,'만'],[1e3,'천'],[1e2,'백'],[10,'십']];
+  if(n>=1e4){ const e=Math.floor(n/1e8), m=Math.floor(n%1e8/1e4), r=n%1e4, k=x=>x?qtyToKorean(x).slice(0,-1):'';   // (181) 10만 주부터 「undefined만」이던 것 — 억·만 앞 숫자도 네 자리씩
+    return (e?k(e)+'억':'')+(m?(m===1&&!e?'일':k(m))+'만':'')+k(r)+'주'; }
+  const units=[[1e3,'천'],[1e2,'백'],[10,'십']];
   const dig=['','일','이','삼','사','오','육','칠','팔','구'];
   let s='', rem=n;
   for(const [u,nm] of units){
