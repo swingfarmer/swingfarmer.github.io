@@ -370,6 +370,21 @@ def fetch_buyback_qty(corp_code, year, reprt_code):
     return tuple(tot if found else det)
 
 
+def mark_old_buyback(stocks, year, flow_dir=os.path.expanduser('~/sf-private/data/flow')):
+    """(178) 산 수량이 소각 수량보다 많아도, 소각 단가가 그해 최저 종가의 70% 아래면 예전에 산 주식을 태운 것 → buyback_cancel_old=True.
+    (유한양행 2025: 주당 34,202원 vs 그해 최저 101,100원). 주가 파일이 없으면 표시 안 함"""
+    out = []
+    for s in stocks:
+        s.pop('buyback_cancel_old', None)
+        amt, c, a = s.get('buyback_cancel_amt'), s.get('buyback_cancel_all'), s.get('buyback_acq_all')
+        f = os.path.join(flow_dir, s['code'] + '.csv')
+        if not (amt and c and a and a >= c) or s.get('currency', 'KRW') != 'KRW' or not os.path.exists(f): continue
+        with open(f, encoding='utf-8-sig') as fp:
+            low = [float(r['종가']) for r in csv.DictReader(fp) if r['일자'][:4] == str(year) and r['종가']]
+        if low and amt * 1e8 / c < min(low) * 0.7: s['buyback_cancel_old'] = True; out.append(s['name'])
+    print(f'   예전에 산 자사주를 소각한 것으로 봄: {", ".join(out) or "없음"}')
+
+
 def cancel_only(year):
     """(178) 이미 있는 연간 파일에 buyback_cancel_amt·buyback_cancel_all·buyback_acq_all만 더함. 다른 칸은 그대로"""
     f = os.path.join(DATA_DIR, f'{year}-annual.json')
@@ -386,6 +401,7 @@ def cancel_only(year):
         elif c: miss += 1; print(f'  ⚠ {s["name"]} 소각 {c:,}주인데 금액 못 찾음')
         if i % 50 == 0: print(f'  … {i}/{len(d["stocks"])}')
     if bad > len(d['stocks']) * 0.2: print(f'❌ 실패 {bad}종목 — 저장 안 함'); sys.exit(1)
+    mark_old_buyback(d['stocks'], year)
     d['cancel_updated'] = date.today().isoformat()
     with open(f + '.tmp', 'w', encoding='utf-8') as fp: json.dump(d, fp, ensure_ascii=False, indent=2)
     os.replace(f + '.tmp', f)
@@ -609,6 +625,8 @@ def main():
     if period in PREV_Q and not prev_q_data:
         print(f'⚠️ 직전 분기 파일 {year}-{PREV_Q[period]} 없음 — 분기 D&A·EBITDA 비움')
     results = quarterize_da(results, prev_q_data, period)
+
+    if period == 'annual': mark_old_buyback(results, year)   # (178)
 
     # 저장
     output = {
