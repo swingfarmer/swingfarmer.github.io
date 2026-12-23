@@ -130,13 +130,13 @@ body.sf-dark .S,body.sf-dark .up{color:#f87171}body.sf-dark .J,body.sf-dark .dn{
    건수 아끼기: 켠 지역 중 「지금 화면에 들어온 지역」만, 그리고 가까이(확대 13↑) 갔을 때만 주소를 찾음. 멀리서는 지역 이름표만.
    트래커 「🗺 지도」 탭은 이 페이지를 ?embed=1로 띄운 것 — 고칠 곳은 여기 하나. */
 var API='https://swingfarmer.duckdns.org/api', NID='jq21yqbeh7', EMB=document.documentElement.classList.contains('emb');
-var SIDO={'하남시':'경기 하남시','성남분당구':'경기 성남시 분당구','성남수정구':'경기 성남시 수정구','인천연수구':'인천 연수구','인천서구':'인천 서구','세종시':'세종특별자치시'};
+var SIDO={'하남시':'경기 하남시','성남분당구':'경기 성남시 분당구','성남수정구':'경기 성남시 수정구','인천연수구':'인천 연수구','인천서해구':'인천 서해구','세종시':'세종특별자치시'};
 function sido(r){return SIDO[r]||('서울 '+r);}
 var HOME=['APT','OFT'], EXTRA=['LND','DET','OFC','SHP'], HC=['APT','OFT','COM'];   // 자료는 COM 하나, 화면에선 사무실(OFC)·상가(SHP)로 나눔
 function prop(k){return k==='OFC'||k==='SHP'?'COM':k;}
-// 지역: q=[구, 동…], k=그 지역에서 볼 종류, re=건물 이름 거르기, c=이름표 자리(대략), on=처음 켜 둠
+// 지역: q=[구, 동…], k=그 지역에서 볼 종류, re=건물 이름 거르기, c=이름표 자리(대략), r=c에서 몇 km 안의 건물만(179), on=처음 켜 둠
 var AREAS=[
- {id:'mok',n:'목동 1~14단지',q:[['양천구','목동'],['양천구','신정동']],k:['APT','COM'],re:/^목동신시가지\d+/,c:[37.5265,126.8715],on:1},
+ {id:'mok',n:'목동 1~14단지',q:[['양천구','목동'],['양천구','신정동']],k:['APT'],re:/^목동신시가지\d+/,c:[37.5265,126.8715],on:1},
  {id:'yeo',n:'여의도',q:[['영등포구','여의도동']],k:['APT','OFT','COM'],c:[37.5235,126.9290],on:1},
  {id:'ich',n:'이촌·서빙고',q:[['용산구','이촌동'],['용산구','서빙고동']],k:HC,c:[37.5195,126.9755],on:1},
  {id:'han',n:'한남동',q:[['용산구','한남동']],k:HC,c:[37.5345,127.0050],on:1},
@@ -147,9 +147,9 @@ var AREAS=[
  {id:'gam',n:'하남 감북동(토지)',q:[['하남시','감북동']],k:['LND','DET'],c:[37.5150,127.1610],on:1},
  {id:'pan',n:'판교(토지·단독)',q:[['성남분당구','판교동'],['성남분당구','운중동'],['성남분당구','백현동'],['성남분당구','삼평동'],['성남분당구','하산운동'],['성남분당구','대장동'],['성남분당구','석운동']],k:['LND','DET'],c:[37.3890,127.0830],on:1},
  {id:'sej',n:'세종',q:[['세종시','']],k:['APT','OFT','LND','DET','COM'],c:[36.5000,127.2650],on:1},
- {id:'song',n:'송도',q:[['인천연수구','송도동']],k:HC,c:[37.3900,126.6450]},
- {id:'chung',n:'청라',q:[['인천서구','청라동']],k:HC,c:[37.5330,126.6500]},
- {id:'bun',n:'분당 전체',q:[['성남분당구','']],k:HC,c:[37.3700,127.1150]},
+ {id:'song',n:'송도 센트럴파크',q:[['인천연수구','송도동']],k:['APT'],c:[37.3925,126.6390],r:1.1,on:1},
+ {id:'chung',n:'청라 호수공원',q:[['인천서해구','청라동']],k:['APT'],c:[37.5325,126.6380],r:1.3,on:1},
+ {id:'bun',n:'분당 서현·수내·정자',q:[['성남분당구','서현동'],['성남분당구','수내동'],['성남분당구','정자동']],k:['APT'],c:[37.3750,127.1160],on:1},
  {id:'dang',n:'당산·영등포동7가',q:[['영등포구','당산동4가'],['영등포구','당산동5가'],['영등포구','영등포동7가']],k:HC,c:[37.5270,126.9040]}
 ];
 var KN={APT:'아파트',OFT:'오피스텔',LND:'토지',DET:'단독',OFC:'사무실',SHP:'상가'}, TN={S:'매매',J:'전세',W:'월세'};
@@ -157,6 +157,7 @@ var LSK='sf_remap_v1';
 var st={v:0,on:AREAS.filter(function(a){return a.on;}).map(function(a){return a.id;}),cus:[],k:['APT','OFT','LND','DET','OFC'],lc:['대지','농지','임야','그 밖'],u:'amt',t:['S','J'],amin:null,amax:null,pmin:null,pmax:null,yr:3,n1:0,star:0,side:1,sort:'n1',c:null,z:null};
 try{var _s=JSON.parse(localStorage.getItem(LSK)); if(_s)Object.keys(st).forEach(function(k){if(_s[k]!==undefined)st[k]=_s[k];});}catch(e){}
 if(!st.v){st.v=2;if(st.k.indexOf('OFC')<0)st.k.push('OFC');}   // 사무실은 175 둘째 판부터 처음에 켜 둠
+if(st.v<3){st.v=3;['song','chung','bun'].forEach(function(i){if(st.on.indexOf(i)<0)st.on.push(i);});}   // 179: 중심지만 남기고 켬
 if(st.k.indexOf('COM')>=0)st.k=st.k.filter(function(k){return k!=='COM'&&k!=='OFC'&&k!=='SHP';}).concat(['OFC','SHP']);
 function save(){try{localStorage.setItem(LSK,JSON.stringify(st));}catch(e){}}
 var MAP,GEO={},DATA={},EXT={},ADDR={},ADDR_OK=false,WL=null,WL_OK=false,MK=[],SEL=null,CH=null,LIMIT=false,VIEW=[];
@@ -233,7 +234,15 @@ function loadArea(a){ // 건물 자료
     });
     return Object.keys(by).map(function(k){var b=by[k];b.n1=b.rows.reduce(function(s,r){return s+r.n1;},0);return b;});
   });
+  if(a.r)p=p.then(function(l){return nearOnly(a,l,key);});
   p.catch(function(){delete DATA[key];}); return DATA[key]=p;
+}
+// (179) 동 하나가 넓은 곳(송도·청라)은 중심 자리에서 a.r km 안의 건물만. 위치를 끝내 못 찾은 건물은 남겨 「위치를 못 찾은 곳」에 보이게
+function nearOnly(a,l,key){
+  return Promise.all(l.map(function(b){var q=addrOf(b);return q?geo(q,ADDR[b.k]?null:(b.dg||'').split(' ').pop()):null;})).then(function(g){
+    if(g.some(function(x){return x&&x.err;}))setTimeout(function(){delete DATA[key];},0);   // 네이버가 잠깐 끊긴 것이면 다음에 다시 거름
+    return l.filter(function(b,i){var x=g[i];return !x||x.err||Math.hypot((x.y-a.c[0])*111,(x.x-a.c[1])*111*Math.cos(a.c[0]*Math.PI/180))<=a.r;});
+  });
 }
 function xq(){return '&years='+st.yr+'&t='+st.t.join(',')+(st.pmin!=null?'&pmin='+st.pmin*1e4:'')+(st.pmax!=null?'&pmax='+st.pmax*1e4:'')+(st.amin!=null?'&amin='+st.amin:'')+(st.amax!=null?'&amax='+st.amax:'');}
 // 묶음: 토지·단독 = 동(세종 읍·면은 리)마다, 상업 = 지번이 다 나오면 건물마다 + 지번이 가려진 것은 동마다 하나
@@ -437,11 +446,11 @@ function bar(){
   document.querySelector('[data-pop="area"]').textContent='📍 지역 '+onAreas().length;
 }
 function tog(a,v){var i=a.indexOf(v);if(i<0)a.push(v);else a.splice(i,1);}
-function goArea(a){ if(!a.c)return; MAP.setCenter(LL(a.c[0],a.c[1])); MAP.setZoom(a.id==='sej'||a.id==='hanam'||a.id==='bun'?13:(a.id==='pan'?14:15)); draw(); }
+function goArea(a){ if(!a.c)return; MAP.setCenter(LL(a.c[0],a.c[1])); MAP.setZoom(a.id==='sej'||a.id==='hanam'?13:(a.id==='pan'||a.id==='bun'?14:15)); draw(); }
 var PRE=[['전체',null,null],['~40㎡',null,40],['40~60',40,60],['60~85',60,85.99],['85~102',86,102],['102~135',102,135],['135㎡~',135,null]];
 function pop(w){
   var p=$('gPop'); if(!w||(!p.hidden&&p.dataset.w===w)){p.hidden=true;return;} p.dataset.w=w;p.hidden=false; var h='<button class="cl" data-cl>✕</button>';
-  if(w==='area')h+='<h3>📍 볼 지역</h3><div class="gm-note">이름을 누르면 켜고 끔 · 🔍 = 그곳으로 가기. 켜 둔 곳만 자료를 받고 네이버 건수를 씀</div><div style="margin-top:8px">'+allAreas().map(function(a){return '<span style="white-space:nowrap"><button class="gm-c'+(st.on.indexOf(a.id)>=0?' on':'')+'" data-a="'+a.id+'" style="margin-right:0">'+esc(a.n)+'</button><button class="gm-c" data-go="'+a.id+'" style="padding:6px 7px;margin-right:'+(a.cus?0:6)+'px" title="그곳으로 가기">🔍</button>'+(a.cus?'<button class="gm-c" data-del="'+a.id+'" style="padding:6px 7px" title="목록에서 빼기">✕</button>':'')+'</span> ';}).join('')+'</div><h4>＋ 다른 동네 넣기</h4><select id="gRg"><option value="">구 고르기</option></select> <select id="gDg"><option value="">동 고르기</option></select> <button class="btn" id="gAdd">넣기</button><div class="gm-note" style="margin-top:6px">서울 25개 구 · 하남 · 분당 · 수정구 · 인천 연수구·서구 · 세종에서 고를 수 있음. 광명·파주 등 목록에 없는 시는 아직 수집하지 않음</div>';
+  if(w==='area')h+='<h3>📍 볼 지역</h3><div class="gm-note">이름을 누르면 켜고 끔 · 🔍 = 그곳으로 가기. 켜 둔 곳만 자료를 받고 네이버 건수를 씀</div><div style="margin-top:8px">'+allAreas().map(function(a){return '<span style="white-space:nowrap"><button class="gm-c'+(st.on.indexOf(a.id)>=0?' on':'')+'" data-a="'+a.id+'" style="margin-right:0">'+esc(a.n)+'</button><button class="gm-c" data-go="'+a.id+'" style="padding:6px 7px;margin-right:'+(a.cus?0:6)+'px" title="그곳으로 가기">🔍</button>'+(a.cus?'<button class="gm-c" data-del="'+a.id+'" style="padding:6px 7px" title="목록에서 빼기">✕</button>':'')+'</span> ';}).join('')+'</div><h4>＋ 다른 동네 넣기</h4><select id="gRg"><option value="">구 고르기</option></select> <select id="gDg"><option value="">동 고르기</option></select> <button class="btn" id="gAdd">넣기</button><div class="gm-note" style="margin-top:6px">서울 25개 구 · 하남 · 분당 · 수정구 · 인천 연수구·서해구(옛 서구, 검단은 빠짐) · 세종에서 고를 수 있음. 광명·파주 등 목록에 없는 시는 아직 수집하지 않음</div>';
   if(w==='filt')h+='<h3>⚙️ 면적·금액</h3><h4>전용면적</h4>'+PRE.map(function(x,i){return '<button class="gm-c'+(st.amin===x[1]&&st.amax===x[2]?' on':'')+'" data-pre="'+i+'">'+x[0]+'</button>';}).join('')+'<div><input type="number" id="fa1" placeholder="최소" value="'+(st.amin==null?'':st.amin)+'"> ~ <input type="number" id="fa2" placeholder="최대" value="'+(st.amax==null?'':st.amax)+'"> ㎡ <span class="gm-note">(85㎡ = 전용 25.7평, 흔히 말하는 33평형)</span></div><h4>금액 (억)</h4><input type="number" id="fp1" placeholder="최소" value="'+(st.pmin==null?'':st.pmin)+'"> ~ <input type="number" id="fp2" placeholder="최대" value="'+(st.pmax==null?'':st.pmax)+'"> 억 <span class="gm-note">켠 유형 중 매매 → 전세 → 월세 보증금 순으로 앞의 것에 적용</span><h4>언제까지 거슬러 볼까</h4>'+[1,3,6].map(function(y){return '<button class="gm-c'+(st.yr===y?' on':'')+'" data-yr="'+y+'">최근 '+y+'년</button>';}).join('')+'<h4>토지 지목</h4>'+['대지','농지','임야','그 밖'].map(function(c){return '<button class="gm-c'+(st.lc.indexOf(c)>=0?' on':'')+'" data-lc="'+c+'">'+c+'</button>';}).join('')+' <span class="gm-note">그 밖 = 도로·잡종지·창고용지 등</span><h4>거래 적은 건물 숨기기</h4>'+[0,1,5,20].map(function(n){return '<button class="gm-c'+(st.n1===n?' on':'')+'" data-n1="'+n+'">'+(n?'1년 '+n+'건 이상':'다 보기')+'</button>';}).join('')+'<div style="margin-top:8px"><button class="btn" id="fOk">적용</button> <button class="gm-c" id="fRe">조건 지우기</button></div>';
   if(w==='help')h+='<h3>보는 법</h3><div class="gm-note">· 멀리서는 <b>지역 이름표</b>, 확대하면 건물마다 핀. 이름표를 누르면 그리로 들어감<br>· 핀 금액 = 조건에 맞는 <b>가장 최근 거래</b>. 매매·전세·월세를 켠 만큼 여러 줄(「전」=전세, 「월」=월세 보증금/월세 만원)<br>· 더 확대하면 이름 → 면적·계약 연월까지 나옴. 겹치는 건물은 <b>작은 점</b> — 누르거나 더 확대<br>· 색: 남색 아파트 · 초록 오피스텔 · 갈색 토지 · 보라 단독 · 분홍 사무실 · 주황 상가 · <b>회색 = 마지막 거래가 1년 넘음</b> · 노란 테두리 = ⭐ 관심<br>· <b>사무실·상가는 지번이 나온 거래면 건물마다</b> 핀. 지번이 가려진 거래는 동마다 「지번 가림」 하나로 모음(사무실 = 업무시설, 상가 = 근린생활·판매·숙박 등)<br>· 토지·단독은 국토부가 지번을 전부 가려서 <b>동(세종 읍·면은 리) 단위</b>. 토지 숫자는 대지 평당가 가운데값(대지 거래가 없으면 가장 많은 지목) — ⚙️에서 지목을 고름<br>· <b>자료는 저절로 갱신</b> — 올해 거래는 매일 새벽(05:30~06:30), 늦게 신고된 지난해 거래는 매달 2일 새벽에 다시 받음<br>· <b>금액/평당</b> 버튼 = 핀 숫자 바꾸기. 단지마다 최근 거래의 면적이 달라서 비교는 「평당」이 나음<br>· 세대 수가 적은 빌라형도 국토부가 「아파트」로 분류하면 나옴 — ⚙️에서 「1년 5건 이상」으로 거를 수 있음<br>· 신고는 계약 뒤 30일 이내라 늦고, 부르는 값(호가)은 없음<br>· 지역·조건·보던 자리는 이 브라우저에 저장됨<br>· 네이버 건수: 지도를 열 때 1건 + 화면에 들어온 건물마다 주소 찾기 1건(같은 창에서는 한 번만). 좌표는 약관상 저장 안 함</div>';
   p.innerHTML=h;

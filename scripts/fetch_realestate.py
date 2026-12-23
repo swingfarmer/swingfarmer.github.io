@@ -59,11 +59,12 @@ TIER2 = {
     '11380':'은평구','11410':'서대문구','11530':'구로구','11545':'금천구',
     '11620':'관악구',
     '41135':'성남분당구','41131':'성남수정구',
-    '28185':'인천연수구','28260':'인천서구',
+    '28185':'인천연수구','28275':'인천서해구',
     '36110':'세종시',   # (175)
 }
 # (175) 새로 넣은 지역: --months 실행 때 지난 TIER2_YEARS년 중 DB에 한 줄도 없는 해를 저절로 한 번 채움
-AUTO_FILL = {'36110':'세종시'}
+# (179) 인천 서구는 2026-07-01 서해구·검단구로 나뉨 → 국토부 API가 옛 코드 28260엔 지난 기간까지 0건. 청라가 있는 서해구만 받음
+AUTO_FILL = {'36110':'세종시', '28275':'인천서해구'}
 TIER2_YEARS = 3
 
 ALL_REGIONS = {**TIER1, **TIER2}
@@ -101,6 +102,14 @@ def sync_to_oracle(conn, yr, items, ok_regions, deal_types):
     try:
         dt_ph = ','.join(f':dt{i}' for i in range(len(deal_types)))
         deleted = 0
+        # (179) 받은 게 0건인데 DB엔 있으면 지우지 않음 — 구 코드가 바뀌면 API가 오류 없이 0건을 줌(인천 서구)
+        if not items:
+            for rg in sorted(ok_regions):
+                cur.execute("SELECT COUNT(*) FROM real_estate WHERE prop_type='APT' AND deal_year=:y AND region=:rg", {'y': str(yr), 'rg': rg})
+                n = cur.fetchone()[0]
+                if n:
+                    print(f'  ⚠️ {rg} {yr}년: 받은 게 0건인데 DB엔 {n:,}건 — 안 지움(구 코드가 바뀌었는지 확인)')
+                    return None
         for rg in sorted(ok_regions):
             p = {'y': str(yr), 'rg': rg}
             p.update({f'dt{i}': d for i, d in enumerate(deal_types)})
