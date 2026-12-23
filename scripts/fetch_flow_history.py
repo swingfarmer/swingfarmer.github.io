@@ -285,9 +285,11 @@ def main():
     api = Kis()
     t0 = time.time()
     changed = fail = streak = 0
-    oc = official_closes()          # (167) 오늘 줄 종가 = 15:30 공식 종가
+    import krx_day
+    oc_day = krx_day.last_open().isoformat()   # (182) 휴장일엔 마지막 거래일 줄을 고침(KIS가 그날 종가를 애프터마켓 값으로 줌)
+    oc = official_closes(oc_day)    # (167) 오늘 줄 종가 = 15:30 공식 종가
     fixed = 0
-    print(f'[{now()}] 시작 — {len(stocks)}종목 · 오늘 공식 종가 {len(oc)}종목 읽음', flush=True)
+    print(f'[{now()}] 시작 — {len(stocks)}종목 · {oc_day} 공식 종가 {len(oc)}종목 읽음', flush=True)
     for i, s in enumerate(stocks, 1):
         path = os.path.join(out_dir, f"{s['code']}.csv")
         have = load(path)
@@ -297,7 +299,7 @@ def main():
         else:
             before = text_of(have) if have else ''
         got, ok = fetch_code(api, s['code'], have)
-        if fix_today_close(have, s['code'], oc):
+        if fix_today_close(have, s['code'], oc, oc_day):
             fixed += 1
         if not ok:
             fail += 1
@@ -321,7 +323,7 @@ def main():
             el = time.time() - t0
             print(f'[{now()}] {i}/{len(stocks)} — 호출 {api.calls}번, 실패 {fail}, {el/60:.1f}분 경과, '
                   f'남은 예상 {el/i*(len(stocks)-i)/60:.1f}분', flush=True)
-    print(f'[{now()}] 끝 — 바뀐 종목 {changed}, 실패 {fail}, 호출 {api.calls}번, 오늘 종가 공식값으로 고침 {fixed}', flush=True)
+    print(f'[{now()}] 끝 — 바뀐 종목 {changed}, 실패 {fail}, 호출 {api.calls}번, {oc_day} 종가 공식값으로 고침 {fixed}', flush=True)
     if changed and not LONG:          # (164) 분기 시가(일봉 DB) 먼저 — 4개 합산의 분기 양봉 판정용
         try:
             write_qopen()
