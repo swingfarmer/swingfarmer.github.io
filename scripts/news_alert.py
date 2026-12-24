@@ -566,8 +566,22 @@ def quality_filter(all_items, category, n=TOP_N, sent=None, run_kept=None, dropp
 # 텔레그램 발송
 # ──────────────────────────────────────────────
 
+def split_text(text, limit=3800):
+    """텔레그램 한 통은 4,096자까지 → 넘으면 빈 줄에서 나눔 (182)"""
+    parts, cur = [], ""
+    for b in text.split("\n\n"):
+        if cur and len(cur) + 2 + len(b) > limit:
+            parts.append(cur); cur = b
+        else:
+            cur = cur + "\n\n" + b if cur else b
+    return parts + [cur]
+
+
 def send_telegram(text, category=""):
-    return _send_dm(text)
+    ok = True
+    for part in split_text(text.strip()):
+        ok = _send_dm(part) and ok
+    return ok
 
 
 # ──────────────────────────────────────────────
@@ -603,9 +617,10 @@ def topic_of(title):
 
 
 def line_of(it):
+    """제목 [언론사] + 아랫줄에 주소 (182 — 제목을 눌러 여는 모양은 사용자가 불편하다고 해서 되돌림)"""
     src = it.get("source", "")
-    return (f'• <a href="{html.escape(it["link"])}">{html.escape(it["title"], quote=False)}</a>'
-            + (f" <i>{html.escape(src, quote=False)}</i>" if src else ""))
+    return (f'• {html.escape(it["title"], quote=False)}' + (f" [{html.escape(src, quote=False)}]" if src else "")
+            + "\n" + html.escape(it["link"], quote=False))
 
 
 def build_digest(items, sent, dropped):
@@ -634,7 +649,10 @@ def build_digest(items, sent, dropped):
 def format_digest(groups, head):
     out = [head]
     for name, its in groups:
-        out += ["", f"<b>{html.escape(name, quote=False)}</b>"] + [line_of(i) for i in its]
+        out += ["", f"<b>{html.escape(name, quote=False)}</b>"]
+        for i in its:
+            out += [line_of(i), ""]
+        out.pop()
     return "\n".join(out)
 
 
@@ -683,7 +701,8 @@ def format_telegram(category, items):
         if rest: groups.append(("그 밖", rest))
         return format_digest(groups, f"🏭 <b>주요기업 뉴스</b> · {len(items)}개")
     lines = [f"📰 <b>{category} 뉴스</b> · {len(items)}개", ""]
-    lines += [line_of(it) for it in items]      # (182) 제목이 곧 링크. 꺾쇠·&는 line_of가 바꿈(174)
+    for it in items:
+        lines += [line_of(it), ""]      # 꺾쇠·&는 line_of가 바꿈(174)
     return "\n".join(lines)
 
 
