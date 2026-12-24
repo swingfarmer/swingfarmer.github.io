@@ -39,7 +39,7 @@ fi
 
 echo "[4] DB 지갑 폴더를 본인만"
 if [ "$(systemctl show -p User --value swingfarmer-api)" = "$(whoami)" ]; then
-  chmod 700 ~/wallet && chmod 600 ~/wallet/* && echo "  ✅ $(stat -c %a ~/wallet)"
+  find ~/wallet -type d -exec chmod 700 {} + && find ~/wallet -type f -exec chmod 600 {} + && echo "  ✅ $(stat -c %a ~/wallet)"
 else echo "  ⚠ 건너뜀: API 서버가 다른 계정으로 돎"; fi
 
 echo "[5] 확인"
