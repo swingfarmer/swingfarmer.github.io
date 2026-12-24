@@ -463,4 +463,5 @@ def main():
 
 if __name__ == "__main__":
     import krx_day; krx_day.stop_if_closed('KRX 대시보드')   # (181) 휴장일엔 전날 값을 새 날짜로 저장·발송하지 않게
+    import krx_guard; krx_guard.load()   # (184) KRX 로그인은 실행마다 한 번만, 거절되면 다시 시도하지 않음
     main()
