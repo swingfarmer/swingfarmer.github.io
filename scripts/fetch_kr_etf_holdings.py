@@ -229,5 +229,5 @@ def main():
 
 
 if __name__ == '__main__':
-    import krx_guard; krx_guard.load()   # (184) KRX 로그인은 실행마다 한 번만, 거절되면 다시 시도하지 않음
+    import krx_guard; krx_guard.load()   # (184) KRX 로그인 없이 받음(2026-12-25부터 KRX가 로그인 폐지)
     main()

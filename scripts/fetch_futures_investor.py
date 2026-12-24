@@ -3,10 +3,10 @@
 선물 투자자별 매매동향 + KOSPI200/KOSPI 지수 종가 수집
 ======================================================
 KRX data.krx.co.kr → Oracle FUTURES_INVESTOR 테이블.
-pykrx 세션 로그인 후 JSON API 호출.
+KRX JSON 직접 호출(184: 로그인 없음).
 
 환경변수 (. ~/.env_secrets):
-  KRX_ID, KRX_PW, ORACLE_DB_PASSWORD, ORACLE_WALLET_PASSWORD
+  ORACLE_DB_PASSWORD, ORACLE_WALLET_PASSWORD
 
 사용법:
   python3 scripts/fetch_futures_investor.py              # 최근 5거래일
@@ -25,6 +25,7 @@ import time
 from datetime import datetime, timedelta
 
 import oracledb
+import krx_guard
 
 # ── 환경변수 로드 ──
 ENV_FILE = os.path.expanduser("~/.env_secrets")
@@ -46,41 +47,15 @@ KRX_BLD = "dbms/MDC/STAT/standard/MDCSTAT13102"
 KRX_ISU_CD = "KR___FUK2I"
 
 
-def get_krx_session():
-    try:
-        from pykrx.website.comm.webio import get_session
-        krxs = get_session()
-        if krxs is None:
-            print("  ❌ KRX 세션 없음 — KRX_ID/KRX_PW 확인")
-            sys.exit(1)
-        return krxs
-    except Exception as e:
-        print(f"  ❌ pykrx 로그인 실패: {e}")
-        sys.exit(1)
-
-
-def _krx_headers(krxs):
-    headers = krxs.get_headers()
-    headers["User-Agent"] = "Mozilla/5.0"
-    headers["Referer"] = "https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd"
-    headers["X-Requested-With"] = "XMLHttpRequest"
-    headers["Content-Type"] = "application/x-www-form-urlencoded"
-    return headers
-
-
-def fetch_krx_data(krxs, start_date, end_date, prt_type="QTY"):
-    resp = krxs.session.post(
-        "https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd",
-        headers=_krx_headers(krxs),
-        data={
-            "bld": KRX_BLD, "locale": "ko_KR", "prodId": "",
-            "strtDd": start_date, "endDd": end_date,
-            "inqTpCd": "2", "prtType": prt_type, "prtCheck": "SUN",
-            "isuCd": KRX_ISU_CD, "aggBasTpCd": "",
-            "strtDdBox1": start_date, "endDdBox1": end_date,
-            "money": "3", "csvxls_isNo": "false"
-        }
-    )
+def fetch_krx_data(start_date, end_date, prt_type="QTY"):
+    resp = krx_guard.post(**{
+        "bld": KRX_BLD, "locale": "ko_KR", "prodId": "",
+        "strtDd": start_date, "endDd": end_date,
+        "inqTpCd": "2", "prtType": prt_type, "prtCheck": "SUN",
+        "isuCd": KRX_ISU_CD, "aggBasTpCd": "",
+        "strtDdBox1": start_date, "endDdBox1": end_date,
+        "money": "3", "csvxls_isNo": "false"
+    })
     if resp.status_code != 200:
         print(f"  ❌ HTTP {resp.status_code}")
         return []
@@ -258,10 +233,6 @@ def main():
     print(f"📊 선물 투자자별 + KOSPI200/KOSPI 종가 수집")
     print(f"   기간: {start_str} ~ {end_str}")
 
-    # 1. KRX 로그인
-    krxs = get_krx_session()
-    print("  ✅ KRX 로그인 완료")
-
     # 2. 투자자별 데이터
     chunk_size = 365
     all_qty, all_amt = [], []
@@ -270,10 +241,10 @@ def main():
         cur_end = min(cur_start + timedelta(days=chunk_size), end_dt)
         s, e = cur_start.strftime("%Y%m%d"), cur_end.strftime("%Y%m%d")
         print(f"  📥 {s}~{e} (QTY)...", end="", flush=True)
-        qty = fetch_krx_data(krxs, s, e, "QTY")
+        qty = fetch_krx_data(s, e, "QTY")
         print(f" {len(qty)}건"); all_qty.extend(qty); time.sleep(1)
         print(f"  📥 {s}~{e} (AMT)...", end="", flush=True)
-        amt = fetch_krx_data(krxs, s, e, "AMT")
+        amt = fetch_krx_data(s, e, "AMT")
         print(f" {len(amt)}건"); all_amt.extend(amt); time.sleep(1)
         cur_start = cur_end + timedelta(days=1)
 
@@ -296,5 +267,5 @@ def main():
 
 
 if __name__ == "__main__":
-    import krx_guard; krx_guard.load()   # (184) KRX 로그인은 실행마다 한 번만, 거절되면 다시 시도하지 않음
+    krx_guard.load()   # (184) KRX 로그인 없이 받음(2026-12-25부터 KRX가 로그인 폐지)
     main()
