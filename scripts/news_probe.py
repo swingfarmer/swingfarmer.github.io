@@ -3,7 +3,7 @@
 fetch_news.py 끝에서 매시간 부름(END 지나면 조용히 안 돎) → ~/logs/news_probe.log. 손으로: python3 scripts/news_probe.py
 정하고 나면 이 파일과 fetch_news.py의 부르는 줄을 지움.
 """
-import os, sys, time
+import os, time
 from datetime import datetime
 END = "2026-12-27"
 HOURS = {"부동산": 24, "하남 감북": 24, "코인": 12, "정치": 12}
@@ -32,7 +32,7 @@ def run(out=print):
                     if p < k: sim[k] += it
                 time.sleep(0.07)
         rs, st = S.rss(cat)
-        ways = {"지금": now, "관련도20": sim[1], "관련도40": sim[2], "관련도100": sim[5], "RSS": rs, "RSS+관련도20": rs + sim[1]}
+        ways = {"지금": now, "관련도20": sim[1], "관련도40": sim[2], "관련도100": sim[5], "RSS": rs, "새 방식": S.collect(cat, qs)[0]}
         base = A.quality_filter(cut(now), cat, A.TOP_N)
         out(f"[{cat}] 최근 {h}시간" + (f" · 오류 {len(err)}: {err[0][:80]}" if err else ""))
         for n, items in ways.items():
@@ -40,7 +40,7 @@ def run(out=print):
             sc = [i.get("_score", 0) for i in top]
             hit = sum(1 for b in base if A.drop_reason(b, [], c)) if n != "지금" else len(base)
             out(f"   {n}: 받음 {len(items)} → 최근 {len(c)} → 보낼 것 {len(top)} (평균 {sum(sc) / len(sc) if sc else 0:.1f}점) · 지금 보내는 {len(base)}개 중 {hit}개 있음")
-            if n in ("지금", "RSS+관련도20"):
+            if n in ("지금", "새 방식"):
                 for i in top[:4]: out(f"        · {i['title'][:48]} [{i.get('source', '')}]")
         time.sleep(0.2)
     out("RSS 주소 상태")

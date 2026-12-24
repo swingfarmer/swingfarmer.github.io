@@ -16,18 +16,21 @@ UA = "Mozilla/5.0 (compatible; personal-rss-reader)"
 
 HK, SE, ET_ = "https://www.hankyung.com/feed/", "https://www.sedaily.com/rss/", "https://rss.etoday.co.kr/eto/"
 MK, ED = "https://www.mk.co.kr/rss/", "http://rss.edaily.co.kr/"
+DA, SB = "https://rss.donga.com/", "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId="   # SBS 01 정치 · 02 경제 · 07 국제
 NAMES = {"hankyung.com": "한국경제", "sedaily.com": "서울경제", "etoday.co.kr": "이투데이", "mk.co.kr": "매일경제",
-         "edaily.co.kr": "이데일리", "newsis.com": "뉴시스", "blockmedia.co.kr": "블록미디어", "tokenpost.kr": "토큰포스트", "etnews.com": "전자신문"}
+         "edaily.co.kr": "이데일리", "newsis.com": "뉴시스", "blockmedia.co.kr": "블록미디어", "tokenpost.kr": "토큰포스트", "etnews.com": "전자신문", "donga.com": "동아일보", "sbs.co.kr": "SBS"}
 ALL = [HK + "all-news", SE + "newsall", ET_ + "etoday_news_all.xml", MK + "30000001/", ED + "edaily_news.xml",
        "https://www.newsis.com/RSS/sokbo.xml"]
 FEEDS = {
     "증권": [HK + "finance", SE + "market", ET_ + "market_news.xml", ED + "stock_news.xml", MK + "50200011/"],
-    "해외증시": [HK + "international", HK + "finance", SE + "international", SE + "market", ET_ + "global_news.xml", ET_ + "market_news.xml", ED + "stock_news.xml"],
+    "해외증시": ALL + [HK + "international", HK + "finance", SE + "international", SE + "market", ET_ + "global_news.xml", ET_ + "market_news.xml", ED + "stock_news.xml",
+              MK + "50200011/", DA + "international.xml", DA + "economy.xml", SB + "02", SB + "07"],
     "경제": [HK + "economy", SE + "economy", SE + "finance", ET_ + "economy_news.xml", ET_ + "finance_news.xml", ED + "economy_news.xml", MK + "30100041/"],
     "부동산": [HK + "realestate", SE + "realestate", ET_ + "land_news.xml", ED + "realestate_news.xml", MK + "50300009/"],
-    "정치": [HK + "politics", SE + "politics", ET_ + "politics_news.xml", ED + "politics_news.xml", MK + "30200030/"],
-    "코인": ["https://www.blockmedia.co.kr/feed", "https://www.tokenpost.kr/rss"] + ALL + [HK + "finance", SE + "market", SE + "finance"],
-    "주요기업": ALL + [HK + "it", HK + "international", HK + "finance", SE + "business", SE + "international", ET_ + "industry_news.xml", ET_ + "global_news.xml"],
+    "정치": [HK + "politics", SE + "politics", ET_ + "politics_news.xml", DA + "politics.xml", SB + "01"],
+    "코인": ["https://www.blockmedia.co.kr/feed"] + ALL + [HK + "finance", SE + "market", SE + "finance"],
+    "주요기업": ALL + [HK + "it", HK + "international", HK + "finance", SE + "business", SE + "international", ET_ + "industry_news.xml", ET_ + "global_news.xml",
+              DA + "economy.xml", DA + "international.xml", SB + "02", SB + "07"],
     # 사이트 /news/ 전용 분야 (fetch_news.py)
     "속보": ALL,
     "국제": [HK + "international", SE + "international", ET_ + "global_news.xml"],
@@ -37,10 +40,13 @@ FEEDS = {
 }
 # 섹션 주소만으로 못 거르는 분야: 제목에 이 말이 있어야 함
 MUST = {
-    "해외증시": ["뉴욕", "미국", "美", "나스닥", "S&P", "다우", "월가", "연준", "Fed", "FOMC", "파월", "서학", "엔비디아", "테슬라", "애플", "빅테크", "국채", "유럽증시", "닛케이", "중국 증시", "항셍"],
+    "해외증시": ["뉴욕", "미국", "美", "나스닥", "S&P", "다우", "월가", "연준", "Fed", "FOMC", "파월", "서학", "엔비디아", "테슬라", "애플", "빅테크", "국채", "유럽증시", "닛케이", "중국 증시", "항셍", "아시아증시", "PCE", "CPI", "원/달러", "국제유가", "WTI", "일본은행", "ECB", "필라델피아", "반도체지수"],
     "코인": ["비트코인", "이더리움", "가상자산", "가상화폐", "암호화폐", "코인", "스테이블", "업비트", "빗썸", "바이낸스", "리플", "솔라나", "블록체인"],
     "하남 감북": ["감북", "하남", "그린벨트", "개발제한"],
 }
+# 네이버 관련도순을 몇 쪽(20개씩, 최대 10쪽)까지 받나 — 12/24 14시 비교: 하남 감북은 1쪽이면 0건·2쪽부터 다 잡힘, 주요기업은 2쪽부터 1→3건, 해외증시는 5쪽도 0건(RSS로 채움)
+# 하루 호출은 다 합쳐 약 1,300번(한도 5,000)
+PAGES = {"하남 감북": 5, "주요기업": 3, "코인": 5, "경제": 2, "정치": 2, "부동산": 3}
 _CACHE = {}
 
 
@@ -110,19 +116,23 @@ def rss(cat):
     return out, st
 
 
-def collect(cat, queries, pause=0.1):
-    """RSS + 네이버 관련도순 20개씩 → (기사들, 잘 된 곳, 안 된 곳). 뉴스 두 스크립트가 같이 씀"""
+def collect(cat, queries, pause=0.1, pages=None):
+    """RSS + 네이버 관련도순(PAGES쪽) → (기사들, 잘 된 곳, 안 된 곳). 뉴스 두 스크립트가 같이 씀"""
     out, st = rss(cat)
     ok = sorted({source_of(u) for u, s in st.items() if s == "ok"})
     bad = [f"{source_of(u)} {u.rsplit('/', 2)[-1] or u.rsplit('/', 2)[-2]}: {s}" for u, s in st.items() if s != "ok"]
     for q in queries:
-        items, err = naver(q)
-        time.sleep(pause)
-        if err:
-            bad.append(f"네이버 {q}: {err}")
-        else:
+        for p in range(PAGES.get(cat, 1) if pages is None else pages):
+            items, err = naver(q, start=1 + 20 * p)
+            time.sleep(pause)
+            if err:
+                bad.append(f"네이버 {q}: {err}")
+                break
             out += items
-            ok.append(f"네이버 {q}")
+            if p == 0:
+                ok.append(f"네이버 {q}")
+            if len(items) < 20:
+                break
     return out, ok, bad
 
 

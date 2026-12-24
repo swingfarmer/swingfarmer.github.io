@@ -124,7 +124,7 @@ KEEP_H = 48   # 관련도순엔 오래된 기사가 섞여 옴 → 최근 이틀
 def search_news(cat_key, queries):
     """(182) 언론사 RSS + 네이버 관련도순 (네이버가 최신순을 없앰). pubDate는 ISO(KST)로"""
     from email.utils import parsedate_to_datetime
-    got, ok, bad = news_source.collect(FEED_OF[cat_key], queries)
+    got, ok, bad = news_source.collect(FEED_OF[cat_key], queries, pages=1)
     cut, items = datetime.now(KST) - timedelta(hours=KEEP_H), []
     for it in got:
         try:
