@@ -221,7 +221,7 @@ _SIDES = [
     ({"회복", "탈환", "넘어", "넘었", "넘겨"}, {"붕괴", "밑돌", "이탈", "무너", "털렸", "깨졌"}),
 ]
 # 주제 세기에서 빼는 흔한 말 (어디에나 나와서 주제가 아님)
-_GENERIC = {"코스피", "코스닥", "증시", "주식", "시장", "투자", "투자자", "외국인", "개인", "기관", "미국", "한국",
+_GENERIC = {"내년", "올해", "반등", "전망", "확인", "연장", "하락", "상승", "코스피", "코스닥", "증시", "주식", "시장", "투자", "투자자", "외국인", "개인", "기관", "미국", "한국",
             "중국", "일본", "글로벌", "세계", "국내", "해외", "상승", "하락", "급등", "급락", "마감", "출발", "전망",
             "기대", "우려", "달러", "금리", "환율", "경제", "정부", "기업", "종목", "주가", "증권", "올해", "역대",
             "최대", "사상", "돌파", "발표", "결정", "추진", "확대", "만에", "이유", "시대", "오늘", "내일", "nbsp",
@@ -570,18 +570,120 @@ def send_telegram(text, category=""):
     return _send_dm(text)
 
 
+# ──────────────────────────────────────────────
+# (182) 주제별 묶음 — 매시간 :05는 증권·해외증시·경제를 한 통으로, 주요기업은 회사별로
+# ──────────────────────────────────────────────
+# 광고·행사·동정 기사 (RSS에는 섹션 기사가 다 오므로 거름). 「투자자금이 고민이라면?」류는 대출 광고
+NOISE = re.compile(r"(투자 ?자금|자금 계획)[이가]? ?(계획이 )?고민|미수 결제|신용 만기|대환 검토|급한 상환|준비한다면\?|신용 잔고부터|저가 매수 시점|"
+                   r"\[(인사|포토|부고|동정|게시판|화보)\]|기부|장학금|캠페인|수료|기증|봉사|나눔|시상식|공모전|경품|이벤트|골든크로스 돌파종목|MK시그널|"
+                   r"고객에 혜택|방한 의류|김장|간식차|교육 지원|진로 교육|해킹방어 대회|훈장|임팩트|헬시타임|노조원")
+_F = re.I
+# 위에서부터 먼저 맞는 주제로. 어디에도 안 맞으면 안 보냄(로그에 개수만)
+TOPICS = [
+    ("📊 국내 증시", 4, re.compile(r"코스피|코스닥|국장|삼전닉스|시황|순매수|순매도|공매도|서킷브레이커|사이드카|밸류업|국민연금|연기금|개미|신용잔고|(외국인|기관).*(사자|팔자|매수|매도)|(증시|주식시장).*(폐장|개장|마감)")),
+    ("🌎 해외 증시·연준", 4, re.compile(r"^(?!.*(특징주|국제유가)).*(뉴욕|나스닥|S&P|다우|월가|연준|Fed\b|FOMC|파월|PCE|美 ?국채|미국채|서학개미|닛케이|아시아증시|유럽증시|항셍|상하이|엔비디아|테슬라|애플|구글|알파벳|마이크로소프트|아마존|메타\b|인텔|AMD|브로드컴|마이크론|TSMC|ASML|스페이스X|앤트로픽|앤스로픽|오픈AI|美 ?(반도체|기술)주)", _F)),
+    ("💱 금리·환율·물가·유가", 3, re.compile(r"기준금리|금리 ?(인상|인하|동결)|환율|원/달러|원·달러|달러당|엔화|엔저|소비자물가|물가|국고채|국채|유가|원유|금값|금 가격|구리|GDP|경상수지|성장률|통화정책|금통위")),
+    ("🤝 무역·국제 정세", 3, re.compile(r"^(?!.*(국제유가|공정위)).*(무역|관세|수출통제|휴전|트럼프|베선트|미중|미·중|수출액|수출 [0-9]|희토류|(대북|대러|대중|경제) ?제재|중동|러시아|우크라|중국|일본은행|\bEU\b)")),
+    ("🏢 기업·종목", 5, re.compile(r"특징주|수주|실적|매출|영업익|영업이익|상장|공모가|IPO|인수|합병|M&A|증설|공급 ?계약|개발 계약|계약 체결|목표주가|유상증자|자사주|영구채|공시|신약|허가|임상|HBM|반도체|메모리|삼성전자|SK하이닉스|현대차|LG|한화|주가|배당|분사|투자한다|조 투자|급등|급락|신고가|재산분할")),
+    ("🏦 금융·정책·부동산", 3, re.compile(r"대출|연체|은행|금감원|금융위|공정위|담합|종부세|양도세|취득세|세금|가계부채|보험|예산|정책|규제|전세|집값|주택|부동산|분양|재건축|자영업")),
+]
+COMPANIES = [
+    ("엔비디아", re.compile(r"엔비디아|NVIDIA|젠슨", _F)), ("마이크론", re.compile(r"마이크론|Micron", _F)),
+    ("테슬라·머스크", re.compile(r"테슬라|스타십|머스크(?!.*스페이스)", _F)), ("스페이스X", re.compile(r"스페이스X|스페이스엑스|SpaceX|머스크", _F)),
+    ("앤트로픽", re.compile(r"앤트로픽|앤스로픽|Anthropic|클로드", _F)), ("구글", re.compile(r"구글|알파벳|제미나이|TPU", _F)),
+]
+DIGEST_CATS = ["증권", "해외증시", "경제"]
+
+
+def topic_of(title):
+    for name, cap, rx in TOPICS:
+        if rx.search(title):
+            return name
+    return ""
+
+
+def line_of(it):
+    src = it.get("source", "")
+    return (f'• <a href="{html.escape(it["link"])}">{html.escape(it["title"], quote=False)}</a>'
+            + (f" <i>{html.escape(src, quote=False)}</i>" if src else ""))
+
+
+def build_digest(items, sent, dropped):
+    """기사들 → [(주제, 기사들)]. 광고 빼기 → 점수 → 같은 사건·보낸 기록 빼기 → 주제별 개수 제한"""
+    pool = []
+    for it in items:
+        if NOISE.search(it["title"]):
+            dropped.append(("광고·동정", it["title"], "")); continue
+        it["_topic"] = topic_of(it["title"])
+        if not it["_topic"]:
+            dropped.append(("주제밖", it["title"], "")); continue
+        pool.append(it)
+    for it in pool:
+        score_item(it, it.get("_cat", ""))
+    rest = []
+    for it in smart_dedupe(pool, dropped):
+        why = drop_reason(it, sent, [])
+        if why:
+            dropped.append((why[0], it["title"], why[1]))
+        elif it["_score"] >= MIN_SCORE:
+            rest.append(it)
+    rest = topic_cap(rest, [], dropped)
+    return [(n, [i for i in rest if i["_topic"] == n][:cap]) for n, cap, _ in TOPICS if any(i["_topic"] == n for i in rest)]
+
+
+def format_digest(groups, head):
+    out = [head]
+    for name, its in groups:
+        out += ["", f"<b>{html.escape(name, quote=False)}</b>"] + [line_of(i) for i in its]
+    return "\n".join(out)
+
+
+def mark_sent(sent, items):
+    for it in items:
+        sent.append({"t": time.time(), "title": it["title"], "key": normalize_title(it["title"]), "urls": sorted(item_urls(it))})
+
+
+def run_digest(cats, hours, dry, sent):
+    pool, n_got, bad = [], 0, []
+    for cat in cats:
+        got, _ok, err = search_news(cat)
+        n_got += len(got); bad += err
+        pool += [dict(i, _cat=cat) for i in filter_recent(got, hours=hours)]
+    dropped = []
+    groups = build_digest(pool, sent, dropped)
+    cnt = {}
+    for d in dropped:
+        cnt[d[0]] = cnt.get(d[0], 0) + 1
+    print(f"  묶음: 받음 {n_got} → 최근 {hours}시간 {len(pool)}" + (f" · 안 된 곳 {len(bad)}: " + " / ".join(bad)[:300] if bad else ""))
+    print("  묶음: 뺌 " + " · ".join(f"{k} {v}" for k, v in cnt.items()))
+    if dry:
+        for why, t, hit in dropped:
+            print(f"     ✂ [{why}] {t[:60]}" + (f"  ≈ {hit[:40]}" if hit else ""))
+    items = [i for _, g in groups for i in g]
+    if not items:
+        print(f"  묶음: 0개 ({hours}시간 안에 새 기사 없음)")
+        return
+    text = format_digest(groups, f"📰 <b>{datetime.now(KST).strftime('%H시 뉴스')}</b> · {len(items)}개")
+    if dry:
+        print(text); return
+    ok = send_telegram(text)
+    if ok:
+        mark_sent(sent, items)
+    print(f"  묶음: {len(items)}개 → 봇2 DM {'✅' if ok else '❌'} (" + " · ".join(f"{n} {len(g)}" for n, g in groups) + ")")
+
+
 def format_telegram(category, items):
-    now = datetime.now(KST)
-    lines = [f"📰 <b>{category} 뉴스 Top {len(items)}</b>  ({now.strftime('%m/%d %H:%M')})"]
-    lines.append("")
-    for i, it in enumerate(items, 1):
-        score = it.get("_score", 0)
-        source = it.get("source", "")
-        src_tag = f" [{html.escape(source, quote=False)}]" if source else ""
-        # (174) 제목의 「<9>」·「<갤럽>」을 텔레그램이 HTML 태그로 읽어 그 묶음 전체가 400으로 안 갔음 → 꺾쇠·& 바꿔서 보냄
-        lines.append(f"{i}. {html.escape(it['title'], quote=False)}{src_tag}")
-        lines.append(html.escape(it["link"], quote=False))
-        lines.append("")
+    if category == "주요기업":      # (182) 회사별
+        groups = []
+        for name, rx in COMPANIES:
+            its = [i for i in items if i.get("_co") is None and rx.search(i["title"])]
+            for i in its: i["_co"] = name
+            if its: groups.append((name, its))
+        rest = [i for i in items if not i.get("_co")]
+        if rest: groups.append(("그 밖", rest))
+        return format_digest(groups, f"🏭 <b>주요기업 뉴스</b> · {len(items)}개")
+    lines = [f"📰 <b>{category} 뉴스</b> · {len(items)}개", ""]
+    lines += [line_of(it) for it in items]      # (182) 제목이 곧 링크. 꺾쇠·&는 line_of가 바꿈(174)
     return "\n".join(lines)
 
 
@@ -660,13 +762,23 @@ def main():
     run_kept = []           # (113) 이번 회차에 이미 넣은 기사(다른 분야 중복 제거용)
     print(f"  보낸 기록 {len(sent)}건 (최근 {SENT_KEEP_H}시간)")
 
+    digest = [c for c in run_cats if c in DIGEST_CATS]
+    if len(digest) > 1:      # (182) 매시간 묶음 — 주제별 한 통
+        run_digest(digest, filter_hours, dry, sent)
+        run_cats = [c for c in run_cats if c not in digest]
+        if not run_cats:
+            if not dry:
+                save_sent(sent)
+            print(f"\n✅ 완료: {now.strftime('%Y-%m-%d %H:%M')}")
+            return
+
     for cat in run_cats:
         all_items, _ok, errors = search_news(cat)
         n_got = len(all_items)
         total_searched += n_got
 
         # 시간 필터
-        all_items = filter_recent(all_items, hours=filter_hours)
+        all_items = [i for i in filter_recent(all_items, hours=filter_hours) if not NOISE.search(i["title"])]
         print(f"  {cat}: 받음 {n_got} → 최근 {filter_hours}시간 {len(all_items)}" + (f" · 안 된 곳 {len(errors)}: " + " / ".join(errors)[:300] if errors else ""))
         must = CAT_TITLE_MUST.get(cat)
         if must:   # (128) 제목에 기업 이름이 없는 기사는 뺌
