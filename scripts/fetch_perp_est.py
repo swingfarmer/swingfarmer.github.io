@@ -21,7 +21,7 @@
   추정가 = 미국 직전 정규장 종가(야후) × (선물 지금 ÷ 그날 16:00 ET 선물). 국내 장중에도 계속 받음(낮엔 미국이 닫혀 있어서).
   기준은 하루 한 번(미국 장 마감 뒤) 잡고, 못 잡으면 10분 뒤 다시. 출력 칸 'us'.
   종목 주식은 종가 시각 선물이 종가와 15% 넘게 다르면 다른 상품으로 보고 뺌(로그 ⚠). 지수는 선물 단위가 달라도 비율만 써서 검사 안 함.
-  반일장(추수감사절 다음 날 등 13:00 마감)도 16:00 선물을 기준으로 씀 — 3시간 차이만큼 조금 어긋날 수 있음.
+  (182) 조기 폐장일(12/24·추수감사절 다음 날·7/3)은 13:00 선물을 기준으로 씀 — us_close_hour().
 
 크론: 1분마다(118에서 2분→1분). 출력: ~/sf_live/perp_est.json (레포 밖) → api_server /api/perp/est → /today/
 사용법
@@ -168,10 +168,19 @@ def k200_item(base, xyz):
 
 
 # ── (124) 미국 주요 종목 ──
+def us_close_hour(d):
+    """(182) 그날 정규장이 끝나는 시(ET). 조기 폐장 13시: 12/24(월~목) · 추수감사절(11월 넷째 목) 다음 날 · 7/3(월~목)"""
+    if d.weekday() <= 3 and (d.month, d.day) in ((12, 24), (7, 3)):
+        return 13
+    if d.month == 11 and d.weekday() == 4 and 23 <= d.day <= 29:
+        return 13
+    return 16
+
+
 def us_target_date(now_et):
     """정규장 마감(16:00 ET)이 지난 가장 최근 평일 (휴장일은 모름 → 야후에 그날 봉이 없으면 그 전날 종가를 씀)"""
     d = now_et.date()
-    if now_et.weekday() < 5 and now_et.hour >= 16:
+    if now_et.weekday() < 5 and now_et.hour >= us_close_hour(d):
         return d
     d -= timedelta(days=1)
     while d.weekday() >= 5:
@@ -213,7 +222,8 @@ def us_base(state, now):
     if b and b.get('date') == d and b.get('perp'):
         b['target'] = target   # 휴장일 등 — 종가 날짜 그대로, 10분마다 다시 확인
         return b
-    t = datetime.strptime(d + ' 15:59', '%Y-%m-%d %H:%M').replace(tzinfo=ET)
+    ch = us_close_hour(datetime.strptime(d, '%Y-%m-%d').date())
+    t = datetime.strptime(f'{d} {ch - 1}:59', '%Y-%m-%d %H:%M').replace(tzinfo=ET)
     ms = int(t.timestamp() * 1000)
     perp = {}
     for code, name, sym, _, kind in US:
@@ -226,7 +236,7 @@ def us_base(state, now):
             log(f'⚠ {sym} 종가 시각 선물 실패: {e}')
             px = None
         if not px:
-            log(f'⚠ {sym} {d} 16:00 ET 1분봉 없음')
+            log(f'⚠ {sym} {d} {ch}:00 ET 1분봉 없음')
             continue
         if kind == 'stock' and abs(px / close[code] - 1) > US_SANITY:
             log(f'⚠ {sym} 선물 {px} vs {name} 종가 {close[code]:.2f} — 15% 넘게 달라 뺌(다른 상품인지 기호 확인)')
@@ -263,7 +273,7 @@ def us_block(state, now, xyz):
     if not items:
         return None
     now_et = now.astimezone(ET)
-    sess = now_et.weekday() < 5 and (9, 30) <= (now_et.hour, now_et.minute) < (16, 0) and b['date'] < now_et.date().isoformat()
+    sess = now_et.weekday() < 5 and (9, 30) <= (now_et.hour, now_et.minute) < (us_close_hour(now_et.date()), 0) and b['date'] < now_et.date().isoformat()
     hist = state.get('us_hist') or []
     ts = int(now.timestamp())
     codes = [c for c, _, _, _, _ in US]
