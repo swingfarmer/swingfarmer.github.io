@@ -12,7 +12,7 @@
    auth-guard.js · sf-slots.js · 이 파일 · VM api_server.py 가 모두 이 줄을 읽음.
    UID를 바꾸거나 추가하면: 이 줄 수정 → 전 페이지 common.js ?v= 올림 → VM git pull (api_server는 다음 요청부터 자동 반영).
    첫 번째 UID = 저장 슬롯(Firestore calc_data/{UID}) 위치. 순서 바꾸면 기존 저장 슬롯이 안 보임. */
-window.SF_ADMIN_UIDS = Object.freeze(['1JrHgD2bpTRjrS2jw7MbpHciBph1','Ydd8v6LCN2TPjkqKD4DejLSWwaL2','NvfkyqGneQMRIsOoQm6gD8udHqk2','DwZTLdBWiUVNXaifJxW6yg371rI2']);   // (107) 3번째 = Claude 작업용 계정 aichatetc@gmail.com. (140) 4번째 = 사용자 외부용 swingfarmer2026@gmail.com(읽기·쓰기 다 됨, 내 메뉴 트리는 owner 칸 공유). 맨 앞 UID는 저장(calc_data) 문서 주인이라 순서 바꾸지 말 것
+window.SF_ADMIN_UIDS = Object.freeze(['1JrHgD2bpTRjrS2jw7MbpHciBph1','Ydd8v6LCN2TPjkqKD4DejLSWwaL2','NvfkyqGneQMRIsOoQm6gD8udHqk2','DwZTLdBWiUVNXaifJxW6yg371rI2']);   // (107) 3번째 = Claude 작업용 계정 (주소 생략). (140) 4번째 = 사용자 외부용 (주소 생략)(읽기·쓰기 다 됨, 내 메뉴 트리는 owner 칸 공유). 맨 앞 UID는 저장(calc_data) 문서 주인이라 순서 바꾸지 말 것
 
 /* ── 인증 게이트 (눈가림) ── */
 /* ── Firebase 초기화 (공용) ── */

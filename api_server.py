@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """
 스윙파머 API 서버 (Flask + Oracle Autonomous DB)
-보안1단계: Firebase ID Token 검증 (POST/PUT/DELETE)
-읽기(GET)는 인증 불필요
+(183) 읽기·쓰기 전부 관리자 Firebase 토큰 필요 — 예외는 OPEN_PATHS 두 곳뿐
 """
 import os, uuid
 from datetime import datetime
@@ -12,7 +11,7 @@ from flask_cors import CORS
 import oracledb
 
 # Firebase 토큰 검증용
-import json, time
+import json, time, hashlib
 import urllib.request
 import ssl
 
@@ -29,14 +28,25 @@ def load_env():
 load_env()
 
 app = Flask(__name__)
-CORS(app, origins=['https://swingfarmer.github.io'])
+CORS(app, origins=['https://swingfarmer.github.io'], max_age=7200)   # (183) 미리 묻기(OPTIONS) 결과를 2시간 기억
 
 # ── Rate Limiting ──
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-limiter = Limiter(get_remote_address, app=app,
+def client_ip():
+    """(183) 진짜 접속 주소. 앞단 nginx를 거치면 전부 127.0.0.1로 보여 모두가 한도를 같이 쓰게 되므로 nginx가 적어 준 값을 씀."""
+    ra = get_remote_address()
+    if ra in ('127.0.0.1', '::1'):
+        xff = [x.strip() for x in request.headers.get('X-Forwarded-For', '').split(',') if x.strip()]
+        return (request.headers.get('X-Real-IP', '').strip() or (xff[-1] if xff else '') or ra)[:64]
+    return ra
+limiter = Limiter(client_ip, app=app,
     default_limits=["60/minute"],   # GET 기본: 60회/분
     storage_uri="memory://")
+
+@limiter.request_filter
+def _skip_preflight():          # (183) 브라우저가 미리 묻는 OPTIONS는 횟수에서 뺌
+    return request.method == 'OPTIONS'
 
 app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024  # 10MB
 
@@ -103,17 +113,50 @@ def _fetch_google_certs():
         print(f'⚠ Google certs fetch 실패: {e}', flush=True)
         return _certs_cache['certs']  # 기존 캐시 반환
 
+_token_cache = {}      # (183) 확인 끝난 토큰(해시) → (uid, 만료 시각). 실시간 화면이 자주 부르므로 매번 구글에 묻지 않게
+
 def verify_firebase_token(id_token):
     """Firebase ID Token 검증 → uid 또는 None."""
+    key = hashlib.sha256(id_token.encode('utf-8', 'replace')).hexdigest()
+    hit = _token_cache.get(key)
+    if hit and time.time() < hit[1]:
+        return hit[0]
     try:
         from google.oauth2 import id_token as google_id_token
         from google.auth.transport import requests as google_requests
         claims = google_id_token.verify_firebase_token(
             id_token, google_requests.Request(), audience=FIREBASE_PROJECT_ID)
-        return claims.get('sub')
+        uid = claims.get('sub')
+        if uid:
+            if len(_token_cache) > 200: _token_cache.clear()
+            _token_cache[key] = (uid, float(claims.get('exp', 0)))
+        return uid
     except Exception as e:
         print(f'⚠ 토큰 검증 실패: {e}', flush=True)
         return None
+
+# ── (183) 서버 전체 잠금 — 아래 두 주소만 빼고 전부 관리자 토큰이 있어야 함(없는 주소도 401이라 목록이 안 보임) ──
+# 새 주소를 만들면 저절로 잠긴다. 열어야 하면 여기에 넣는다.
+OPEN_PATHS = {'/api/health', '/api/tg/hook'}     # 살아 있나 확인 / 텔레그램(자체 비밀값으로 확인)
+
+@app.before_request
+def lock_everything():
+    if request.method == 'OPTIONS' or request.path in OPEN_PATHS:
+        return None
+    h = request.headers.get('Authorization', '')
+    uid = verify_firebase_token(h[7:]) if h.startswith('Bearer ') else None
+    if not uid:
+        return jsonify({'error': '로그인이 필요합니다.'}), 401
+    if uid not in get_admin_uids():
+        return jsonify({'error': '관리자 권한이 필요합니다.'}), 403
+    return None
+
+@app.after_request
+def safe_headers(resp):
+    resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    resp.headers.setdefault('X-Frame-Options', 'DENY')
+    resp.headers.setdefault('Cache-Control', 'private, no-cache')
+    return resp
 
 def require_auth(f):
     """POST/PUT/DELETE 인증 + Rate Limit 데코레이터."""
@@ -200,15 +243,11 @@ def private_file():
 # ── health ──
 @app.route('/api/health')
 def health():
-    try:
-        conn = get_conn(); cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM real_estate")
-        cnt = cur.fetchone()[0]; cur.close(); conn.close()
-        return jsonify({'status': 'ok', 'real_estate_count': cnt})
-    except Exception as e:
-        return jsonify({'status': 'error', 'message': str(e)}), 500
+    # (183) 누구나 부를 수 있는 주소라 DB를 안 건드리고 살아 있다고만 답함
+    return jsonify({'status': 'ok'})
 
 # ══ realestate ══
+
 @app.route('/api/realestate/regions')
 def re_regions():
     prop = request.args.get('prop_type', 'APT')

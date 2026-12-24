@@ -17,7 +17,7 @@ import os, sys, ssl, time, socket, http.client, urllib.request
 
 HOST = os.environ.get('SF_HB_HOST', 'swingfarmer.duckdns.org')
 ADDR = (os.environ.get('SF_HB_ADDR', '127.0.0.1'), int(os.environ.get('SF_HB_PORT', '443')))
-PATH = '/api/perp/est'          # 파일 하나만 읽는 가벼운 주소(DB 안 씀)
+PATH = '/api/health'            # (183) 로그인 없이 열린 유일한 확인용 주소(DB 안 씀)
 TRIES, WAIT = 3, float(os.environ.get('SF_HB_WAIT', '20'))
 
 
