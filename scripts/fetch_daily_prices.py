@@ -357,6 +357,14 @@ def main():
         conn.close()
         return
     old = {} if args.backfill else recent_db_closes(conn, start_dt)      # (174) 저장하기 전 값
+    # (182) 쉬는 날(주말·평일 휴장)엔 KIS가 마지막 거래일 종가를 애프터마켓 값으로 줌 → 그날 15:42에 저장한 줄을 덮어쓰지 않음.
+    #   DB에 그 줄이 없을 때만 넣고(주식은 공식 종가로), 기준이 바뀐 종목(174)은 그대로 다시 받음
+    import krx_day, official_close
+    last = None if krx_day.is_open() or args.force_today else krx_day.last_open()
+    kept = recent_db_closes(conn, last) if last else {}
+    n_kept = 0
+    if last:
+        print(f'   💤 쉬는 날 — {last} 줄은 이미 저장된 15:42 값을 그대로 둠')
 
     total_saved = 0
     errors = []
@@ -378,6 +386,11 @@ def main():
             if why:
                 rebase['daily'][code] = why
                 save_rebase(rebase)            # 덮어쓰면 다음 날엔 차이가 안 보이니 저장 전에 적어 둠
+            if last and not why:               # (182)
+                if kept.get(code, {}).get(last):
+                    n_kept += len(rows); rows = [r for r in rows if r['date'] != last]; n_kept -= len(rows)
+                else:
+                    official_close.fix_daily(rows, code)
             saved = save_to_oracle(conn, code, rows)
             total_saved += saved
         time.sleep(CALL_DELAY)
@@ -386,6 +399,8 @@ def main():
         if i % 50 == 0:
             print(f'  [{i}/{len(all_stocks)}] {total_saved}건 저장...', flush=True)
 
+    if last:
+        print(f'   (182) {last} 줄 그대로 둔 종목 {n_kept}/{len(all_stocks)}')
     if rebase['daily']:
         run_rebase(conn, token, rebase, names, skip_today)      # (174)
 
