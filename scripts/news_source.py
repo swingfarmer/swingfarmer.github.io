@@ -45,8 +45,18 @@ MUST = {
     "하남 감북": ["감북", "하남", "그린벨트", "개발제한"],
 }
 # 네이버 관련도순을 몇 쪽(20개씩, 최대 10쪽)까지 받나 — 12/24 14시 비교: 하남 감북은 1쪽이면 0건·2쪽부터 다 잡힘, 주요기업은 2쪽부터 1→3건, 해외증시는 5쪽도 0건(RSS로 채움)
-# 하루 호출은 다 합쳐 약 1,300번(한도 5,000)
+# 하루 호출은 다 합쳐 약 1,500번(한도 5,000)
 PAGES = {"하남 감북": 5, "주요기업": 3, "코인": 5, "경제": 2, "정치": 2, "부동산": 3}
+# 관련도순엔 오래된 기사가 섞임 → 검색어 앞에 「24일」을 붙이면 오늘 기사가 두 배 넘게 잡힘
+# (12/24 15시, 검색어 9개 × 60개: 최근 2시간 13 → 33건, 6시간 82 → 161건. 「속보」를 붙이면 오히려 0건에 가까움)
+DATED = {
+    "증권": ["코스피", "코스닥 특징주", "외국인 순매수"],
+    "해외증시": ["뉴욕증시", "미국 증시", "나스닥"],
+    "경제": ["원/달러 환율", "기준금리", "소비자물가"],
+    "코인": ["비트코인", "이더리움", "가상자산"],
+    "주요기업": ["엔비디아", "마이크론", "테슬라", "스페이스X", "앤트로픽", "구글 AI"],
+}
+DATED_PAGES = 3
 _CACHE = {}
 
 
@@ -121,8 +131,12 @@ def collect(cat, queries, pause=0.1, pages=None):
     out, st = rss(cat)
     ok = sorted({source_of(u) for u, s in st.items() if s == "ok"})
     bad = [f"{source_of(u)} {u.rsplit('/', 2)[-1] or u.rsplit('/', 2)[-2]}: {s}" for u, s in st.items() if s != "ok"]
-    for q in queries:
-        for p in range(PAGES.get(cat, 1) if pages is None else pages):
+    plan = [(q, PAGES.get(cat, 1) if pages is None else pages) for q in queries]
+    if pages is None:      # 봇2만. 새벽 2시 전엔 어제 날짜로(최근 기사가 아직 어제 것)
+        day = (datetime.now(KST) - timedelta(hours=2)).day
+        plan += [(f"{day}일 {q}", DATED_PAGES) for q in DATED.get(cat, [])]
+    for q, n in plan:
+        for p in range(n):
             items, err = naver(q, start=1 + 20 * p)
             time.sleep(pause)
             if err:
