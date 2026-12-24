@@ -279,3 +279,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+    try:      # (182) 네이버 최신순이 1/25에 없어져 새 방식을 재는 중 — 12/27에 저절로 멈춤, 정하면 지움
+        import news_probe
+        news_probe.hourly()
+    except Exception as e:
+        print("뉴스 비교 실패", e)
