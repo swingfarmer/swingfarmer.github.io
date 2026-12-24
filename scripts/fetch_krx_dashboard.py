@@ -342,7 +342,7 @@ def save_daily_archive(dstr):
     archive = {}
     for fname in ["investor_top.json", "volume_top.json", "sector_change.json", "marketcap_top.json"]:
         d = load_json(fname)
-        if d:
+        if d and d.get("date") == dstr:      # (184) 이번에 못 받은 표는 전날 값이 남아 있음 → 그날 자료로 저장하지 않음
             archive[fname.replace(".json", "")] = d
     if archive:
         apath = os.path.join(HIST_DIR, f"{dstr}.json")
@@ -379,9 +379,7 @@ def update_rank_history(dstr):
 
     for tab_key, (fname, list_key, val_key) in tab_files.items():
         d = load_json(fname)
-        if not d:
-            continue
-        items = d.get(list_key, [])
+        items = d.get(list_key, []) if d and d.get("date") == dstr else []   # (184) 전날 값이면 빈칸(null)
         if tab_key not in hist["tabs"]:
             hist["tabs"][tab_key] = {}
 
@@ -451,6 +449,11 @@ def main():
     fetch_marketcap_top(date)
 
     # 히스토리 저장
+    got = [f for f in ("investor_top.json", "volume_top.json", "sector_change.json", "marketcap_top.json")
+           if (load_json(f) or {}).get("date") == dstr]
+    if not got:                              # (184) 12/24 로그인 실패 때 12/23 값이 12/24로 저장됐음
+        print(f"\n  ⚠ {dstr} 자료를 하나도 못 받음 — 기록·순위 이력에 저장하지 않음")
+        return
     save_daily_archive(dstr)
     update_rank_history(dstr)
 
