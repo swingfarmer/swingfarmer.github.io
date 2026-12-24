@@ -32,7 +32,6 @@
   TELEGRAM_BOT2_TOKEN  — 텔레그램 봇2 토큰
   TELEGRAM_CHAT_ID     — 텔레그램 채팅 ID
 """
-import requests
 import html
 import json
 import os
@@ -50,10 +49,10 @@ MIN_SCORE = 2      # 이 점수 미만은 발송 제외
 # 네이버 API HUB
 NAVER_CLIENT_ID = os.environ.get("NAVER_CLIENT_ID", "")
 NAVER_CLIENT_SECRET = os.environ.get("NAVER_CLIENT_SECRET", "")
-NAVER_API_URL = "https://naverapihub.apigw.ntruss.com/search/v1/news"
 
 # 텔레그램 — 봇2
 from telegram_helper import send_dm_bot2 as _send_dm
+import news_source   # (182) RSS + 네이버 관련도순
 
 # 아카이브 경로 — VM 로컬 (fetch_news.py와 동일)
 NEWS_DATA_DIR = Path(os.path.expanduser("~/news_data"))
@@ -79,7 +78,7 @@ CATEGORIES = {
 }
 
 # (128) 카테고리별 검색 개수(기본 15) / 제목에 꼭 들어가야 하는 이름(본문에만 스친 기사 빼기)
-CAT_DISPLAY = {"주요기업": 30}
+CAT_DISPLAY = {"주요기업": 30}   # (182) 옛 최신순 개수 — news_probe.py 비교에만 씀, 비교가 끝나면 지움
 CAT_TITLE_MUST = {
     "주요기업": ["엔비디아", "NVIDIA", "젠슨", "마이크론", "Micron", "테슬라", "머스크", "스페이스X", "스페이스엑스", "SpaceX", "스타십",
                "앤트로픽", "앤스로픽", "Anthropic", "클로드", "구글", "알파벳", "제미나이", "TPU"],
@@ -133,12 +132,6 @@ PENALIZE_PATTERNS = [
     "전문가들은", "시장에서는", "업계에 따르면",
 ]
 
-HEADERS = {
-    "X-NCP-APIGW-API-KEY-ID": NAVER_CLIENT_ID,
-    "X-NCP-APIGW-API-KEY": NAVER_CLIENT_SECRET,
-}
-
-
 def clean_html(text):
     """HTML 태그·엔티티 제거"""
     text = re.sub(r"<[^>]+>", "", text)
@@ -179,6 +172,7 @@ def extract_source(url):
         "bloter.net": "블로터",
         "ajunews.com": "아주경제",
         "dt.co.kr": "디지털타임스",
+        "etoday.co.kr": "이투데이",
         "coindesk.com": "코인데스크",
         "blockmedia.co.kr": "블록미디어",
         "tokenpost.kr": "토큰포스트",
@@ -190,34 +184,12 @@ def extract_source(url):
     return ""
 
 
-def search_news(query, display=15):
-    """네이버 API HUB 뉴스 검색"""
-    params = {
-        "query": query,
-        "display": display,
-        "start": 1,
-        "sort": "date",
-    }
-    try:
-        r = requests.get(NAVER_API_URL, headers=HEADERS, params=params, timeout=10)
-        r.raise_for_status()
-        data = r.json()
-        items = []
-        for it in data.get("items", []):
-            title = clean_html(it.get("title", ""))
-            link = it.get("link", "") or it.get("originallink", "")
-            pub = it.get("pubDate", "")
-            if title and link:
-                items.append({
-                    "title": title,
-                    "link": link,
-                    "orig": it.get("originallink", "") or "",
-                    "pubDate": pub,
-                    "source": extract_source(it.get("originallink", link)),
-                })
-        return items, None
-    except Exception as e:
-        return [], str(e)[:100]
+def search_news(cat):
+    """(182) 언론사 RSS + 네이버 관련도순 — 네이버가 최신순(sort=date)을 없애서 바꿈. 최근 N시간은 filter_recent가 거름"""
+    items, ok, bad = news_source.collect(cat, CATEGORIES[cat])
+    for it in items:
+        it["source"] = extract_source(it.get("orig") or it["link"]) or it.get("source") or news_source.source_of(it["link"])
+    return items, ok, bad
 
 
 # ──────────────────────────────────────────────
@@ -689,22 +661,13 @@ def main():
     print(f"  보낸 기록 {len(sent)}건 (최근 {SENT_KEEP_H}시간)")
 
     for cat in run_cats:
-        queries = CATEGORIES[cat]
-        all_items = []
-        errors = []
-
-        for q in queries:
-            items, err = search_news(q, display=CAT_DISPLAY.get(cat, 15))
-            if err:
-                errors.append(f"{q}: {err}")
-            else:
-                all_items.extend(items)
-            time.sleep(0.3)
-
-        total_searched += len(all_items)
+        all_items, _ok, errors = search_news(cat)
+        n_got = len(all_items)
+        total_searched += n_got
 
         # 시간 필터
         all_items = filter_recent(all_items, hours=filter_hours)
+        print(f"  {cat}: 받음 {n_got} → 최근 {filter_hours}시간 {len(all_items)}" + (f" · 안 된 곳 {len(errors)}: " + " / ".join(errors)[:300] if errors else ""))
         must = CAT_TITLE_MUST.get(cat)
         if must:   # (128) 제목에 기업 이름이 없는 기사는 뺌
             all_items = [it for it in all_items if any(m.lower() in it["title"].lower() for m in must)]

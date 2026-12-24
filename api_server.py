@@ -1474,6 +1474,7 @@ def futures_investor():
 NEWS_DATA_DIR = os.path.expanduser('~/news_data')
 
 @app.route('/api/news')
+@require_admin_read   # (182) RSS는 개인 이용만 허락 — 관리자만
 def api_news():
     """최신 뉴스 (news.json)."""
     path = os.path.join(NEWS_DATA_DIR, 'news.json')
@@ -1483,6 +1484,7 @@ def api_news():
         return jsonify(json.load(f))
 
 @app.route('/api/news/archive')
+@require_admin_read   # (182) RSS는 개인 이용만 허락 — 관리자만
 def api_news_archive_index():
     """뉴스 아카이브 인덱스."""
     path = os.path.join(NEWS_DATA_DIR, 'archive', 'index.json')
@@ -1492,6 +1494,7 @@ def api_news_archive_index():
         return jsonify(json.load(f))
 
 @app.route('/api/news/archive/<date>')
+@require_admin_read   # (182) RSS는 개인 이용만 허락 — 관리자만
 def api_news_archive_date(date):
     """특정 날짜 뉴스 아카이브."""
     import re as _re

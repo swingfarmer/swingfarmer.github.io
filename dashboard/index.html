@@ -443,6 +443,7 @@ init();
 var DATA_URL = '/data/market_indicators.json';
 var HIST_URL = '/data/market_history.json';
 var NEWS_URL = 'https://swingfarmer.duckdns.org/api/news';
+function authGet(url){return new Promise(function(ok){(function w(){typeof _sfFirebaseReady==='undefined'?setTimeout(w,50):ok();})();}).then(function(){return _sfFirebaseReady.promise;}).then(function(a){return new Promise(function(res){if(a.currentUser)return res(a.currentUser);var un=a.onAuthStateChanged(function(u){if(u){un();res(u);}});});}).then(function(u){return u.getIdToken();}).then(function(t){return fetch(url,{headers:{Authorization:'Bearer '+t}});});}
 var CAT_LABELS = {breaking:'속보',economy:'경제',stock:'증시',realestate:'부동산',politics:'정치',international:'국제',tech:'기술',industry:'산업'};
 var NEWS_CATS = ['economy','stock','breaking'];
 var charts = {};
@@ -651,7 +652,7 @@ async function loadAll() {
     var [indRes, histRes, newsRes] = await Promise.all([
       fetch(DATA_URL + '?t=' + Date.now()),
       fetch(HIST_URL + '?t=' + Date.now()).catch(function(){return null;}),
-      fetch(NEWS_URL + '?t=' + Date.now()).catch(function(){return null;}),
+      authGet(NEWS_URL + '?t=' + Date.now()).catch(function(){return null;}),
     ]);
 
     if (!indRes.ok) throw new Error('market_indicators.json 로드 실패 (HTTP ' + indRes.status + ')');

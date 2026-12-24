@@ -1,6 +1,6 @@
 """
 뉴스 수집 → ~/news_data/news.json + ~/news_data/archive/아카이브
-네이버 클라우드 API HUB 뉴스 검색 기반
+언론사 RSS + 네이버 클라우드 API HUB 뉴스 검색(관련도순) — 받는 일은 news_source.py (182)
 VM cron 1시간마다 실행 (GitHub Actions → VM 이관)
 
 환경변수:
@@ -11,23 +11,19 @@ import json
 import os
 import re
 import glob
-import time
-import urllib.request
-import urllib.parse
 from datetime import datetime, timezone, timedelta
+
+import news_source   # (182)
 
 KST = timezone(timedelta(hours=9))
 NEWS_DATA_DIR = os.path.expanduser("~/news_data")
 OUTPUT = os.path.join(NEWS_DATA_DIR, "news.json")
 ARCHIVE_DIR = os.path.join(NEWS_DATA_DIR, "archive")
-TIMEOUT = 10
-DISPLAY = 100        # 카테고리당 100개씩
 ARCHIVE_KEEP = 90    # 90일 보관
 
 # 네이버 API HUB
 NAVER_CLIENT_ID = os.environ.get("NAVER_CLIENT_ID", "")
 NAVER_CLIENT_SECRET = os.environ.get("NAVER_CLIENT_SECRET", "")
-NAVER_API_URL = "https://naverapihub.apigw.ntruss.com/search/v1/news"
 
 # 카테고리별 검색어 (여러 쿼리 → 합쳐서 중복 제거)
 CATEGORIES = {
@@ -92,6 +88,7 @@ DOMAIN_MAP = {
     "bloter.net": "블로터",
     "ajunews.com": "아주경제",
     "dt.co.kr": "디지털타임스",
+    "etoday.co.kr": "이투데이",
 }
 
 
@@ -119,45 +116,25 @@ def extract_source(url):
         return "기타"
 
 
-def search_news(query, display=DISPLAY):
-    """네이버 API HUB 뉴스 검색 (urllib — requests 미설치 환경 대응)"""
-    params = urllib.parse.urlencode({
-        "query": query,
-        "display": display,
-        "start": 1,
-        "sort": "date",
-    })
-    url = f"{NAVER_API_URL}?{params}"
-    req = urllib.request.Request(url, headers={
-        "X-NCP-APIGW-API-KEY-ID": NAVER_CLIENT_ID,
-        "X-NCP-APIGW-API-KEY": NAVER_CLIENT_SECRET,
-    })
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        items = []
-        for it in data.get("items", []):
-            title = clean_html(it.get("title", ""))
-            link = it.get("link", "") or it.get("originallink", "")
-            pub = it.get("pubDate", "")
-            if title and link:
-                # pubDate를 ISO로 변환 시도
-                iso = ""
-                if pub:
-                    try:
-                        from email.utils import parsedate_to_datetime
-                        iso = parsedate_to_datetime(pub).isoformat()
-                    except:
-                        iso = pub
-                items.append({
-                    "title": title,
-                    "link": link,
-                    "pubDate": iso,
-                    "source": extract_source(link),
-                })
-        return items, None
-    except Exception as e:
-        return [], str(e)[:100]
+FEED_OF = {"breaking": "속보", "economy": "경제", "stock": "증권", "realestate": "부동산", "politics": "정치",
+           "international": "국제", "tech": "IT", "industry": "산업"}
+KEEP_H = 48   # 관련도순엔 오래된 기사가 섞여 옴 → 최근 이틀만
+
+
+def search_news(cat_key, queries):
+    """(182) 언론사 RSS + 네이버 관련도순 (네이버가 최신순을 없앰). pubDate는 ISO(KST)로"""
+    from email.utils import parsedate_to_datetime
+    got, ok, bad = news_source.collect(FEED_OF[cat_key], queries)
+    cut, items = datetime.now(KST) - timedelta(hours=KEEP_H), []
+    for it in got:
+        try:
+            d = parsedate_to_datetime(it["pubDate"]).astimezone(KST)
+        except Exception:
+            continue
+        if d >= cut:
+            items.append({"title": it["title"], "link": it["link"], "pubDate": d.isoformat(),
+                          "source": extract_source(it.get("orig") or it["link"])})
+    return items, ok, bad
 
 
 def dedupe(items, max_items=100):
@@ -188,19 +165,8 @@ def main():
     for cat_key, cat_info in CATEGORIES.items():
         label = cat_info["label"]
         queries = cat_info["queries"]
-        all_items = []
-        errors = []
-        successes = []
-
-        for q in queries:
-            items, err = search_news(q)
-            total_calls += 1
-            if err:
-                errors.append(f"{q}: {err}")
-            else:
-                all_items.extend(items)
-                successes.append(q)
-            time.sleep(0.1)  # rate limit 방지
+        all_items, successes, errors = search_news(cat_key, queries)
+        total_calls += len(queries)
 
         unique = dedupe(all_items)
         total_articles += len(unique)

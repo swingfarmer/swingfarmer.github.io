@@ -5,7 +5,7 @@
 기사 = news_alert.py와 같은 모양 {title, link, orig, pubDate(RFC822, KST), source}
 표준 모듈만 씀. RSS는 한 번 실행에 주소마다 한 번만 받음(_CACHE).
 """
-import os, re, json, html, urllib.request, urllib.parse
+import os, re, json, html, time, urllib.request, urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime, format_datetime
@@ -17,7 +17,7 @@ UA = "Mozilla/5.0 (compatible; personal-rss-reader)"
 HK, SE, ET_ = "https://www.hankyung.com/feed/", "https://www.sedaily.com/rss/", "https://rss.etoday.co.kr/eto/"
 MK, ED = "https://www.mk.co.kr/rss/", "http://rss.edaily.co.kr/"
 NAMES = {"hankyung.com": "한국경제", "sedaily.com": "서울경제", "etoday.co.kr": "이투데이", "mk.co.kr": "매일경제",
-         "edaily.co.kr": "이데일리", "newsis.com": "뉴시스", "blockmedia.co.kr": "블록미디어", "tokenpost.kr": "토큰포스트"}
+         "edaily.co.kr": "이데일리", "newsis.com": "뉴시스", "blockmedia.co.kr": "블록미디어", "tokenpost.kr": "토큰포스트", "etnews.com": "전자신문"}
 ALL = [HK + "all-news", SE + "newsall", ET_ + "etoday_news_all.xml", MK + "30000001/", ED + "edaily_news.xml",
        "https://www.newsis.com/RSS/sokbo.xml"]
 FEEDS = {
@@ -28,6 +28,11 @@ FEEDS = {
     "정치": [HK + "politics", SE + "politics", ET_ + "politics_news.xml", ED + "politics_news.xml", MK + "30200030/"],
     "코인": ["https://www.blockmedia.co.kr/feed", "https://www.tokenpost.kr/rss"] + ALL + [HK + "finance", SE + "market", SE + "finance"],
     "주요기업": ALL + [HK + "it", HK + "international", HK + "finance", SE + "business", SE + "international", ET_ + "industry_news.xml", ET_ + "global_news.xml"],
+    # 사이트 /news/ 전용 분야 (fetch_news.py)
+    "속보": ALL,
+    "국제": [HK + "international", SE + "international", ET_ + "global_news.xml"],
+    "IT": [HK + "it", "https://rss.etnews.com/Section901.xml"],
+    "산업": [SE + "business", ET_ + "industry_news.xml"],
     "하남 감북": ALL + [HK + "realestate", SE + "realestate", ET_ + "land_news.xml"],
 }
 # 섹션 주소만으로 못 거르는 분야: 제목에 이 말이 있어야 함
@@ -103,6 +108,22 @@ def rss(cat):
         items, st[u] = feed(u)
         out += [dict(i) for i in items if not must or any(m.lower() in i["title"].lower() for m in must)]
     return out, st
+
+
+def collect(cat, queries, pause=0.1):
+    """RSS + 네이버 관련도순 20개씩 → (기사들, 잘 된 곳, 안 된 곳). 뉴스 두 스크립트가 같이 씀"""
+    out, st = rss(cat)
+    ok = sorted({source_of(u) for u, s in st.items() if s == "ok"})
+    bad = [f"{source_of(u)} {u.rsplit('/', 2)[-1] or u.rsplit('/', 2)[-2]}: {s}" for u, s in st.items() if s != "ok"]
+    for q in queries:
+        items, err = naver(q)
+        time.sleep(pause)
+        if err:
+            bad.append(f"네이버 {q}: {err}")
+        else:
+            out += items
+            ok.append(f"네이버 {q}")
+    return out, ok, bad
 
 
 def naver(query, sort="sim", display=20, start=1):
