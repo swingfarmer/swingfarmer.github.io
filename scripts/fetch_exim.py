@@ -275,8 +275,13 @@ def main():
         total_records += cnt
         total_api_calls += calls
 
-        # 평일인데 0건이면 텔레그램 DM 알림 (원인 포함)
-        if cnt == 0 and now.weekday() < 5:
+        # (184) 공휴일엔 환율 고시가 없음 → 알리지 않음. 12/31은 증시만 쉬고 은행은 열어 고시가 있음 → 그대로 알림
+        import krx_day
+        holiday = not krx_day.is_open(now.date()) and (now.month, now.day) != (12, 31)
+        if cnt == 0 and holiday: print("💤 쉬는 날 — 고시 없음(정상, 알림 안 보냄)")
+
+        # 영업일인데 0건이면 텔레그램 DM 알림 (원인 포함)
+        if cnt == 0 and not holiday:
             reason_line = f"원인: {fail_reason}" if fail_reason else "원인: 불명"
             try:
                 from telegram_helper import send_dm
