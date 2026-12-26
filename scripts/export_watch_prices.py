@@ -120,4 +120,5 @@ def main():
 
 
 if __name__ == '__main__':
+    import krx_day; krx_day.stop_if_closed('관심 종목 시세')   # (184) 12/25에 전날 값이 오늘 날짜로 28번 올라갔음
     main()
