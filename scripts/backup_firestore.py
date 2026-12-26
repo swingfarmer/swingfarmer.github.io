@@ -9,7 +9,7 @@ Firestore 매일 백업 (140)
 - 보관: ~/backups/firestore/calc_data_YYYY-MM-DD.json
     최근 30일치 + 매달 1일치는 계속 (GitHub에는 안 올림 — 자산 기록이 들어 있음)
 - 상태: ~/backups/firestore/last.json (헬스체크가 신선도 확인)
-- 알림 [봇1]: 실패했을 때, 또는 문서가 갑자기 많이 줄었을 때(삭제·덮어쓰기 의심)만. 정상이면 안 보냄.
+- 알림 [봇3]: 실패했을 때, 또는 문서가 갑자기 많이 줄었을 때(삭제·덮어쓰기 의심)만. 정상이면 안 보냄.
 
 수동 실행:  python3 scripts/backup_firestore.py
 
@@ -26,7 +26,7 @@ import os, re, sys, json, glob, datetime, urllib.request, urllib.parse, urllib.e
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT_DIR, 'scripts'))
 try:
-    from telegram_helper import send_dm
+    from telegram_helper import send_dm_admin as send_dm   # (184) 관리 알림 = 봇3
 except Exception:
     def send_dm(msg): print(msg); return False
 

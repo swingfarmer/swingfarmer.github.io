@@ -284,7 +284,7 @@ def main():
         if cnt == 0 and not holiday:
             reason_line = f"원인: {fail_reason}" if fail_reason else "원인: 불명"
             try:
-                from telegram_helper import send_dm
+                from telegram_helper import send_dm_admin as send_dm   # (184) 관리 알림 = 봇3
                 send_dm(
                     f"⚠️ <b>수출입은행 환율 수집 실패</b>\n"
                     f"날짜: {date_str}\n"

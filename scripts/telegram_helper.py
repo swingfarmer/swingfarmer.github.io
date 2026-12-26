@@ -2,7 +2,8 @@
 텔레그램 발송 공용 모듈
 ======================
 봇1 (TELEGRAM_BOT_TOKEN)  — 기술 알림: 스크리너·시그널·수급·마켓 브리핑
-봇2 (TELEGRAM_BOT2_TOKEN) — 뉴스 알림: 매시간 뉴스 헤드라인
+봇2 (TELEGRAM_BOT2_TOKEN) — 뉴스 알림
+봇3 (TELEGRAM_BOT3_TOKEN) — 관리 알림(184): 헬스체크·날짜 걸린 확인·정기 갱신·수집/백업 실패. 못 보내면 봇1로 대신 보냄
 
 - DM: TELEGRAM_CHAT_ID (봇 주인만)
 - 채널: TELEGRAM_CHANNEL_ID (@swingfarmer) — 현재 미사용
@@ -11,6 +12,7 @@ import os, re, json, html, urllib.request, urllib.error
 
 BOT_TOKEN  = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 BOT2_TOKEN = os.environ.get('TELEGRAM_BOT2_TOKEN', '')
+BOT3_TOKEN = os.environ.get('TELEGRAM_BOT3_TOKEN', '')
 CHAT_ID    = os.environ.get('TELEGRAM_CHAT_ID', '')        # DM (주인)
 CHANNEL_ID = os.environ.get('TELEGRAM_CHANNEL_ID', '')     # 채널
 
@@ -75,6 +77,17 @@ def send_all(text, parse_mode='HTML'):
 def send_dm_bot2(text, parse_mode='HTML'):
     """봇2 → 봇 주인 DM으로만 발송."""
     return _send(CHAT_ID, text, parse_mode, bot_token=BOT2_TOKEN)
+
+
+# ── 봇3 (관리 알림, 184) ──
+
+def send_dm_admin(text, parse_mode='HTML'):
+    """봇3 → 주인 DM. 토큰이 없거나 전송이 안 되면 봇1로 — 고장 알림이 사라지면 안 됨."""
+    if BOT3_TOKEN:
+        if _send(CHAT_ID, text, parse_mode, bot_token=BOT3_TOKEN):
+            return True
+        print('  ↪ 봇3 전송 실패 — 봇1로 대신 보냄')
+    return _send(CHAT_ID, text, parse_mode)
 
 
 # ── 공통 ──

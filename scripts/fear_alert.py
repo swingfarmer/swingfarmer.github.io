@@ -201,7 +201,7 @@ def main():
     print(f'  공포 {c["stage"]}/3 ({c["fear_days"]}거래일째, {c["stage_since"]}부터) · VIX {c["vix"]} (미국 {c["vix_date"]})')
     print(f'  200일선 {"절반 현금" if c["half"] else "전부 주식"} 쪽 ({c["half_since"]}부터) · 코스피 {c["kospi"]} ({c["kospi_date"]}) / {c["ma200"]} = {gap:+.1f}%')
     print(f'  규칙상 비중: 빚 없이 {weight(c)[0]}% · 빚까지 {weight(c)[1]}%')
-    from telegram_helper import send_dm
+    from telegram_helper import send_dm, send_dm_admin   # (184) 자료 멈춤 경고만 봇3
     if test:
         m = message(st.get('last') or c, c, test=True)
         print(m)
@@ -224,7 +224,7 @@ def main():
     old = (now.date() - datetime.strptime(max(vix), '%Y-%m-%d').date()).days
     if old >= 6 and not st.get('vix_warned'):
         print(f'  ⚠ VIX 종가가 {old}일째 안 들어옴')
-        if not dry and send_dm(f'⚠ 공포 신호 자료 멈춤 — VIX 종가가 {max(vix)} 뒤로 안 들어옴 (공포·200일선 알림)'):
+        if not dry and send_dm_admin(f'⚠ 공포 신호 자료 멈춤 — VIX 종가가 {max(vix)} 뒤로 안 들어옴 (공포·200일선 알림)'):
             st['vix_warned'] = True
     elif old < 6:
         st.pop('vix_warned', None)

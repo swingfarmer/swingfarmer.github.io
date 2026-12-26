@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-날짜 걸린 확인 대신 보기 (181) — [봇1] 「언제 뒤, 어느 로그에, 어떤 글자가 나와야 정상」을 VM이 보고 한 줄씩 DM
+날짜 걸린 확인 대신 보기 (181) — [봇3] 「언제 뒤, 어느 로그에, 어떤 글자가 나와야 정상」을 VM이 보고 한 줄씩 DM
 ==========================================================================================================
 - 따로 크론 없음: 매일 09:00 tax_reminder.py 끝 + 21:30 healthcheck.py 끝에서 부름(헬스체크가 이 스크립트의 죽음도 알림).
 - 목록 = ~/sf-private/handoff/check_list.json {"items": [...]}. 칸:
@@ -196,7 +196,7 @@ def main():
     out += ['  %s %s%s' % (icon[r], w, ' — ' + y if y else '') for r, w, y in tell]
     failed = False
     if tell and not dry:
-        from telegram_helper import send_dm
+        from telegram_helper import send_dm_admin as send_dm   # (184) 관리 알림 = 봇3
         esc = lambda s: html.escape(s, quote=False); tell.sort(key=lambda t: ('bad', 'due', 'eye', 'ok').index(t[0]))
         body, more = '🔎 <b>날짜 걸린 확인</b> %d/%d %s' % (now.month, now.day, now.strftime('%H:%M')), 0
         for r, w, y in tell:
@@ -205,7 +205,7 @@ def main():
             else: more += 1
         if any(t[0] == 'due' for t in tell): body += '\n\n⏰는 채팅에서 「정기 갱신 보자」 하면 Claude가 같이 봄'
         failed = not send_dm(body + ('\n… 외 %d건' % more if more else ''))
-        out.append('  봇1 DM: ' + ('실패 — 다음 번에 다시' if failed else '성공'))
+        out.append('  봇3 DM: ' + ('실패 — 다음 번에 다시' if failed else '성공'))
     print('\n'.join(out))
     if dry: return
     os.makedirs(LOGS, exist_ok=True)

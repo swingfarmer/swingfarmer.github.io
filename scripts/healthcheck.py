@@ -17,7 +17,7 @@ ROOT_DIR = os.path.dirname(SCRIPT_DIR)
 DATA_DIR = os.path.join(ROOT_DIR, "data")
 sys.path.insert(0, SCRIPT_DIR)
 
-from telegram_helper import send_dm
+from telegram_helper import send_dm_admin as send_dm   # (184) 관리 알림 = 봇3
 
 # ── 모니터링 대상 정의 ──
 # (파일 경로, 설명, 주기, 허용 stale 일수)

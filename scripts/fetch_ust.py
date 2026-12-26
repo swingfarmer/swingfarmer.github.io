@@ -9,7 +9,7 @@
    - 재발행(reopening)은 CUSIP 하나로 합침: 최초 발행일, 잔액(백만달러)
    - 만기 지난 것 제외. TIPS·FRN·Bills는 1차에서 제외
 오라클 cron 매일 07:10 (auto_push 07:30 전). 키 필요 없음.
-실패하면 기존 파일을 덮어쓰지 않고 봇1로 알림.
+실패하면 기존 파일을 덮어쓰지 않고 봇3으로 알림.
 
 사용:
   python3 scripts/fetch_ust.py          # 수집 + 저장
@@ -247,7 +247,7 @@ def alert(msg):
         return
     try:
         sys.path.insert(0, SCRIPT_DIR)
-        from telegram_helper import send_dm
+        from telegram_helper import send_dm_admin as send_dm   # (184) 관리 알림 = 봇3
         send_dm(f"⚠️ 미국채 수집 실패 (fetch_ust.py)\n{msg}")
     except Exception as e:
         log(f"  텔레그램 실패: {e}")

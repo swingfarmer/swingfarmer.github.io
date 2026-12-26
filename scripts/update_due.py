@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-정기 갱신 알림 (133) — [봇1] 매월 1·16일 09:10
+정기 갱신 알림 (133) — [봇3] 매월 1·16일 09:10
 ================================================
 목록 원본: ~/sf-private/handoff/update_list.json (비공개 — 리포트 이름이 들어 있어서)
   manual  : 손으로 고쳐야 하는 것. next 날짜가 오늘 이전이면 「할 때 됨」
@@ -8,7 +8,7 @@
             (헬스체크 TARGETS에 있는 파일은 「헬스체크가 봄」으로만 표시하고 알림엔 안 넣음)
   reports : sf-private research·asset-notes 목록(ARTICLES)의 date가 rule 일수보다 오래되면 「2편·갱신 권유」
             도구 페이지(href가 /로 시작)·강연(talk)은 뺌. snooze {href: 날짜}로 미룸
-알림: 할 때 된 것·멈춘 것·권유가 하나라도 있을 때만 봇1 DM (사이트 링크 없음 — 130 규칙). 없으면 조용히 끝.
+알림: 할 때 된 것·멈춘 것·권유가 하나라도 있을 때만 봇3 DM (사이트 링크 없음 — 130 규칙). 없으면 조용히 끝.
 
 사용법:
   python3 scripts/update_due.py            # 계산 + 있으면 DM
@@ -185,7 +185,7 @@ def main():
         print(msg)
         return
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from telegram_helper import send_dm
+    from telegram_helper import send_dm_admin as send_dm   # (184) 관리 알림 = 봇3
     ok = send_dm(msg)
     print('[%s] %s — 할 때 됨 %d · 멈춤 %d · 권유 %d' % (datetime.now(KST).strftime('%m/%d %H:%M'), '✅ 보냄' if ok else '❌ 전송 실패', len(due), len(stale), len(old)))
 
