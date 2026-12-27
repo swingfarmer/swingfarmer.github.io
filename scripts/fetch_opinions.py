@@ -3,7 +3,7 @@
 fetch_opinions.py — (184) 증권사별 목표주가·투자의견 바뀜 → ~/sf-private/data/broker_track/opinions.csv
 목적: 한경컨센서스에 없는 증권사(KB·NH·삼성·키움·신한·미래에셋·한투 등)의 새 리포트를 알아채기. 리포트 원문은 없음.
 소스: KIS 「국내주식 종목투자의견」[국내주식-188] FHKST663300C0.
-실제 응답 확인(184, 2026-12-27 대한항공 12줄·현대건설 25줄): 목표주가가 바뀐 리포트만 나오는 것으로 보임(그대로 둔 리포트는 안 나옴), iM은 안 나옴.
+실제 응답 확인(184, 2026-12-27 대한항공 12줄·현대건설 25줄): 목표주가가 바뀐 리포트만 나옴(1년 치 1,220줄에서 바뀜 859 · 그대로 4) + 목표주가 없는 NotRated 26줄.
       「직전투자의견」 칸은 늘 현재와 같아 안 씀 → 직전 목표주가는 같은 증권사 앞 줄에서 찾음.
       「종목추정실적」(HHKST668300C0)은 한투 것 하나뿐이고 1년 전 값이라 안 씀.
 대상: sf-private data/live/watch.json 의 codes + disclosure_extra + opinions_extra.
@@ -22,7 +22,7 @@ PRIV = os.path.expanduser(os.environ.get('SF_PRIV_DIR', '~/sf-private'))
 REL = 'data/broker_track/opinions.csv'
 PATH, TR = '/uapi/domestic-stock/v1/quotations/invest-opinion', 'FHKST663300C0'
 HEAD = ['날짜', '종목코드', '종목', '증권사', '투자의견', '목표주가(원)', '직전목표주가(원)', '전일종가(원)', '원문증권사']
-NAMES = {'한국투자': '한투', '한국': '한투', '신한투자': '신한', 'NH투자': 'NH', '한화투자': '한화', '유진투자': '유진', 'IBK투자': 'IBK', '하이투자': 'iM', '하이': 'iM', '현대차투자': '현대차',
+NAMES = {'IM': 'iM', '한국투자': '한투', '한국': '한투', '신한투자': '신한', 'NH투자': 'NH', '한화투자': '한화', '유진투자': '유진', 'IBK투자': 'IBK', '하이투자': 'iM', '하이': 'iM', '현대차투자': '현대차',
          '메리츠종금': '메리츠', '미래에셋대우': '미래에셋', '다올투자': '다올', 'DB금융투자': 'DB', 'DB금투': 'DB', '유안타': '유안타'}
 
 
@@ -69,7 +69,9 @@ def ask(T, code, a, b):
 def load(p):
     if not os.path.exists(p): return {}
     with open(p, encoding='utf-8-sig') as f:
-        return {(r['날짜'], r['종목코드'], r['증권사'], r['목표주가(원)']): r for r in csv.DictReader(f)}
+        L = list(csv.DictReader(f))
+    for r in L: r['증권사'] = broker(r['원문증권사'])          # 이름 표를 고치면 옛 줄에도 적용
+    return {(r['날짜'], r['종목코드'], r['증권사'], r['목표주가(원)']): r for r in L}
 
 
 def text_of(have):
@@ -107,9 +109,10 @@ def run(push=True):
                 k = (x['날짜'], c, x['증권사'], x['목표주가(원)'])
                 if k not in have: have[k] = x; new.append(k)
             b = a - datetime.timedelta(days=1)
-    for k in sorted(new)[-15:]: print(f"  새 줄 {k[0]} {have[k]['종목']} {k[2]} {int(k[3] or 0):,}원", flush=True)
+    for k in sorted(new)[-15:]: print(f"  새 줄 {k[0]} {have[k]['종목']} {k[2]} {format(int(k[3]), ',') + '원' if k[3] else '목표주가 없음(' + have[k]['투자의견'] + ')'}", flush=True)
     print(f'목표주가 끝 — 새 줄 {len(new)}, 모두 {len(have)}, 실패 {len(fail)} {" ".join(fail)}', flush=True)
-    if new:
+    old = open(p, encoding='utf-8').read() if os.path.exists(p) else ''
+    if have and text_of(have) != old:
         with open(p + '.tmp', 'w', encoding='utf-8') as f: f.write(text_of(have))
         os.replace(p + '.tmp', p)
         if push:
