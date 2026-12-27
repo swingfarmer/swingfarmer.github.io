@@ -1,57 +1,131 @@
 #!/usr/bin/env python3
 """
-fetch_opinions.py — (184) 증권사별 투자의견·목표주가, 종목 추정실적 (KIS) — 지금은 시험(--probe)만
-목적: 새 리포트가 나온 날·증권사·목표주가를 자동으로 알아채기(리포트 원문은 없음 → 필요한 것만 사용자가 구함).
-소스: KIS 「국내주식 종목투자의견」[국내주식-188] FHKST663300C0 · 「국내주식 종목추정실적」[국내주식-187] HHKST668300C0
-      칸 이름은 공식 예제 기준이라 실제 응답을 먼저 봄. 저장하지 않음.
+fetch_opinions.py — (184) 증권사별 목표주가·투자의견 바뀜 → ~/sf-private/data/broker_track/opinions.csv
+목적: 한경컨센서스에 없는 증권사(KB·NH·삼성·키움·신한·미래에셋·한투 등)의 새 리포트를 알아채기. 리포트 원문은 없음.
+소스: KIS 「국내주식 종목투자의견」[국내주식-188] FHKST663300C0.
+실제 응답 확인(184, 2026-12-27 대한항공 12줄·현대건설 25줄): 목표주가가 바뀐 리포트만 나오는 것으로 보임(그대로 둔 리포트는 안 나옴), iM은 안 나옴.
+      「직전투자의견」 칸은 늘 현재와 같아 안 씀 → 직전 목표주가는 같은 증권사 앞 줄에서 찾음.
+      「종목추정실적」(HHKST668300C0)은 한투 것 하나뿐이고 1년 전 값이라 안 씀.
+대상: sf-private data/live/watch.json 의 codes + disclosure_extra + opinions_extra.
+크론 줄 없음 — 평일 19:50 fetch_lending.py 끝에 같이 돎(로그 fetch_lending).
 
-  python3 scripts/fetch_opinions.py --probe                 # 대한항공·현대건설, 최근 120일
-  python3 scripts/fetch_opinions.py --probe 161390 --days 60
+  python3 scripts/fetch_opinions.py                     # 처음엔 1년 치, 그다음엔 최근 30일 → 저장·push
+  python3 scripts/fetch_opinions.py --no-push
+  python3 scripts/fetch_opinions.py --probe 003490      # 화면에만
 """
-import os, sys, json, time, datetime, argparse
+import os, sys, csv, io, json, time, datetime, argparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch_live_prices as F
 
-OP = ('/uapi/domestic-stock/v1/quotations/invest-opinion', 'FHKST663300C0')
-ES = ('/uapi/domestic-stock/v1/quotations/estimate-perform', 'HHKST668300C0')
+PRIV = os.path.expanduser(os.environ.get('SF_PRIV_DIR', '~/sf-private'))
+REL = 'data/broker_track/opinions.csv'
+PATH, TR = '/uapi/domestic-stock/v1/quotations/invest-opinion', 'FHKST663300C0'
+HEAD = ['날짜', '종목코드', '종목', '증권사', '투자의견', '목표주가(원)', '직전목표주가(원)', '전일종가(원)', '원문증권사']
+NAMES = {'한국투자': '한투', '한국': '한투', '신한투자': '신한', 'NH투자': 'NH', '한화투자': '한화', '유진투자': '유진', 'IBK투자': 'IBK', '하이투자': 'iM', '하이': 'iM', '현대차투자': '현대차',
+         '메리츠종금': '메리츠', '미래에셋대우': '미래에셋', '다올투자': '다올', 'DB금융투자': 'DB', 'DB금투': 'DB', '유안타': '유안타'}
 
 
-def token():
+def broker(s):
+    b = s.strip()
+    if b.endswith('증권'): b = b[:-2].strip()
+    return NAMES.get(b, b)
+
+
+def num(v):
+    try: return int(float(str(v).replace(',', '')))
+    except ValueError: return 0
+
+
+def token(force=False):
     for _ in range(3):
-        t = F.get_token()
+        t = F.get_token(force_new=force)
         if t: return t
-        print('토큰 대기 75초…', flush=True); time.sleep(75)
-    print('❌ 토큰 못 받음'); sys.exit(1)
+        print('  토큰 대기 75초…', flush=True); time.sleep(75)
+    return None
 
 
-def call(tok, path_tr, params):
-    for i in range(3):
-        d = F.kis_get(path_tr[0], path_tr[1], params, tok); time.sleep(0.3)
-        if str(d.get('rt_cd')) == '0': return d
-        if 'EGW00201' not in str(d.get('msg_cd')): break
+def ask(T, code, a, b):
+    """a~b 원문 줄. 실패면 None"""
+    msg = ''
+    for i in range(4):
+        try:
+            d = F.kis_get(PATH, TR, {'FID_COND_MRKT_DIV_CODE': 'J', 'FID_COND_SCR_DIV_CODE': '16633', 'FID_INPUT_ISCD': code,
+                                     'FID_INPUT_DATE_1': a.strftime('%Y%m%d'), 'FID_INPUT_DATE_2': b.strftime('%Y%m%d')}, T['t'])
+        except F.TokenExpired:
+            T['t'] = token(True)
+            if not T['t']: return None
+            continue
+        time.sleep(0.2)
+        if str(d.get('rt_cd')) == '0':
+            return [r for r in (d.get('output') or []) if str(r.get('stck_bsop_date') or '').strip() and str(r.get('mbcr_name') or '').strip()]
+        msg = f"{d.get('msg_cd')} {d.get('msg1')}"
+        if 'EGW00201' not in msg and 'NET' not in msg: break
         time.sleep(1.5 * (i + 1))
-    print(f"  ⚠ {path_tr[1]} 실패: {d.get('msg_cd')} {d.get('msg1')}"); return {}
+    print(f'  ⚠ {code} {a}~{b}: {msg}', flush=True)
+    return None
 
 
-def probe(codes, days):
-    tok = token(); b = datetime.date.today(); a = b - datetime.timedelta(days=days)
-    for c in codes:
-        d = call(tok, OP, {'FID_COND_MRKT_DIV_CODE': 'J', 'FID_COND_SCR_DIV_CODE': '16633', 'FID_INPUT_ISCD': c,
-                           'FID_INPUT_DATE_1': a.strftime('%Y%m%d'), 'FID_INPUT_DATE_2': b.strftime('%Y%m%d')})
-        L = d.get('output') or []
-        print(f'\n■ 투자의견 {c} {a}~{b}: {len(L)}줄')
-        if L: print('  첫 줄 칸 전부:', json.dumps(L[0], ensure_ascii=False))
-        for r in L[:25]:
-            print('  ', ' | '.join(str(r.get(k, '')).strip() for k in ('stck_bsop_date', 'mbcr_name', 'invt_opnn', 'rgbf_invt_opnn', 'hts_goal_prc', 'stck_prdy_clpr')))
-    d = call(tok, ES, {'SHT_CD': codes[0]})
-    print(f'\n■ 추정실적 {codes[0]}')
-    for k in ('output1', 'output2', 'output3', 'output4'):
-        print(' ', k, json.dumps(d.get(k), ensure_ascii=False)[:900])
+def load(p):
+    if not os.path.exists(p): return {}
+    with open(p, encoding='utf-8-sig') as f:
+        return {(r['날짜'], r['종목코드'], r['증권사'], r['목표주가(원)']): r for r in csv.DictReader(f)}
+
+
+def text_of(have):
+    prev = {}
+    rows = sorted(have.values(), key=lambda r: (r['날짜'], r['종목코드'], r['증권사']))
+    for r in rows:
+        k = (r['종목코드'], r['증권사'])
+        r['직전목표주가(원)'] = prev.get(k, '')
+        if r['목표주가(원)']: prev[k] = r['목표주가(원)']
+    s = io.StringIO(); w = csv.DictWriter(s, HEAD, lineterminator='\n'); w.writeheader(); w.writerows(reversed(rows))
+    return '\ufeff' + s.getvalue()
+
+
+def targets():
+    with open(os.path.join(PRIV, 'data', 'live', 'watch.json'), encoding='utf-8') as f: W = json.load(f)
+    n = dict(W.get('names', {})); n.update(W.get('disclosure_extra', {})); n.update(W.get('opinions_extra', {}))
+    return {c: n.get(c, c) for c in list(W['codes']) + list(W.get('disclosure_extra', {})) + list(W.get('opinions_extra', {}))}
+
+
+def run(push=True):
+    print(f'── {datetime.datetime.now():%Y-%m-%d %H:%M} 목표주가 바뀜', flush=True)
+    T = {'t': token()}
+    if not T['t']: print('❌ 목표주가: 토큰 못 받음'); return False
+    p = os.path.join(PRIV, REL); have = load(p); seen = {k[1] for k in have}; new, fail = [], []
+    today = datetime.date.today()
+    for c, name in targets().items():
+        b = today; stop = today - datetime.timedelta(days=30 if c in seen else 370)
+        while b > stop:
+            a = max(stop, b - datetime.timedelta(days=90)); L = ask(T, c, a, b)
+            if L is None: fail.append(name); break
+            for r in L:
+                d8 = r['stck_bsop_date'].strip(); tp = num(r.get('hts_goal_prc'))
+                x = {'날짜': f'{d8[:4]}-{d8[4:6]}-{d8[6:]}', '종목코드': c, '종목': name, '증권사': broker(r['mbcr_name']), '투자의견': str(r.get('invt_opnn') or '').strip(),
+                     '목표주가(원)': str(tp or ''), '전일종가(원)': str(num(r.get('stck_prdy_clpr')) or ''), '원문증권사': r['mbcr_name'].strip()}
+                k = (x['날짜'], c, x['증권사'], x['목표주가(원)'])
+                if k not in have: have[k] = x; new.append(k)
+            b = a - datetime.timedelta(days=1)
+    for k in sorted(new)[-15:]: print(f"  새 줄 {k[0]} {have[k]['종목']} {k[2]} {int(k[3] or 0):,}원", flush=True)
+    print(f'목표주가 끝 — 새 줄 {len(new)}, 모두 {len(have)}, 실패 {len(fail)} {" ".join(fail)}', flush=True)
+    if new:
+        with open(p + '.tmp', 'w', encoding='utf-8') as f: f.write(text_of(have))
+        os.replace(p + '.tmp', p)
+        if push:
+            import fetch_lending as L2
+            L2.git('add', REL); L2.git('-c', 'user.name=swingfarmer-vm', '-c', 'user.email=vm@swingfarmer.local', 'commit', '-q', '-m', f'auto: 증권사 목표주가 바뀜 {today} ({len(new)}줄)')
+            L2.pull_rebase(L2.git); r = L2.git('push', '-q', 'origin', 'HEAD:main')
+            if r.returncode: L2.pull_rebase(L2.git); r = L2.git('push', '-q', 'origin', 'HEAD:main')
+            print('✅ 목표주가 push' if not r.returncode else '❌ 목표주가 push 실패: ' + r.stderr.strip()[-300:])
+    return not fail
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('--probe', action='store_true'); ap.add_argument('codes', nargs='*'); ap.add_argument('--days', type=int, default=120)
-    x = ap.parse_args()
-    if not x.probe: print(__doc__); sys.exit(0)
-    probe(x.codes or ['003490', '000720'], x.days)
+    ap = argparse.ArgumentParser(); ap.add_argument('--probe', action='store_true'); ap.add_argument('--no-push', action='store_true'); ap.add_argument('codes', nargs='*'); x = ap.parse_args()
+    if x.probe:
+        t = datetime.date.today(); T = {'t': token()}
+        for c in x.codes or ['003490']:
+            for r in ask(T, c, t - datetime.timedelta(days=120), t) or []: print(c, json.dumps(r, ensure_ascii=False))
+        sys.exit(0)
+    sys.exit(0 if run(not x.no_push) else 1)

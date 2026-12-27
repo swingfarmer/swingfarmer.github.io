@@ -288,4 +288,14 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    code = 0
+    try:
+        main()
+    except SystemExit as e:
+        code = e.code or 0
+    if len(sys.argv) == 1:                       # (184) 증권사 목표주가 바뀜도 같이 — 대차가 실패해도 돌고, 여기서 실패해도 대차 결과는 그대로
+        try:
+            import fetch_opinions; fetch_opinions.run()
+        except Exception as e:
+            print('⚠ 목표주가 수집 실패:', repr(e)[:300], flush=True)
+    sys.exit(code)
