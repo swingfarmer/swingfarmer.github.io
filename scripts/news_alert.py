@@ -24,6 +24,7 @@
      + 핵심 숫자(1조달러·9조) 같음. 방향(상승↔하락)·단계(장중↔마감)가 다르면 다른 소식
   ⑤ 같은 주제(같은 고유명사)는 메시지당 2개, 회차 전체 3개까지
   ④ 주소 정리(http·www·utm 꼬리 뺌) + 네이버 주소·원문 주소 둘 다 비교
+  ⑥ (184) 보내기 직전에 네이버뉴스(n.news.naver.com) 주소로 바꿈 — 네이버에 없는 기사는 뺌(하남 감북은 그대로 보냄)
   기록은 텔레그램 보내기에 성공한 것만 남김(실패하면 다음 회차에 다시 시도)
 
 환경변수:
@@ -77,8 +78,7 @@ CATEGORIES = {
     "주요기업": ["엔비디아", "마이크론", "테슬라", "스페이스X", "스페이스엑스", "앤트로픽", "앤스로픽", "구글 제미나이", "구글 TPU"],
 }
 
-# (128) 카테고리별 검색 개수(기본 15) / 제목에 꼭 들어가야 하는 이름(본문에만 스친 기사 빼기)
-CAT_DISPLAY = {"주요기업": 30}   # (182) 옛 최신순 개수 — news_probe.py 비교에만 씀, 비교가 끝나면 지움
+# (128) 제목에 꼭 들어가야 하는 이름(본문에만 스친 기사 빼기)
 CAT_TITLE_MUST = {
     "주요기업": ["엔비디아", "NVIDIA", "젠슨", "마이크론", "Micron", "테슬라", "머스크", "스페이스X", "스페이스엑스", "SpaceX", "스타십",
                "앤트로픽", "앤스로픽", "Anthropic", "클로드", "구글", "알파벳", "제미나이", "TPU"],
@@ -401,7 +401,7 @@ def norm_url(u):
 
 
 def item_urls(it):
-    return {x for x in (norm_url(it.get("link")), norm_url(it.get("orig"))) if x}
+    return {x for x in map(norm_url, [it.get("link"), it.get("orig")] + it.get("_alts", [])) if x}
 
 
 def load_sent():
@@ -436,6 +436,45 @@ def drop_reason(item, sent, run_kept):
         if urls & item_urls(k) or same_story(title, k["title"]):
             return ("다른분야", k["title"])
     return None
+
+
+NAVER_CALLS = [90]       # (184) 한 회차에 네이버 판을 찾는 호출 한도
+KEEP_ORIG = {"하남 감북"}    # 드문 소식이라 네이버에 없어도 원래 주소로 보냄
+
+
+def naver_only(items, sent, need, dropped=None, group=None):
+    """(184) 점수 순 기사들을 네이버뉴스 주소로 바꿈. 네이버에 없는 기사는 뺌(같은 사건을 다룬 네이버 기사가 있으면 그것으로).
+    묶음(group)마다 need개 차면 그만 찾음. 네이버가 오류거나 호출을 다 쓰면 원래 주소로 둠(알림이 통째로 비지 않게)"""
+    out, cnt, log = [], {}, {"이미": 0, "바꿈": 0, "없음": 0, "확인 못 함": 0}
+    for it in items:
+        g = group(it) if group else ""
+        if cnt.get(g, 0) >= need:
+            continue
+        if news_source.is_naver(it["link"]):
+            log["이미"] += 1
+        else:
+            hit = news_source.find_naver(it, same_story, NAVER_CALLS)
+            if hit:
+                it["_alts"] = [it["link"], it.get("orig") or ""]
+                it.update(title=hit["title"], link=hit["link"], orig=hit["orig"], pubDate=hit["pubDate"],
+                          source=extract_source(hit["orig"]) or news_source.source_of(hit["orig"]) or "")
+                why = drop_reason(it, sent or [], out)
+                if why:
+                    if dropped is not None:
+                        dropped.append((why[0], it["title"], why[1]))
+                    continue
+                log["바꿈"] += 1
+            elif hit is None and it.get("_cat") not in KEEP_ORIG:
+                log["없음"] += 1
+                if dropped is not None:
+                    dropped.append(("네이버에 없음", it["title"], ""))
+                continue
+            else:
+                log["확인 못 함" if hit is False else "없음"] += 1
+        cnt[g] = cnt.get(g, 0) + 1
+        out.append(it)
+    print("  네이버 주소: " + " · ".join(f"{k} {v}" for k, v in log.items()) + f" (남은 호출 {NAVER_CALLS[0]})")
+    return out
 
 
 def trigram_similarity(a, b):
@@ -557,6 +596,9 @@ def quality_filter(all_items, category, n=TOP_N, sent=None, run_kept=None, dropp
     # 스코어 내림차순 → 같은 주제 제한 → 상위 N개
     filtered.sort(key=lambda x: (-x.get("_score", 0), x.get("pubDate", "")), reverse=False)
     filtered.sort(key=lambda x: x.get("_score", 0), reverse=True)
+    for it in filtered:
+        it["_cat"] = category
+    filtered = naver_only(filtered, sent, n + 4, dropped)      # (184) 네이버뉴스 주소로
     filtered = topic_cap(filtered, run_kept or [], dropped)
 
     return filtered[:n]
@@ -642,6 +684,8 @@ def build_digest(items, sent, dropped):
             dropped.append((why[0], it["title"], why[1]))
         elif it["_score"] >= MIN_SCORE:
             rest.append(it)
+    caps = {n: c for n, c, _ in TOPICS}
+    rest = naver_only(rest, sent, max(caps.values()) + 2, dropped, group=lambda i: i["_topic"])      # (184) 네이버뉴스 주소로
     rest = topic_cap(rest, [], dropped)
     return [(n, [i for i in rest if i["_topic"] == n][:cap]) for n, cap, _ in TOPICS if any(i["_topic"] == n for i in rest)]
 

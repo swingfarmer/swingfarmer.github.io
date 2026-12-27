@@ -150,6 +150,44 @@ def collect(cat, queries, pause=0.1, pages=None):
     return out, ok, bad
 
 
+def is_naver(url):
+    return "n.news.naver.com/" in (url or "")
+
+
+_BR = re.compile(r"[\[\(【《<〈][^\]\)】》>〉]*[\]\)】》>〉]")
+
+
+def find_naver(it, same, calls):
+    """(184) 같은 기사의 네이버뉴스 판을 제목으로 찾음 — 언론사 사이트는 광고·틀이 어지러워 읽기 불편하다고 함.
+    same(제목, 제목) = 같은 사건인지, calls = [남은 호출 수]. → 기사 | None(네이버에 없음) | False(확인 못 함: 오류·호출 다 씀)"""
+    t = re.sub(r"\s+", " ", re.sub(r"[^0-9A-Za-z가-힣.%&]", " ", _BR.sub(" ", it["title"]))).strip()
+    words = t.split()
+    fresh = datetime.now(KST) - timedelta(hours=30)
+    for q in dict.fromkeys([t, " ".join(words[:5])]):      # 제목 통째 → 안 나오면 앞 다섯 낱말
+        if not q:
+            continue
+        if calls[0] <= 0:
+            return False
+        calls[0] -= 1
+        got, err = naver(q, display=20)
+        time.sleep(0.1)
+        if err:
+            return False
+        cand = []
+        for g in got:
+            try:
+                if is_naver(g["link"]) and parsedate_to_datetime(g["pubDate"]) >= fresh:
+                    cand.append(g)
+            except Exception:
+                pass
+        key = lambda u: re.sub(r"^https?://(www\.|m\.)?", "", (u or "").split("?utm")[0]).rstrip("/")
+        hit = next((g for g in cand if key(g["orig"]) == key(it.get("orig") or it["link"])), None) \
+            or next((g for g in cand if same(it["title"], g["title"])), None)
+        if hit:
+            return hit
+    return None
+
+
 def naver(query, sort="sim", display=20, start=1):
     q = urllib.parse.urlencode({"query": query, "display": display, "start": start, "sort": sort})
     req = urllib.request.Request(NAVER_URL + "?" + q, headers={

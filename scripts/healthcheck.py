@@ -351,7 +351,7 @@ def check_memory():
 import hashlib
 HASH_STATE = os.path.expanduser("~/.sf_healthcheck_state.json")
 HASH_DAYS = 3
-HASH_SKIP = {"data/bond/ust_list.json", "~/sf_state/deadline_alert.json"}          # 월말 기준 목록이라 한 달 내내 같음
+HASH_SKIP = {"data/bond/ust_list.json", "~/sf_state/deadline_alert.json", "~/sf_state/schedule_alert.json", "~/sf_state/earnings_dates.json"}          # 월말 기준 목록 / 알릴 일정이 있을 때만 내용이 바뀌는 기록(184: 일정 없는 사흘을 고장으로 봄) — 파일 갱신 시각은 계속 봄
 VOLATILE_KEYS = {"updated", "generated", "last_updated", "checked_at", "updated_at", "fetched_at", "ts"}
 
 def load_hash_state():
