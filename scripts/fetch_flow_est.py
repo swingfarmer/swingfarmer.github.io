@@ -8,7 +8,7 @@ fetch_flow_est.py — (187) [봇1] 관심 종목 장중 외국인·기관 수급
       수량은 1,000주 단위(187 원문 확인).
       ※ 응답에 날짜가 없음 → 그날 첫 입력 전에 부르면 어제 값일 수 있음. 아래 stale()로 거름.
 겹침: 시장 전체 투자자·순매수 상위(장중)는 fetch_live_prices.py, 종목별 확정치는 fetch_flow_history.py(19:40, data/flow)가 이미 함
-      → 여기선 종목별 장중 추정만 받고, 확정치는 data/flow/<코드>.csv를 읽기만 함(KIS 안 부름).
+      → 여기선 종목별 장중 추정만 받고, 확정치는 data/flow/<코드>.csv를 읽기만 함(KRX·NXT·통합 기준별 값은 저녁 로그에만 찍음).
 대상: sf-private data/live/watch.json 의 codes
 
 쓰는 법(VM):
@@ -320,8 +320,29 @@ def confirm(no_push=False):
     log(f'비교 {len(cmp_)}종목 · 봇1 DM: ' + ('성공' if ok else '실패'))
     if not no_push:
         push(day)
+    try:
+        log_unified(list(st['rows']), names)
+    except (Exception, SystemExit) as e:
+        log(f'기준별 확정 못 받음: {e!r}')
     if not ok:
         sys.exit(1)
+
+
+def log_unified(codes, names):
+    """(187) KRX·NXT·통합 확정치를 로그에만 — 토스(NXT 포함으로 보임)·한투 추정이 어느 쪽 기준에 가까운지 보려고.
+    KIS 주식현재가 투자자 FHKST01010900, 시장 J=KRX · NX=NXT · UN=통합. 실패해도 비교 DM·저장에는 영향 없음"""
+    d8 = now().strftime('%Y%m%d')
+    api = Kis(); api.token()
+    for c in codes:
+        out = []
+        for div, nm in (('J', 'KRX'), ('NX', 'NXT'), ('UN', '통합')):
+            d = F.kis_get('/uapi/domestic-stock/v1/quotations/inquire-investor', 'FHKST01010900',
+                          {'FID_COND_MRKT_DIV_CODE': div, 'FID_INPUT_ISCD': c}, api.tok)
+            time.sleep(0.12)
+            x = next((x for x in d.get('output') or [] if x.get('stck_bsop_date') == d8), None)
+            out.append(f"{nm} 외국인 {x.get('frgn_ntby_qty')} 기관 {x.get('orgn_ntby_qty')}" if x
+                       else f"{nm} 없음({d.get('msg_cd')} {str(d.get('msg1')).strip()})")
+        print(f'  기준별 확정 {names.get(c, c)}: ' + ' / '.join(out), flush=True)
 
 
 def probe(dm):
