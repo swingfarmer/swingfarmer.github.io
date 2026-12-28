@@ -24,7 +24,7 @@
      + 핵심 숫자(1조달러·9조) 같음. 방향(상승↔하락)·단계(장중↔마감)가 다르면 다른 소식
   ⑤ 같은 주제(같은 고유명사)는 메시지당 2개, 회차 전체 3개까지
   ④ 주소 정리(http·www·utm 꼬리 뺌) + 네이버 주소·원문 주소 둘 다 비교
-  ⑥ (184) 보내기 직전에 네이버뉴스(n.news.naver.com) 주소로 바꿈 — 네이버에 없는 기사는 뺌(하남 감북은 그대로 보냄)
+  ⑥ (184) 보내기 직전에 네이버뉴스(n.news.naver.com) 주소로 바꿈 — 네이버에 없는 기사는 뒤로 미뤘다가 자리가 남을 때만 원래 주소로 채움(186, 하남 감북은 그대로 보냄)
   기록은 텔레그램 보내기에 성공한 것만 남김(실패하면 다음 회차에 다시 시도)
 
 환경변수:
@@ -443,9 +443,10 @@ KEEP_ORIG = {"하남 감북"}    # 드문 소식이라 네이버에 없어도 �
 
 
 def naver_only(items, sent, need, dropped=None, group=None):
-    """(184) 점수 순 기사들을 네이버뉴스 주소로 바꿈. 네이버에 없는 기사는 뺌(같은 사건을 다룬 네이버 기사가 있으면 그것으로).
+    """(184) 점수 순 기사들을 네이버뉴스 주소로 바꿈. 같은 사건을 다룬 네이버 기사가 있으면 그것으로.
+    (186) 네이버에 없는 기사는 맨 뒤로 — 네이버 기사로 자리가 다 차면 빠지고, 남으면 원래 주소로 채움(_orig 표시).
     묶음(group)마다 need개 차면 그만 찾음. 네이버가 오류거나 호출을 다 쓰면 원래 주소로 둠(알림이 통째로 비지 않게)"""
-    out, cnt, log = [], {}, {"이미": 0, "바꿈": 0, "없음": 0, "확인 못 함": 0}
+    out, late, cnt, log = [], [], {}, {"이미": 0, "바꿈": 0, "없음": 0, "확인 못 함": 0}
     for it in items:
         g = group(it) if group else ""
         if cnt.get(g, 0) >= need:
@@ -466,15 +467,28 @@ def naver_only(items, sent, need, dropped=None, group=None):
                 log["바꿈"] += 1
             elif hit is None and it.get("_cat") not in KEEP_ORIG:
                 log["없음"] += 1
-                if dropped is not None:
-                    dropped.append(("네이버에 없음", it["title"], ""))
+                late.append((g, it))
                 continue
             else:
                 log["확인 못 함" if hit is False else "없음"] += 1
         cnt[g] = cnt.get(g, 0) + 1
         out.append(it)
+    for g, it in late:      # (186) 남는 자리만, 점수 순. 앞에서 제목이 네이버 판으로 바뀐 기사와 겹치면 뺌
+        why = drop_reason(it, [], out)
+        if why or cnt.get(g, 0) >= need:
+            if dropped is not None:
+                dropped.append((why[0], it["title"], why[1]) if why else ("네이버에 없음", it["title"], ""))
+            continue
+        it["_orig"] = True
+        cnt[g] = cnt.get(g, 0) + 1
+        out.append(it)
     print("  네이버 주소: " + " · ".join(f"{k} {v}" for k, v in log.items()) + f" (남은 호출 {NAVER_CALLS[0]})")
     return out
+
+
+def orig_note(items):
+    n = sum(1 for i in items if i.get("_orig"))
+    return f" · 원래 주소로 채움 {n}" if n else ""
 
 
 def trigram_similarity(a, b):
@@ -731,7 +745,7 @@ def run_digest(cats, hours, dry, sent):
     ok = send_telegram(text)
     if ok:
         mark_sent(sent, items)
-    print(f"  묶음: {len(items)}개 → 봇2 DM {'✅' if ok else '❌'} (" + " · ".join(f"{n} {len(g)}" for n, g in groups) + ")")
+    print(f"  묶음: {len(items)}개 → 봇2 DM {'✅' if ok else '❌'} (" + " · ".join(f"{n} {len(g)}" for n, g in groups) + ")" + orig_note(items))
 
 
 def format_telegram(category, items):
@@ -882,7 +896,7 @@ def main():
                                  "urls": sorted(item_urls(it))})
             total_sent += len(top)
             scores = [it.get("_score", 0) for it in top]
-            print(f"  {cat}: {len(top)}개 → 봇2 DM {'✅' if ok else '❌'} (점수 {min(scores)}~{max(scores)})")
+            print(f"  {cat}: {len(top)}개 → 봇2 DM {'✅' if ok else '❌'} (점수 {min(scores)}~{max(scores)})" + orig_note(top))
         else:
             print(f"  {cat}: 0개 ({filter_hours}시간 이내 품질 기사 없음)")
             if cat == "하남 감북" and not dry:
