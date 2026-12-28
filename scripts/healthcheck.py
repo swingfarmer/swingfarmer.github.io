@@ -111,6 +111,10 @@ if time.strftime('%Y-%m-%d') >= '2026-12-24':
     TARGETS.append(("~/sf_state/earnings_dates.json", "실적 발표일(일정표)", "weekday", 0))
     TARGETS.append(("~/sf_state/schedule_alert.json", "내일 일정 알림", "daily", 0))
 
+# (187) 관심 종목 장중 수급 추정 DM — 평일 09:45·11:35·13:35·14:45, 보냈을 때만 다시 씀. 첫 온종일 12/29부터 봄
+if time.strftime('%Y-%m-%d') >= '2026-12-29':
+    TARGETS.append(("~/sf_state/flow_est.json", "장중 수급 추정 알림", "weekday", 0))
+
 # (175) 지난해 실거래 다시 받기 — 매월 2일 01:30, 다 성공했을 때만 파일을 새로 씀. 첫 실행 2027-01-02
 if time.strftime('%Y-%m-%d') >= '2027-01-02':
     TARGETS.append(("~/sf_state/re_lastyear.json", "지난해 실거래 다시 받기", "monthly", 35))

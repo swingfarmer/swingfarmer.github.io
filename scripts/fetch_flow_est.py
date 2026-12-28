@@ -5,6 +5,7 @@ fetch_flow_est.py — (187) [봇1] 관심 종목 장중 외국인·기관 수급
 소스: KIS 「종목별 외인기관 추정가집계」 [국내주식-046] HHPTJ04160200 (investor-trend-estimate)
       증권사 직원이 장중에 집계·입력한 추정치의 누계. 입력 시각(공식 안내, 사정에 따라 바뀜):
       1 = 09:30 외국인만 / 2 = 10:00 기관 / 3 = 11:20 / 4 = 13:20 / 5 = 14:30  (칸 bsop_hour_gb)
+      수량은 1,000주 단위(187 원문 확인).
       ※ 응답에 날짜가 없음 → 그날 첫 입력 전에 부르면 어제 값일 수 있음. 아래 stale()로 거름.
 겹침: 시장 전체 투자자·순매수 상위(장중)는 fetch_live_prices.py, 종목별 확정치는 fetch_flow_history.py(19:40, data/flow)가 이미 함
       → 여기선 종목별 장중 추정만 받고, 확정치는 data/flow/<코드>.csv를 읽기만 함(KIS 안 부름).
@@ -112,12 +113,12 @@ class Kis:
 
 
 def parse(raw):
-    """원문 → {회차: [외국인, 기관]}. 빈칸이거나 둘 다 0인 회차는 아직 입력 안 된 것으로 보고 뺌."""
+    """원문 → {회차: [외국인, 기관]}. 입력된 회차만 줄로 옴(187 원문 확인: 12:48에 3·2·1만) → 0주도 실제 값(1,000주 단위 반올림)."""
     out = {}
     for r in raw or []:
         s, f, o = num(r.get('bsop_hour_gb')), num(r.get('frgn_fake_ntby_qty')), num(r.get('orgn_fake_ntby_qty'))
-        if s in SLOT_TIME and (f or o):
-            out[s] = [f or 0, o or 0]
+        if s in SLOT_TIME and f is not None:
+            out[s] = [f, o or 0]
     return out
 
 
@@ -165,7 +166,7 @@ def dot(v):
 
 
 def won(v, price):
-    if not price:
+    if not price or not v:
         return ''
     e = v * price / 1e8
     return f"({'+' if e > 0 else '−' if e < 0 else ''}{abs(e):,.0f}억)" if abs(e) >= 1 else '(1억 미만)'
@@ -196,7 +197,7 @@ def message(rows, names, px, t, slot, exp):
         L.append(head + (f' · {SLOT_TIME[k]} 값' if k != slot else ''))
         L.append(f'외국인 {dot(f)} {qty(f)}{won(f, p)}' if k == 1 else
                  f'외국인 {dot(f)} {qty(f)}{won(f, p)} · 기관 {dot(o)} {qty(o)}{won(o, p)}')
-    L.append('\n증권사 추정 누계(확정 아님), 금액은 지금 주가로 어림' + (' · 기관은 10시 집계부터' if slot == 1 else ''))
+    L.append('\n증권사 추정 누계(확정 아님, 1,000주 단위), 금액은 지금 주가로 어림' + (' · 기관은 10시 집계부터' if slot == 1 else ''))
     return '\n'.join(L)
 
 
@@ -248,14 +249,15 @@ def save_csv(p, head, rows):
 
 
 def same_dir(a, b):
-    return (a > 0) == (b > 0) and (a < 0) == (b < 0)
+    """추정이 0주(1,000주 단위라 방향을 모름)면 None — 맞고 틀림을 안 셈"""
+    return None if not a else (a > 0) == (b > 0) and (a < 0) == (b < 0)
 
 
-def score(cmp_rows):
-    """방향이 맞은 (외국인 맞음, 기관 맞음, 줄 수)"""
-    f = sum(same_dir(int(r['외국인추정']), int(r['외국인확정'])) for r in cmp_rows)
-    o = sum(same_dir(int(r['기관추정']), int(r['기관확정'])) for r in cmp_rows)
-    return f, o, len(cmp_rows)
+def score(cmp_rows, who):
+    """who = 외국인·기관 → (방향 맞은 수, 센 수)"""
+    v = [same_dir(int(r[who + '추정']), int(r[who + '확정'])) for r in cmp_rows]
+    v = [x for x in v if x is not None]
+    return sum(v), len(v)
 
 
 def git(*a):
@@ -298,8 +300,8 @@ def confirm(no_push=False):
             miss.append(nm); continue
         cmp_.append(dict(zip(CMP_HEAD, [day, c, nm, SLOT_TIME[k], f, ff, o, oo, fin['거래량']])))
         L.append(f'\n<b>{html.escape(nm, quote=False)}</b>'
-                 f'\n외국인 {qty(f)} → {dot(ff)} {qty(ff)}{"" if same_dir(f, ff) else " ❗방향 다름"}'
-                 f'\n기관 {qty(o)} → {dot(oo)} {qty(oo)}{"" if same_dir(o, oo) else " ❗방향 다름"}')
+                 f'\n외국인 {qty(f)} → {dot(ff)} {qty(ff)}{" ❗방향 다름" if same_dir(f, ff) is False else ""}'
+                 f'\n기관 {qty(o)} → {dot(oo)} {qty(oo)}{" ❗방향 다름" if same_dir(o, oo) is False else ""}')
     d = os.path.join(PRIV, REL_DIR)
     pe, pc = os.path.join(d, 'est.csv'), os.path.join(d, 'compare.csv')
     save_csv(pe, EST_HEAD, [x for x in load_csv(pe) if x['일자'] != day] + est)
@@ -309,13 +311,13 @@ def confirm(no_push=False):
         log('⚠ 비교 못 함(확정치 없음): ' + ' '.join(miss))
     if not cmp_:
         log('❌ 확정치가 하나도 없음 — 19:40 수급 수집을 볼 것'); sys.exit(1)
-    f, o, n = score(cmp_)
-    F2, O2, N2 = score(allc)
+    (f, fn), (o, on) = score(cmp_, '외국인'), score(cmp_, '기관')
+    (f2, fn2), (o2, on2) = score(allc, '외국인'), score(allc, '기관')
     days = len({x['일자'] for x in allc})
-    ok = send_dm(f'<b>👥 오늘 수급 — 장중 추정 → 확정</b>\n방향 맞음: 외국인 {f}/{n} · 기관 {o}/{n}'
-                 + (f'\n쌓인 {days}일: 외국인 {F2 / N2:.0%} · 기관 {O2 / N2:.0%}' if days > 1 else '')
+    ok = send_dm(f'<b>👥 오늘 수급 — 장중 추정 → 확정</b>\n방향 맞음: 외국인 {f}/{fn} · 기관 {o}/{on}'
+                 + (f'\n쌓인 {days}일: 외국인 {f2}/{fn2} · 기관 {o2}/{on2}' if days > 1 else '')
                  + '\n' + '\n'.join(L) + '\n\n추정은 14:30까지, 확정은 장 마감까지(KRX)라 그 사이 거래만큼은 원래 다름')
-    log(f'비교 {n}종목 · 봇1 DM: ' + ('성공' if ok else '실패'))
+    log(f'비교 {len(cmp_)}종목 · 봇1 DM: ' + ('성공' if ok else '실패'))
     if not no_push:
         push(day)
     if not ok:

@@ -104,6 +104,10 @@
 25 10 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fear_alert.py >> ~/logs/fear_alert.log 2>&1
 # [봇1] 타이어 수출·원재료 단가 월별(관세청 품목별 국가별 수출입 — 승용·트럭 타이어, 천연고무·SBR·BR·부타디엔·카본블랙·강선 + 세계은행 천연고무 TSR20·RSS3) → sf-private/data/raw/trade_hs_monthly.csv·wb_rubber_monthly.csv, 지난달·지지난달 다시 받아 바뀌면 push + 지난달 숫자가 처음 생긴 날 DM 한 번 — 매일 10:40 (157, 한타 002 요청)
 40 10 * * * . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_trade_materials.py >> ~/logs/fetch_trade_materials.log 2>&1
+# [봇1] 관심 종목 장중 외국인·기관 수급 추정(KIS 추정가집계, 하루 4번쯤 입력) — 평일 09:45(외국인만)·14:45 (187, 집계가 늦으면 최대 12분 기다림, 휴장일엔 안 돎)
+45 9,14 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_flow_est.py >> ~/logs/flow_est.log 2>&1
+# [봇1] 위와 같음 — 평일 11:35·13:35 (187)
+35 11,13 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_flow_est.py >> ~/logs/flow_est.log 2>&1
 # [봇2] 뉴스 — 부동산/하남감북 (--hours 24) — 매일 12:00
 0 12 * * * . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/news_alert.py --cats 부동산 "하남 감북" --hours 24 >> ~/cron.log 2>&1
 # [봇1·실패 시] 수출입은행 환율 — 평일 13:00
@@ -152,6 +156,8 @@
 50 19 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_lending.py >> ~/logs/fetch_lending.log 2>&1
 
 # ── 저녁 배치 (20:00~21:30) ──
+# [봇1] 관심 종목 장중 수급 추정 → 확정치 비교 + sf-private data/flow_est/ push — 평일 20:12 (187, 19:40 수급 수집 뒤. KIS 안 부름)
+12 20 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_flow_est.py --confirm >> ~/logs/flow_est.log 2>&1
 # 업종지수 일일수집 — 평일 20:15
 15 20 * * 1-5 . ~/.env_secrets && cd ~/swingfarmer.github.io && python3 scripts/fetch_sector_prices.py >> ~/cron.log 2>&1
 # [봇1] 업종 시그널 텔레그램 — 평일 20:20
