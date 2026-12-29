@@ -114,6 +114,11 @@ def main():
         bok_watch.main()
     except Exception as e:
         log(f"⚠ 한은 경보 실패: {type(e).__name__}")
+    try:   # (187) 한은 논란 뉴스 언급 횟수 → 봇2
+        import bok_news
+        bok_news.main()
+    except Exception as e:
+        log(f"⚠ 한은 언급 실패: {type(e).__name__} {str(e)[:80]}")
 
 
 if __name__ == "__main__":

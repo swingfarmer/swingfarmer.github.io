@@ -114,6 +114,7 @@ if time.strftime('%Y-%m-%d') >= '2026-12-24':
 # (187) 원화·국고채 동시 약세 경보 — 평일 18:10 export_ktb.py 끝에서 다시 씀. 첫 실행 12/30
 if time.strftime('%Y-%m-%d') >= '2026-12-31':
     TARGETS.append(("~/sf_state/bok_watch.json", "원화·국고채 동시 약세 경보", "weekday", 0))
+    TARGETS.append(("~/sf_state/bok_news.json", "한은 뉴스 언급 추적", "weekday", 0))
 
 # (187) 관심 종목 장중 수급 추정 DM — 평일 09:45·11:35·13:35·14:45, 보냈을 때만 다시 씀. 첫 온종일 12/29부터 봄
 if time.strftime('%Y-%m-%d') >= '2026-12-29':
