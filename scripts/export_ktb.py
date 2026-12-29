@@ -109,6 +109,11 @@ def main():
         export_rate_gap.main()
     except Exception as e:
         log(f"⚠ 한미 금리차 저장 실패: {e}")
+    try:   # (187) 원달러 + 국고 10년이 같이 뛰는지 → 봇1. 주소에 키가 있어 오류는 종류만 찍음
+        import bok_watch
+        bok_watch.main()
+    except Exception as e:
+        log(f"⚠ 한은 경보 실패: {type(e).__name__}")
 
 
 if __name__ == "__main__":

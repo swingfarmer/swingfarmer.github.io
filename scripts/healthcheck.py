@@ -111,6 +111,10 @@ if time.strftime('%Y-%m-%d') >= '2026-12-24':
     TARGETS.append(("~/sf_state/earnings_dates.json", "실적 발표일(일정표)", "weekday", 0))
     TARGETS.append(("~/sf_state/schedule_alert.json", "내일 일정 알림", "daily", 0))
 
+# (187) 원화·국고채 동시 약세 경보 — 평일 18:10 export_ktb.py 끝에서 다시 씀. 첫 실행 12/30
+if time.strftime('%Y-%m-%d') >= '2026-12-31':
+    TARGETS.append(("~/sf_state/bok_watch.json", "원화·국고채 동시 약세 경보", "weekday", 0))
+
 # (187) 관심 종목 장중 수급 추정 DM — 평일 09:45·11:35·13:35·14:45, 보냈을 때만 다시 씀. 첫 온종일 12/29부터 봄
 if time.strftime('%Y-%m-%d') >= '2026-12-29':
     TARGETS.append(("~/sf_state/flow_est.json", "장중 수급 추정 알림", "weekday", 0))
