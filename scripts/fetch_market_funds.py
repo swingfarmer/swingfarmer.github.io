@@ -70,6 +70,7 @@ def get_funds(backfill):
 
 
 def get_per(backfill):
+    import krx_guard; krx_guard.load()   # (187) fetch_live_prices가 ~/.env_secrets를 다시 읽어 KRX 값이 되살아남 → pykrx 직전에 또 뺌
     from pykrx import stock
     t = date.today()
     spans = []
