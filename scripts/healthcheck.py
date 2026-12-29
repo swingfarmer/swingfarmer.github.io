@@ -259,6 +259,9 @@ def check_db_freshness():
 MEM_STATE = os.path.expanduser(os.environ.get("SF_MEMWATCH_STATE", "~/.sf_memwatch_state.json"))
 PROC = os.environ.get("SF_PROC_DIR", "/proc")   # 시험 때만 바꿈
 SWAP_WARN_MB = 50
+# (187) 새벽 업데이트가 커널을 깔면 04시쯤 스스로 재부팅함 → 그 뒤 하루 동안 쉬는 프로그램 몫이 여유 500MB에서도
+# 조금씩(한 번에 5~12MB) 밀려나 12/25 63MB·12/29 68MB로 헛경고 → 재부팅한 날만 기준을 올림. 강제 종료·swap 꺼짐은 그대로 경고
+SWAP_WARN_BOOT_MB = 120
 # (149) 새벽 우분투 자동 업데이트(apt-daily 03:20·03:40 고정, 133)가 거의 매일 swap을 수십 MB 밀어내서
 # 11/26~12/2 경고가 같은 이유로 매일 옴 → mem_watch.log에서 지난 점검 뒤 「03:15~03:59 + 큰 프로세스에
 # unattended-upgrade·dpkg·apt·depmod(03:20~23·03:40~43은 이름 없어도)」 줄의 +MB를 빼고 남은 게 50MB를 넘을 때만 경고. 뺀 양은 정상 문구에 적음.
@@ -332,11 +335,12 @@ def check_memory():
             warn.append("swap 꺼짐(0MB) — free -m 확인, /etc/fstab의 /swapfile 줄")
         auto_mb = min(d_swap_mb, _auto_update_swap_mb(prev.get("at"))) if (prev and not rebooted) else 0.0
         rest_mb = d_swap_mb - auto_mb
-        if rest_mb > SWAP_WARN_MB:
+        limit = SWAP_WARN_BOOT_MB if rebooted else SWAP_WARN_MB
+        if rest_mb > limit:
             extra = f" (새벽 자동 업데이트 몫 {auto_mb:.0f}MB 빼고 {rest_mb:.0f}MB)" if auto_mb >= 1 else ""
             warn.append(f"{since} swap으로 {d_swap_mb:.0f}MB 밀려남{extra} = 1GB를 넘게 쓴 작업이 있었음(시각·작업은 tail -40 ~/logs/mem_watch.log)")
         info = f"여유 {avail}MB · swap 사용 {swap_used}/{swap_total}MB" + (" · 재부팅 있었음" if rebooted else "")
-        if auto_mb >= 1 and rest_mb <= SWAP_WARN_MB:
+        if auto_mb >= 1 and rest_mb <= limit:
             info += f" · 새벽 자동 업데이트로 swap +{auto_mb:.0f}MB(경고에서 뺌)"
         e["status"] = "stale" if warn else "ok"
         e["message"] = (" / ".join(warn) + " · " + info) if warn else ("정상 · " + info)
