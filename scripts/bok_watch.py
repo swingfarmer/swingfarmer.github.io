@@ -129,6 +129,7 @@ def step(st, last, cp):
 
 
 def main(dry=False, hist=False):
+    print(f'── {datetime.now(KST):%Y-%m-%d %H:%M} 한은 경보', flush=True)
     try:
         with open(STATE, encoding='utf-8') as f:
             st = json.load(f)
