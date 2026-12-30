@@ -6,7 +6,7 @@
  */
 window.SF_TAX = Object.freeze({
   year: 2026,
-  checked: '2026-12-28',  // 185: 2026.12.22 공포 법률(법인 22148·상증 22150·소득 22151·조특 22152호) 개정문 대조 — 공익수용 감면 2028까지(landExprop.until), 생산적금융 ISA(isaProd) 추가. 법인세율·중간예납·상속증여 세율과 일괄·배우자공제는 개정 없음. 지방세 4법(생애최초·자경농민·재산세 1주택)은 12/21 행안위·법사위 통과, 본회의 전 / 177: 재산세·종부세(propHouse·jongbu·jongbuPlan·holdTax) 추가 / 160: 장특 개편(소득세법) 2026.12.2 국회 통과 → cgtPlan status '확정', 2028 보유공제 최대 20%(40 잘못)·1주택 우대 기본요건 3년 보유+2년 거주 유지(minLive 2)·다주택 2028 보유 연1% 최대 15%(ltcGen holdMax) / 150: 이월과세 giftCarry(기간·사망 배제·부당행위 기간) / 149: 건보 연도별(healthPlan·healthRule — 2027 장기요양 13.90%)·금융소득 1천만 기준(finFloor)·보수외소득 건보료(nhisOther)·개편안 공제 1천만(healthGov, 미확정) / 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
+  checked: '2026-12-30',  // 188: 지방세특례제한법 2026.12.29 본회의 통과(의안 2224184, 위원회 의결안 원문 대조) — 생애최초 40세 미만 300만·오피스텔(2027.1.1 취득분부터), 자경농민 2029까지. 지방세법(재산세 1주택 특례)은 아직 / 185: 2026.12.22 공포 법률(법인 22148·상증 22150·소득 22151·조특 22152호) 개정문 대조 — 공익수용 감면 2028까지(landExprop.until), 생산적금융 ISA(isaProd) 추가. 법인세율·중간예납·상속증여 세율과 일괄·배우자공제는 개정 없음. 지방세 4법(생애최초·자경농민·재산세 1주택)은 12/21 행안위·법사위 통과, 본회의 전 / 177: 재산세·종부세(propHouse·jongbu·jongbuPlan·holdTax) 추가 / 160: 장특 개편(소득세법) 2026.12.2 국회 통과 → cgtPlan status '확정', 2028 보유공제 최대 20%(40 잘못)·1주택 우대 기본요건 3년 보유+2년 거주 유지(minLive 2)·다주택 2028 보유 연1% 최대 15%(ltcGen holdMax) / 150: 이월과세 giftCarry(기간·사망 배제·부당행위 기간) / 149: 건보 연도별(healthPlan·healthRule — 2027 장기요양 13.90%)·금융소득 1천만 기준(finFloor)·보수외소득 건보료(nhisOther)·개편안 공제 1천만(healthGov, 미확정) / 131: 취득세 감면·중과 입력(acq.first 생애최초·farmCut 자경농민·acqCalc firstCap·inheritOne·farmer) / 104: 고배당 적자 특례 highDivReq.lossPayout·lossDebt / 103: 재초환 부담금 rebuild, 고배당 요건 highDivReq·이월결손금 기간·장례비 한도, kor·korc 형식은 sf-fmt.js sfKor / 102: 부가세율 vat / 101: 화면 문구는 data-tx 하나로(옛 tx- 클래스 + put 방식 없앰) — 함수 경로·data-tx-a 인자·=계산식·배열(구간표) 형식 추가, wl 이 local 을 씀, cgtRule·childAge 연도 생략 = 올해 / 100: data-tx 차이 형식(-경로) / 099: 양도세 공통(fullYears·ltcHouse·ltcLand·cgtTax), 화면 문구 data-tx, personalDed·nontaxMeal / 089: 4대보험·간이세액표 자녀·퇴직소득 칸 추가 / 090: 고용보험 사업주분·고배당 분리과세·미국 배당 원천·주택·토지 양도세 추가, 양도세 정부안도 여기로(cgtPlan·cgtRule), ISA·연금 분리과세 / 092: 근로소득공제·근로소득세액공제·자녀세액공제(나이 연도별)·공익수용 감면(조특법 77) 추가, 토지 자경 5년 한도 / 092_03: 국민연금 연도별 인상(socialPlan·socialRule), 4대보험 근로자분 계산(ins4), 간이세액 근사(wageTax) 공통 함수 / 093: 상속·증여세 구간·공제(inhGift·inhDed·giftDed), 취득세(acq·acqHouseRate·acqCalc) / 094: 법인세 연도별(corpBr)·최저한세·이월결손금·기업업무추진비 한도, 연금계좌 세액공제·사적연금 분리과세, 국민연금 수급연령·조기/연기 / 094_03: 과밀억제권역 법인 취득세 중과(acqCalc capHeavy) / 094_04: 가족 간 금전대여 적정이자율(famLoan) / 095_01: 법인세 중간예납(corpInt·corpInterim·splitMax), 자동차세 연납 공제율(carPre)
   // 이자·배당 원천징수 (소득세 14% + 지방소득세 1.4%)
   interest: 15.4,
   // 금융소득 종합과세 기준 (이자+배당, 연)
@@ -194,11 +194,12 @@ window.SF_TAX = Object.freeze({
   //   (131) 생애최초 주택 구입 감면 (지특법 36조의3, 2028.12.31 취득분까지) — 무주택 세대가 12억 이하 주택을 유상 취득: 취득세에서 cap 공제(세액이 그 이하면 면제)
   //     capSmall: 소형주택(전용 60㎡ 이하·수도권 6억/비수도권 3억 이하·아파트 제외 공동주택·도시형·다가구 호수) 또는 인구감소지역 주택 / 지방교육세도 같은 비율로 줄어듦
   //     농특세: 85㎡ 초과면 원래 0.2% + 감면받은 취득세 × rural% (농특세법 5조), 85㎡ 이하는 없음
-  //     개정안(2026.12.21 행안위·법사위 통과, 본회의 전): 40세 미만 한도 300만, 주거용 오피스텔 포함 — 통과되면 여기만 고칠 것
-        first: {max: 12e8, cap: 2e6, capSmall: 3e6, rural: 20},
-  //   (131) 자경농민 농지 감면 (지특법 6조1항, 2026.12.31까지 — 연장안 2026.12.21 행안위·법사위 통과, 본회의 전. 연말까지 통과 안 되면 2027.1.1 취득분부터 없음) — 2년 이상 영농 농업인이 직접 경작할 농지 매매·증여: 취득세·지방교육세 farmCut% 경감, 농특세 비과세
+  //     (188) 2026.12.29 본회의 통과, 2027.1.1 이후 취득분(부칙 1·3조): youngAge세 미만은 한도 capYoung / 오피스텔도 대상(12억 이하·본인 거주, 60㎡ 이하·수도권 6억/비수도권 3억 이하는 capSmall)
+  //     오피스텔은 주택이 아니라 취득세 4%에서 빼 줌. 농특세는 서민주택 비과세를 못 받는 것으로 보고 면적과 상관없이 감면분 rural% 를 더함(해석례 못 찾음 — 나오면 acqCalc의 officetel 줄만 고칠 것)
+        first: {max: 12e8, cap: 2e6, capSmall: 3e6, capYoung: 3e6, youngAge: 40, rural: 20, until: 2028, newFrom: 2027},
+  //   (131) 자경농민 농지 감면 (지특법 6조1항, farmUntil년 12.31까지 — 188: 3년 연장안 2026.12.29 본회의 통과) — 2년 이상 영농 농업인이 직접 경작할 농지 매매·증여: 취득세·지방교육세 farmCut% 경감, 농특세 비과세
   //     상속(지방세법 15조1항 — 감면 대상 농지·무주택 1주택): 상속 세율 − base(2.3 → 0.3, 2.8 → 0.8), 지방교육세는 특례 전 세율 기준 그대로, 농특세 없음
-        farmCut: 50},
+        farmCut: 50, farmUntil: 2029},
   //   과밀억제권역 법인 중과 (지방세법 13조2항, 094_03) — 설립·지점설치 5년 안에 권역(서울 전역·경기 일부) 부동산 취득: 취득세 = 표준세율 × capMul − 2% × 2,
   //   지방교육세도 × capMul(151조), 농특세 그대로 → 상가 4.6% → 9.4%. acqCalc({..., capHeavy: true})
   // (103) 재건축초과이익 환수 부담금 (재건축초과이익 환수법, 2024.3.27 시행) — /realestate/jaechohwan/
@@ -209,7 +210,7 @@ window.SF_TAX = Object.freeze({
   // 재산세 주택 (지방세법 110·111조·111조의2, 시행령 109조) — 과세표준 = 공시가격 × 공정시장가액비율 fmr%, 1세대1주택은 fmrOne 구간별 [공시가 상한, %]
   //   br 표준세율 / brOne 1주택 특례세율(공시 oneMax 이하). city 도시지역분(과세표준 대비 %) / edu 지방교육세(재산세 본세 대비 %)
   //   baseCap 과세표준상한율: 올해 과세표준은 「작년 과세표준 상당액 + 올해 과세표준 × baseCap%」를 못 넘음. 작년 상당액 = 작년 공시가격 × 올해 비율(시행령 109조의2 — 작년에 깎인 값이 아님, 179 고침)
-  //   fmrOne 43~45%는 시행령이 해마다 정함(2026년분까지 확정, 2027~은 이어진다고 가정). brOne은 2026년분까지 → 2029년분까지 연장안이 2026.12.21 국회 행안위 통과(본회의 전)
+  //   fmrOne 43~45%는 시행령이 해마다 정함(2026년분까지 확정, 2027~은 이어진다고 가정). brOne은 2026년분까지 → 2029년분까지 연장안(지방세법)은 2026.12.21 행안위·법사위 통과, 12.29 본회의에선 처리 못 함 — 12.31까지 안 되면 brOneUntil을 2026으로
   propHouse: {fmr: 60, fmrOne: [[3e8,43],[6e8,44],[Infinity,45]], fmrOneSure: 2026, br: [[6e7,0.1],[1.5e8,0.15],[3e8,0.25],[Infinity,0.4]],
     brOne: [[6e7,0.05],[1.5e8,0.1],[3e8,0.2],[Infinity,0.35]], oneMax: 9e8, brOneUntil: 2029, brOneSure: 2026, city: 0.14, edu: 20, baseCap: 5},
   // 종부세 주택 개인 (종부세법 7~10조) — 2026년분 현행. 다음 해부터는 jongbuPlan이 덮어씀 → 페이지는 jongbuRule(연도)
@@ -298,7 +299,7 @@ window.SF_TAX = Object.freeze({
     return a.rLo + (price - a.lo) / (a.hi - a.lo) * (a.rHi - a.rLo); },
   // acqCalc({kind:'house'|'farm'|'other', type:'buy'|'gift'|'inherit'|'build', price, area(㎡), houses, reg, corp, giftHeavy})
   //   → {rate, eduRate, ruralRate(%), totalRate, acq, edu, rural, total, heavy, cut}. capHeavy: 비주택 과밀억제권역 법인 중과. giftHeavy: 주택 증여 중과 요건(증여자 다주택·3억 이상·조정) 충족 여부를 페이지가 판정해서 넘김
-  //   (131) firstCap: 생애최초 감면 한도(원, 0·없음 = 안 함 — 주택·매매·중과 아님·12억 이하일 때만 적용) → acq 는 공제 뒤 세액, cut = 공제액, 세율(%) 칸은 공제 전
+  //   (131) firstCap: 생애최초 감면 한도(원, 0·없음 = 안 함 — 주택 또는 officetel:true·매매·중과 아님·12억 이하일 때만 적용) → acq 는 공제 뒤 세액, cut = 공제액, 세율(%) 칸은 공제 전
   //         inheritOne: 무주택 세대 1주택 상속(주택·상속) / farmer: 자경농민(농지 매매·증여·상속)
   acqCalc: function(o){ var A=window.SF_TAX.acq, kind=o.kind||'other', type=o.type||'buy', p=o.price||0, rate, heavy=false, edu, rural, std;
     if (kind === 'house'){
@@ -321,9 +322,9 @@ window.SF_TAX = Object.freeze({
     if (kind === 'house' && type === 'inherit' && o.inheritOne){ rate = Math.round((A.house.inherit - A.base) * 1e6) / 1e6; rural = 0; }
     edu = Math.round(edu * 1e6) / 1e6; rural = Math.round(rural * 1e6) / 1e6;
     var acq = p * rate / 100, e = p * edu / 100, r = p * rural / 100, cut = 0;
-    if (o.firstCap > 0 && kind === 'house' && type === 'buy' && !heavy && p <= A.first.max && acq > 0){
+    if (o.firstCap > 0 && (kind === 'house' || (kind === 'other' && o.officetel)) && type === 'buy' && !heavy && p <= A.first.max && acq > 0){
       cut = Math.min(acq, o.firstCap); e = e * (acq - cut) / acq;
-      if (o.area > A.ruralArea) r += cut * A.first.rural / 100;
+      if (kind !== 'house' || o.area > A.ruralArea) r += cut * A.first.rural / 100;
       acq -= cut;
     }
     return {rate: rate, eduRate: edu, ruralRate: rural, totalRate: Math.round((rate + edu + rural) * 1e6) / 1e6, acq: acq, edu: e, rural: r, total: acq + e + r, heavy: heavy, cut: cut}; },
