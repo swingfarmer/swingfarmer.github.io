@@ -1,5 +1,5 @@
 /* ============================================================
-   sf-regime.js v5 (115~171) — 시장 국면 점수 (공포·혼조·과열) 공통 계산
+   sf-regime.js v6 (115~189) — 시장 국면 점수 (공포·혼조·과열) 공통 계산
    - 원래 /today/ 안에 있던 코드(107·108)를 그대로 옮긴 것. /today/ 「🧭 시장 국면」과 /guide/ 「국면별」이 같이 씀.
    - 점수 기준을 바꿀 때는 여기 한 곳만 고친다 → 두 페이지가 같이 바뀜.
    - 지표마다 −2(공포) ~ +2(과열), 평균이 CUT.hot 이상 과열 / CUT.fear 이하 공포 / 그 사이 혼조.
@@ -7,6 +7,7 @@
    - (133 v3) 외국인 현물 값 뒤에 「(M/D 마감)」 — 장중 /today/ 수급 칸(오늘 포함·잠정)과 반대로 읽히지 않게. 점수는 그대로 마감 확정값
    - (166 v4) 「코스피 PER」 → 「코스피 PER·PBR」: 두 10년 백분위 평균으로 점수 (PER만이면 이익 급증 때 공포 쪽으로 쏠림)
    - (171 v5) 버핏지수 = 최근 4분기 GDP 합 기준(buffett_ttm). 예전은 최근 분기×4 — 한 분기가 튀면 그대로 4배라 바꿈(사용자 171)
+   - (189 v6) 코스피 RSI·이격도·고점 대비에서 한국 휴장일 줄(전날과 같은 값)을 뺌
    - 필요: /sf-fmt.js (sfNum·sfPct·sfKor·sfDate) — 부를 때만 씀.
    사용: sfRegime().then(R => { R.auto('hot'|'mix'|'fear'), R.avg, R.I(지표 목록), R.S(점수 있는 지표), R.src(원본 json) })
    ============================================================ */
@@ -36,7 +37,9 @@
     var I = [];
     var vix = mkt && (mkt.indicators || []).find(function (x) { return x.ticker === '^VIX'; });
     if (vix) I.push({ n: 'VIX (미국 공포지수)', v: sfNum(vix.price, 2), s: grade(-vix.price, [-13, -16, -22, -30]), d: '13↓ +2 · 16↓ +1 · 22~30 −1 · 30↑ −2' });
-    var ks = (hist || []).map(function (r) { return r.KS11; }).filter(function (x) { return x != null; });
+    // (189) 전날과 같은 값 = 한국 휴장일·아침 복사 줄이라 뺌 (fear_alert.py·/leverage-backtester/와 같은 규칙)
+    var ks = (hist || []).map(function (r) { return r.KS11; }).filter(function (x) { return x != null; })
+      .filter(function (x, i, a) { return i === 0 || x !== a[i - 1]; });
     if (ks.length > 60) {
       var last = ks[ks.length - 1], r = rsi(ks.slice(-120));
       I.push({ n: '코스피 RSI(14)', v: sfNum(r, 1), s: grade(r, [70, 60, 40, 30]), d: '70↑ +2 · 60↑ +1 · 40~30 −1 · 30↓ −2' });
