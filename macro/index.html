@@ -25,8 +25,8 @@ body.sf-dark .info-box strong{color:#dedede!important}
 }
 .chart-wrap h3 { margin:0 0 4px; font-size:16px; color:var(--sf-text); }
 .chart-wrap .chart-sub { font-size:12px; color:var(--sf-text-dim); margin-bottom:16px; }
-.chart-wrap canvas { width:100%!important; height:360px!important; }
-@media(max-width:600px){ .chart-wrap canvas { height:280px!important; } }
+.cv { position:relative; height:360px; }  /* 188: 높이는 감싸는 칸에 — 그림에 직접 주면 글자가 늘어남 */
+@media(max-width:600px){ .cv { height:280px; } }
 
 .zoom-bar { display:flex; gap:4px; margin-bottom:12px; }
 .zoom-bar button {
@@ -81,13 +81,14 @@ body.sf-dark .info-box { background:#1a2030; border-color:#2c333f; }
 <body class="sf-narrow">
 
 <h1>📊 매크로 비교 차트</h1>
-<p class="desc">반도체 랠리 · 3저 호황 · 3저 지표 · 섹터 ETF — 매일 업데이트</p>
+<p class="desc">반도체 랠리 · 3저 호황 · 3저 지표 · 섹터 ETF — 매일 업데이트 · 통화량 — 매달</p>
 
 <div class="tabs tab-bar" id="tabBar">
   <button class="tab active" data-tab="semi">📈 반도체 랠리</button>
   <button class="tab" data-tab="triple">📉 3저 호황</button>
   <button class="tab" data-tab="indicator">🌡️ 3저 지표</button>
   <button class="tab" data-tab="sector">🏭 섹터 ETF</button>
+  <button class="tab" data-tab="m2">💰 통화량</button>
 </div>
 
 <!-- 탭1: 반도체 랠리 -->
@@ -102,7 +103,7 @@ body.sf-dark .info-box { background:#1a2030; border-color:#2c333f; }
       <button class="active" data-range="all">전체</button>
     </div>
     <div id="loadSemi" class="loading">데이터 로딩 중…</div>
-    <canvas id="chartSemi" style="display:none"></canvas>
+    <div class="cv" style="display:none"><canvas id="chartSemi"></canvas></div>
   </div>
   <div class="info-box">
     <strong>주황색 선:</strong> 나스닥100 (^NDX)<br>
@@ -133,7 +134,7 @@ body.sf-dark .info-box { background:#1a2030; border-color:#2c333f; }
       <button class="active" data-range="all">전체</button>
     </div>
     <div id="loadTriple" class="loading">데이터 로딩 중…</div>
-    <canvas id="chartTriple" style="display:none"></canvas>
+    <div class="cv" style="display:none"><canvas id="chartTriple"></canvas></div>
   </div>
   <div class="info-box">
     <strong>주황색 선:</strong> 3저 호황 (현재 코스피 시작값 기준 환산)<br>
@@ -162,7 +163,7 @@ body.sf-dark .info-box { background:#1a2030; border-color:#2c333f; }
       <button class="active" data-range="all">전체</button>
     </div>
     <div id="loadInd" class="loading">데이터 로딩 중…</div>
-    <canvas id="chartInd" style="display:none"></canvas>
+    <div class="cv" style="display:none"><canvas id="chartInd"></canvas></div>
   </div>
   <div class="info-box">
     <strong>환율:</strong> Yahoo Finance KRW=X (원/달러)<br>
@@ -178,12 +179,38 @@ body.sf-dark .info-box { background:#1a2030; border-color:#2c333f; }
     <div class="chart-sub">SPDR 11개 섹터 ETF 전일 대비 등락률 (%)</div>
     <div id="sectorDate" style="font-size:11px; color:var(--sf-text-dim); margin-bottom:12px;"></div>
     <div id="loadSector" class="loading">데이터 로딩 중…</div>
-    <canvas id="chartSector" style="display:none"></canvas>
+    <div class="cv" style="display:none"><canvas id="chartSector"></canvas></div>
   </div>
   <div class="info-box">
     <strong>SPDR 섹터 ETF 11종:</strong><br>
     XLE(에너지) · XLK(테크) · XLRE(부동산) · XLU(유틸리티) · XLB(소재) · XLV(헬스케어) · XLI(산업재) · XLF(금융) · XLY(경기소비재) · XLP(필수소비재) · XLC(커뮤니케이션)<br>
     전일 대비 등락률 기준. 매일 업데이트.
+  </div>
+</div>
+
+<!-- 탭5: 통화량 M2 (188) -->
+<div class="tab-panel" id="panel-m2">
+  <div class="chart-wrap">
+    <h3>한국 통화량 (광의통화 M2)</h3>
+    <div class="chart-sub" id="m2Now">평균 잔액 · 계절조정</div>
+    <div class="radio-bar" id="m2Radio">
+      <label><input type="radio" name="m2r" value="yoy" checked> 1년 전보다</label>
+      <label><input type="radio" name="m2r" value="mom"> 한 달 전보다</label>
+    </div>
+    <div class="zoom-bar" data-chart="m2">
+      <button data-range="36">3년</button>
+      <button data-range="60">5년</button>
+      <button data-range="120">10년</button>
+      <button class="active" data-range="all">전체</button>
+    </div>
+    <div id="loadM2" class="loading">데이터 로딩 중…</div>
+    <div class="cv" style="display:none"><canvas id="chartM2"></canvas></div>
+  </div>
+  <div class="info-box">
+    <strong>파란 선(왼쪽):</strong> 통화량, 조원 · <strong>갈색 막대(오른쪽):</strong> 증가율, %. 위 이름을 누르면 켜고 끕니다.<br>
+    <strong>M2:</strong> 현금·입출금 통장(M1)에 MMF, 2년 미만 정기예적금, 시장형상품, 금융채, 금전신탁 등을 더한 돈.<br>
+    <strong>한 달 전보다</strong>는 달마다 들쭉날쭉해서 흐름은 <strong>1년 전보다</strong>로 보는 편이 낫습니다.<br>
+    자료: 한국은행 ECOS 161Y005. 두 달쯤 늦게 나오고(10월 값이 12월 중순), 매주 토요일에 새 값을 확인합니다. 한국은행이 옛 값을 고치면 같이 바뀝니다.
   </div>
 </div>
 
@@ -208,6 +235,7 @@ function switchTab(tabName) {
   if (tabName === 'triple' && !rawData.triple) loadTriple();
   if (tabName === 'indicator' && !rawData.indicator) loadIndicator();
   if (tabName === 'sector' && !rawData.sector) loadSector();
+  if (tabName === 'm2' && !rawData.m2) loadM2();
 }
 document.querySelectorAll('.tab-bar button').forEach(function(btn){
   btn.addEventListener('click', function(){ switchTab(btn.dataset.tab); });
@@ -239,21 +267,19 @@ document.querySelectorAll('.zoom-bar').forEach(function(bar){
     if (chartName === 'semi') renderSemi(btn.dataset.range);
     if (chartName === 'triple') renderTriple(btn.dataset.range);
     if (chartName === 'indicator') renderIndicator(btn.dataset.range);
+    if (chartName === 'm2') renderM2(btn.dataset.range);
   });
 });
 
 // ── 차트 생성 (카테고리 축 — 어댑터 불필요) ──
 function makeChart(canvasId, labels, datasets, yOpts) {
   var ctx = document.getElementById(canvasId);
-  ctx.style.display = '';
+  ctx.parentNode.style.display = '';
   if (charts[canvasId]) charts[canvasId].destroy();
 
   var isDark = document.body.classList.contains('sf-dark');
   var gridColor = isDark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.06)';
   var textColor = isDark ? '#8899aa' : '#888';
-
-  // x축 라벨 솎아내기 (최대 12개)
-  var step = Math.max(1, Math.floor(labels.length / 12));
 
   charts[canvasId] = new Chart(ctx, {
     type: 'line',
@@ -277,7 +303,7 @@ function makeChart(canvasId, labels, datasets, yOpts) {
           grid: { display: false },
           ticks: {
             color: textColor, font: { size: 10 }, maxRotation: 0,
-            callback: function(val, i) { return i % step === 0 ? labels[i] : ''; }
+            autoSkip: true, maxTicksLimit: window.innerWidth <= 600 ? 5 : 11
           }
         },
         y: Object.assign({
@@ -458,14 +484,12 @@ function renderTriple(range) {
 
   var canvasId = 'chartTriple';
   var ctx = document.getElementById(canvasId);
-  ctx.style.display = '';
+  ctx.parentNode.style.display = '';
   if (charts[canvasId]) charts[canvasId].destroy();
 
   var isDark = document.body.classList.contains('sf-dark');
   var gridColor = isDark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.06)';
   var textColor = isDark ? '#8899aa' : '#888';
-  var step = Math.max(1, Math.floor(labels.length / 12));
-
   charts[canvasId] = new Chart(ctx, {
     type: 'line',
     data: {
@@ -506,7 +530,7 @@ function renderTriple(range) {
         x: {
           grid: { display: false },
           ticks: { color: textColor, font: { size: 10 }, maxRotation: 0,
-            callback: function(val, i) { return i % step === 0 ? labels[i] : ''; }
+            autoSkip: true, maxTicksLimit: window.innerWidth <= 600 ? 5 : 11
           }
         },
         y: {
@@ -599,7 +623,7 @@ function renderSector() {
 
   var canvasId = 'chartSector';
   var ctx = document.getElementById(canvasId);
-  ctx.style.display = '';
+  ctx.parentNode.style.display = '';
   if (charts[canvasId]) charts[canvasId].destroy();
 
   var isDark = document.body.classList.contains('sf-dark');
@@ -651,9 +675,51 @@ function renderSector() {
   });
 }
 
+// ══════════════════════
+// 탭5: 통화량 M2 (188) — data/macro/m2.json [[월, 조원], …]
+// ══════════════════════
+var m2Type = 'yoy';
+function loadM2() {
+  fetchJSON('m2.json', 'loadM2', function(data){
+    var rows = data.rows.map(function(r, i, a){
+      return { m: r[0], v: r[1], mom: i >= 1 ? (r[1] / a[i-1][1] - 1) * 100 : null, yoy: i >= 12 ? (r[1] / a[i-12][1] - 1) * 100 : null };
+    });
+    rawData.m2 = rows;
+    var L = rows[rows.length - 1];
+    document.getElementById('m2Now').textContent = L.m.replace('-', '년 ').replace(/ 0/, ' ') + '월 ' + sfNum(L.v, 1) + '조원 · 1년 전보다 +' + L.yoy.toFixed(1) + '% · 한 달 전보다 +' + L.mom.toFixed(1) + '% (평균 잔액, 계절조정)';
+    document.getElementById('m2Now').textContent = document.getElementById('m2Now').textContent.replace(/\+-/g, '-');
+    renderM2('all');
+  });
+}
+document.querySelectorAll('#m2Radio input').forEach(function(r){
+  r.addEventListener('change', function(){
+    m2Type = r.value;
+    var b = document.querySelector('.zoom-bar[data-chart="m2"] button.active');
+    renderM2(b ? b.dataset.range : 'all');
+  });
+});
+function renderM2(range) {
+  var d = rawData.m2; if (!d) return;
+  if (range !== 'all') d = d.slice(-parseInt(range));
+  var m2c = document.body.classList.contains('sf-dark') ? '#7db4ff' : '#2563eb';
+  var old = charts.chartM2, hid = old ? [!old.isDatasetVisible(0), !old.isDatasetVisible(1)] : [false, false];
+  makeChart('chartM2', d.map(function(r){ return r.m; }), [
+    { label: '통화량(조원)', data: d.map(function(r){ return r.v; }), borderColor: m2c, backgroundColor: m2c, borderWidth: 2.6, yAxisID: 'y', order: 0, hidden: hid[0] },
+    { type: 'bar', label: m2Type === 'yoy' ? '1년 전보다(%)' : '한 달 전보다(%)', data: d.map(function(r){ return r[m2Type]; }), backgroundColor: 'rgba(201,148,94,.75)', borderColor: '#c9945e', yAxisID: 'y1', order: 1, hidden: hid[1], barPercentage: 1, categoryPercentage: .85 }
+  ], { position: 'left', ticks: { callback: function(v){ return sfNum(v); } } });
+  var c = charts.chartM2, tc = document.body.classList.contains('sf-dark') ? '#8899aa' : '#888';
+  c.options.scales.y1 = { position: 'right', grid: { display: false }, ticks: { color: tc, font: { size: 11 }, callback: function(v){ return (+v.toFixed(1)) + '%'; } } };
+  c.options.scales.y.ticks.color = tc;
+  c.options.plugins.tooltip.callbacks = { label: function(x){ return x.datasetIndex === 0 ? ' 통화량 ' + sfNum(x.parsed.y, 1) + '조원' : ' ' + x.dataset.label.replace('(%)', '') + ' ' + (x.parsed.y >= 0 ? '+' : '') + x.parsed.y.toFixed(2) + '%'; } };
+  c.update('none');
+}
+
 // ── 초기 로드 (마지막 탭 기억) ──
 var savedTab = 'semi';
 try { savedTab = localStorage.getItem('sf_macro_tab') || 'semi'; } catch(e){}
+var hashTab = location.hash.slice(1); // 188: /macro/#m2 처럼 바로 열기
+if (hashTab && document.getElementById('panel-' + hashTab)) savedTab = hashTab;
+window.addEventListener('hashchange', function(){ var h = location.hash.slice(1); if (h && document.getElementById('panel-' + h)) switchTab(h); });
 switchTab(savedTab);
 
 })();

@@ -8,6 +8,7 @@
   ⑤ 미국 CPI(BLS CUUR0000SA0 원지수·CUSR0000SA0 계절조정)·비농업 고용(BLS CES0000000001, 천 명)·실업률(ECOS 902Y021 USA)
      하이일드 스프레드(FRED BAMLH0A0HYM2 월평균)는 FRED API 키(무료, FRED_API_KEY)가 있을 때만 — FRED csv는 VM에서 막힘(148), api는 열림(170 probe)
      (170 첫 실행) 하이일드는 최근 3년치(35달)만 옴 — ICE 자료라 FRED가 3년치만 내줌. 그 전 칸은 빈칸이 정상, 주마다 받으며 앞으로 쌓임(옛 값은 csv에 남음)
+  ⑥ 광의통화 M2(ECOS 161Y005 BBHS00, 평잔·계절조정, 십억원 → 조원, 2003-10~)는 data/macro/m2.json에 따로(188, /macro/ 「통화량」 탭)
   한국 CPI(ECOS 902Y008 KR)도 같이(전년비 비교용).
 크론: 토 11:20(주 1회 — 월 지표는 발표일이 제각각이라 주마다 다시 받아 개정값까지 덮음). 관세청은 빈 달만 받음(달마다 98번 호출).
   python3 scripts/fetch_macro_monthly.py              # 저장
@@ -20,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 D = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(D, 'data/macro/macro_monthly.csv')
 START = '2010-01'
+M2_OUT = os.path.join(D, 'data/macro/m2.json')
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; SwingFarmer/1.0)'}
 RAW = ['외환보유액_억달러', '한국_기준금리', '미국_정책금리', '한국_CPI', '미국_CPI', '미국_CPI_SA', '미국_비농업_천명', '미국_실업률',
        '수출_전체_억달러', '수출_집적회로8542_억달러', '하이일드_스프레드']
@@ -172,6 +174,19 @@ def main():
             return '건너뜀(FRED_API_KEY 없음)'
         return f"{put('하이일드_스프레드', d, lambda v: round(v, 2))}칸 · 마지막 {max(d)}"
     step('⑤ 하이일드 스프레드(FRED)', hy)
+    def m2():
+        d = ecos('161Y005', 'BBHS00', '2003-10', end); ms2 = sorted(d)
+        if any((u or '').strip() != '십억원' for _, u in d.values()):
+            raise RuntimeError('단위가 십억원이 아님')
+        old = len(json.load(open(M2_OUT, encoding='utf-8'))['rows']) if os.path.exists(M2_OUT) else 0
+        if len(ms2) < max(270, old):
+            raise RuntimeError(f'{len(ms2)}달뿐 — 저장 안 함')
+        rs = [[m, round(d[m][0] / 1000, 1)] for m in ms2]
+        if not a.dry:
+            open(M2_OUT + '.tmp', 'w', encoding='utf-8').write(json.dumps({'unit': '조원', 'src': 'ECOS 161Y005 BBHS00', 'rows': rs}, ensure_ascii=False, separators=(',', ':')))
+            os.replace(M2_OUT + '.tmp', M2_OUT)
+        return f'{len(rs)}달 · 마지막 {rs[-1][0]} {rs[-1][1]:,.1f}조원'
+    step('⑥ 광의통화 M2(ECOS 161Y005)', m2)
     # ④ 관세청: 빈 달만(+ --customs-from). 지난달은 15일 전엔 안 나옴
     last_ok = ym_add(end, -1 if today.day >= 16 else -2)
     want = [m for m in sorted(rows) if (a.customs_from and m >= a.customs_from) and m <= last_ok and num(rows[m].get('수출_전체_억달러')) is None]
