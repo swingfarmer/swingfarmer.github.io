@@ -314,9 +314,10 @@ def confirm(no_push=False):
     (f, fn), (o, on) = score(cmp_, '외국인'), score(cmp_, '기관')
     (f2, fn2), (o2, on2) = score(allc, '외국인'), score(allc, '기관')
     days = len({x['일자'] for x in allc})
-    ok = send_dm(f'<b>👥 오늘 수급 — 장중 추정 → 확정</b>\n방향 맞음: 외국인 {f}/{fn} · 기관 {o}/{on}'
+    ok = send_dm(f'<b>👥 오늘 수급 — 장중 추정 → 확정(한국거래소만)</b>\n방향 맞음: 외국인 {f}/{fn} · 기관 {o}/{on}'
                  + (f'\n쌓인 {days}일: 외국인 {f2}/{fn2} · 기관 {o2}/{on2}' if days > 1 else '')
-                 + '\n' + '\n'.join(L) + '\n\n추정은 14:30까지, 확정은 장 마감까지(KRX)라 그 사이 거래만큼은 원래 다름')
+                 + '\n' + '\n'.join(L) + '\n\n추정은 14:30까지, 확정은 장 마감까지라 그 사이 거래만큼은 원래 다름'
+                 + '\n확정은 한국거래소 거래만(넥스트레이드 빠짐) — 둘을 합친 토스 확정값과 다를 수 있음')
     log(f'비교 {len(cmp_)}종목 · 봇1 DM: ' + ('성공' if ok else '실패'))
     if not no_push:
         push(day)
@@ -329,20 +330,31 @@ def confirm(no_push=False):
 
 
 def log_unified(codes, names):
-    """(187) KRX·NXT·통합 확정치를 로그에만 — 토스(NXT 포함으로 보임)·한투 추정이 어느 쪽 기준에 가까운지 보려고.
-    KIS 주식현재가 투자자 FHKST01010900, 시장 J=KRX · NX=NXT · UN=통합. 실패해도 비교 DM·저장에는 영향 없음"""
+    """(187) KRX·NXT·통합 확정치를 로그에만 — 넥스트레이드까지 합친 확정값(토스 기준)을 한투가 주는지 보려고.
+    (189) FHKST01010900은 12/28~30 사흘 모두 세 시장에 같은 값을 줘서 못 씀 → data/flow를 받는 FHPTJ04160001로 바꿔 봄.
+    J=KRX · NX=NXT · UN=통합. 끝에 「기준별 판정」 한 줄. 실패해도 비교 DM·저장에는 영향 없음"""
     d8 = now().strftime('%Y%m%d')
     api = Kis(); api.token()
+    diff = same = 0
     for c in codes:
-        out = []
+        out, got = [], {}
         for div, nm in (('J', 'KRX'), ('NX', 'NXT'), ('UN', '통합')):
-            d = F.kis_get('/uapi/domestic-stock/v1/quotations/inquire-investor', 'FHKST01010900',
-                          {'FID_COND_MRKT_DIV_CODE': div, 'FID_INPUT_ISCD': c}, api.tok)
+            d = F.kis_get('/uapi/domestic-stock/v1/quotations/investor-trade-by-stock-daily', 'FHPTJ04160001',
+                          {'FID_COND_MRKT_DIV_CODE': div, 'FID_INPUT_ISCD': c, 'FID_INPUT_DATE_1': d8,
+                           'FID_ORG_ADJ_PRC': '', 'FID_ETC_CLS_CODE': ''}, api.tok)
             time.sleep(0.12)
-            x = next((x for x in d.get('output') or [] if x.get('stck_bsop_date') == d8), None)
+            x = next((x for x in d.get('output2') or [] if x.get('stck_bsop_date') == d8), None)
+            if x:
+                got[div] = (x.get('frgn_ntby_qty'), x.get('orgn_ntby_qty'))
             out.append(f"{nm} 외국인 {x.get('frgn_ntby_qty')} 기관 {x.get('orgn_ntby_qty')}" if x
                        else f"{nm} 없음({d.get('msg_cd')} {str(d.get('msg1')).strip()})")
+        if 'J' in got and 'UN' in got:
+            if got['J'] == got['UN']:
+                same += 1
+            else:
+                diff += 1
         print(f'  기준별 확정 {names.get(c, c)}: ' + ' / '.join(out), flush=True)
+    print(f'  기준별 판정: 통합이 KRX와 다른 종목 {diff} · 같은 종목 {same}', flush=True)
 
 
 def probe(dm):
