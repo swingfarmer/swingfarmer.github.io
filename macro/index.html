@@ -718,7 +718,10 @@ function renderM2(range) {
 var savedTab = 'semi';
 try { savedTab = localStorage.getItem('sf_macro_tab') || 'semi'; } catch(e){}
 var hashTab = location.hash.slice(1); // 188: /macro/#m2 처럼 바로 열기
-if (hashTab && document.getElementById('panel-' + hashTab)) savedTab = hashTab;
+if (hashTab && document.getElementById('panel-' + hashTab)) {
+  savedTab = hashTab;
+  try { localStorage.setItem('sf-tp-/macro:data-tab', hashTab); } catch(e){} // common.js 탭 기억이 0.2초 뒤 옛 탭으로 되돌리는 것 막기
+}
 window.addEventListener('hashchange', function(){ var h = location.hash.slice(1); if (h && document.getElementById('panel-' + h)) switchTab(h); });
 switchTab(savedTab);
 
