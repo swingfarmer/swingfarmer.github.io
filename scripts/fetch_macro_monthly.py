@@ -122,6 +122,7 @@ def main():
     for k in ('ECOS_API_KEY', 'DATA_GO_KR_KEY'):
         if not os.environ.get(k):
             sys.exit(f'❌ {k} 없음 — . ~/.env_secrets 먼저')
+    print(f'── 거시 월별 시작 {date.today()}')
     old_text = open(OUT, encoding='utf-8-sig').read() if os.path.exists(OUT) else ''
     rows = {r['월']: {RENAME.get(k, k): v for k, v in r.items()} for r in csv.DictReader(io.StringIO(old_text))} if old_text else {}
     today = date.today(); end = today.strftime('%Y-%m')
