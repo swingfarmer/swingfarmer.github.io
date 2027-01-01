@@ -270,6 +270,7 @@ def build(cfg, nat, reg, ctry, last, sc):
     fx = {m: v[0] for m, v in T.fx_months().items()}
     rev = quarters(); cos = []
     for x in cfg['companies']:
+        if x.get('hide'): continue             # 신고 지역을 못 찾은 회사 — 이유만 화면 아래에
         e, w, parts = [], [], {}
         for m in months:
             te = tw = 0.0; ok = False
@@ -300,7 +301,7 @@ def build(cfg, nat, reg, ctry, last, sc):
         full = [z for z in q if z['rev'] and z['krw'] and z['n'] == 3]
         cos.append({'code': x['code'], 'n': x['n'], 'hs': x['hs'], 'sgg': x['sgg'], 'trust': x['trust'], 'basis': x['basis'], 'note': x['note'],
                     'e': e, 'w': w, 'p': parts, 'share': share, 'q': q, 'r': corr([z['krw'] for z in full], [z['rev'] for z in full]), 'rn': len(full)})
-    return {'updated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'last': last, 'months': months, 'items': items, 'companies': cos}
+    return {'updated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'last': last, 'months': months, 'items': items, 'companies': cos, 'hidden': [[x['n'], x['hide']] for x in cfg['companies'] if x.get('hide')]}
 
 
 def run(years, rescan, dry, push=True):
@@ -494,6 +495,25 @@ def ten_safe(dry=False):
     except (Stop, RuntimeError) as e: print('  ❌ 10일 속보:', type(e).__name__, str(e)[:900])
 
 
+def where(dry=False):
+    """회사 목록에 쓰는 품목마다 최근 석 달 수출이 어느 시군구로 신고됐나(상위 20) → where.json
+    공장이 아니라 본사 주소로 신고하는 회사가 있어서(189 한국타이어 등) 지역을 고를 때 봄. 없는 품목만 받음"""
+    p = os.path.join(T.PRIV, REL + 'where.json'); d = jload(p, {}); cfg = jload(os.path.join(T.PRIV, REL + 'config.json'), {})
+    last = (jload(os.path.join(T.PRIV, REL + 'export.json'), {}) or {}).get('last')
+    hs = [h for h in dict.fromkeys(h for x in cfg.get('companies', []) for h in x['hs']) if h not in d]
+    if not last or not hs: return
+    print(f'  품목별 신고 지역 훑기: {len(hs)}개'); y0 = T.ym_add(last, -2)
+    for h in hs:
+        t = {}
+        try:
+            for c in (11, 12, 26, 27, 28, 29, 30, 31, 36, 41, 43, 44, 46, 47, 48, 50, 51, 52):
+                for m, r, e, w in region(h, str(c), y0.replace('-', ''), last.replace('-', '')): t[r] = t.get(r, 0) + e
+        except RuntimeError as e: print(f'    ⚠ {h}: {str(e)[:100]}'); continue
+        d[h] = {'기간': f'{y0}~{last}', '합계$': round(sum(t.values())), '상위': [[r, round(v)] for r, v in sorted(t.items(), key=lambda z: -z[1])[:20] if v]}
+        print(f"    {h} 전체 {d[h]['합계$'] / 1e6:.0f}백만$: " + ' · '.join(f'{r} {v / 1e6:.0f}' for r, v in d[h]['상위'][:5]), flush=True)
+    T.save_push([(REL + 'where.json', json.dumps(d, ensure_ascii=False, indent=0))], 'auto: 수출 품목별 신고 지역', dry)
+
+
 def full(rescan=False, dry=False):
     """처음부터 전부. 기사로 아는 값(2026-03 밀양 라면 5,150.6만 달러)으로 칸·단위를 먼저 검산 — 안 맞으면 저장하지 않음"""
     rows = region('190230', '48', '202603', '202603')
@@ -505,6 +525,8 @@ def full(rescan=False, dry=False):
 def auto():
     print(f'── 수출 통계 {datetime.now():%Y-%m-%d %H:%M}')
     ten_safe()
+    try: where()
+    except (Stop, RuntimeError) as e: print('  ❌ 신고 지역 훑기:', str(e)[:300])
     lm = T.ym_add(date.today().strftime('%Y-%m'), -1)
     d = jload(os.path.join(T.PRIV, REL + 'export.json'), None)
     if d is None: print('  첫 채우기가 안 끝남 — 이어서 전부 받음'); return full()
