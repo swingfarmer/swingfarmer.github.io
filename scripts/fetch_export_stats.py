@@ -10,12 +10,16 @@
    · 공식 안내에 응답 칸 이름이 없어서 첫 응답에서 칸을 찾아 씀(find_cols). 못 찾으면 원문을 찍고 멈춤 — 짐작으로 저장하지 않음
    · 시도 코드가 바뀐 곳(강원 42→51, 전북 45→52, 2026-07 전남·광주 통합, 인천 구 개편)은 코드를 훑어(scan) 시군구 이름으로 이음.
      같은 달·같은 시군구가 옛 코드와 새 코드 양쪽에서 오면 큰 쪽 하나만(더하지 않음)
+3) 10일 속보: 관세청 수출 주요품목별·주요국가별 10일 단위 잠정치(15157908·15157941, 같은 날 신청·만료) → data/export/tenday.json
+   11일(1~10일)·21일(1~20일)·다음 달 1일(한 달) 발표, 그 달 1일부터의 누계, 천 달러. 매일 10:40에 나올 것이 비어 있을 때만 받음
+   · 칸이 번호뿐(…Amt00~10)이라 안내문의 순서로 이름을 붙이고, 처음에 2026-12 기사 값과 대조(TEN_CHECK) — 다르면 저장 안 함
 결과(sf-private, VM 자동 — 사람이 안 고침): data/export/region.csv · nation.csv · export.json(화면용) · sido_scan.json
 도는 때: fetch_trade_materials.py(매일 10:40) 끝에서 auto() — 지난달 숫자가 없을 때와 매달 16·17일(정정 반영)만 받음. 크론 줄 안 늘림.
 
   python3 scripts/fetch_export_stats.py --probe   # 응답 원문·칸 이름만 화면에(저장 안 함)
   python3 scripts/fetch_export_stats.py           # 2021-01부터 전부(끊기면 이어 받음)
   python3 scripts/fetch_export_stats.py --auto    # 평소
+  python3 scripts/fetch_export_stats.py --ten     # 10일 속보만
 """
 import os, sys, re, io, csv, json, time, argparse, urllib.request, urllib.parse, urllib.error
 import xml.etree.ElementTree as ET
@@ -386,8 +390,91 @@ def rd(rel):
     return a
 
 
+# ── 10일 속보 ──
+TEN = {'item': ('prlstMmUtPrviExpAcrs/getPrlstMmUtPrviExpAcrs', ['전체', '반도체', '철강제품', '승용차', '석유제품', '무선통신기기', '선박', '자동차부품', '컴퓨터 주변기기', '정밀기기', '가전제품']),
+       'cnty': ('cntyMmUtPrviExpAcrs/getCntyMmUtPrviExpAcrs', ['전체', '중국', '미국', '유럽연합', '베트남', '홍콩', '일본', '대만', '인도', '싱가포르', '말레이시아'])}
+# 2026-12 한 달, 억 달러 (토큰포스트 2027-01-01 기사) — 잠정치가 확정으로 바뀌어도 들어오게 ±5%
+TEN_CHECK = {'item': {'전체': 1412.98, '반도체': 746.16, '컴퓨터 주변기기': 108, '석유제품': 64.7, '승용차': 58.5, '철강제품': 47.3},
+             'cnty': {'전체': 1412.98, '미국': 324.44, '중국': 319.81, '대만': 144, '베트남': 108, '유럽연합': 94.4, '홍콩': 70.1}}
+TEN_START = '2022-01'
+# 일요일이 아닌 공휴일(파이썬 holidays 목록) — 조업일수 어림용(평일 1 · 토 0.5 · 일·공휴일 0)
+HOL = set(('2022-01-01 2022-01-31 2022-02-01 2022-02-02 2022-03-01 2022-03-09 2022-05-05 2022-06-01 2022-06-06 2022-08-15 '
+            '2022-09-09 2022-09-10 2022-09-12 2022-10-03 2022-10-10 2023-01-21 2023-01-23 2023-01-24 2023-03-01 2023-05-05 '
+            '2023-05-27 2023-05-29 2023-06-06 2023-08-15 2023-09-28 2023-09-29 2023-09-30 2023-10-02 2023-10-03 2023-10-09 '
+            '2023-12-25 2024-01-01 2024-02-09 2024-02-10 2024-02-12 2024-03-01 2024-04-10 2024-05-06 2024-05-15 2024-06-06 '
+            '2024-08-15 2024-09-16 2024-09-17 2024-09-18 2024-10-01 2024-10-03 2024-10-09 2024-12-25 2025-01-01 2025-01-27 '
+            '2025-01-28 2025-01-29 2025-01-30 2025-03-01 2025-03-03 2025-05-05 2025-05-06 2025-06-03 2025-06-06 2025-08-15 '
+            '2025-10-03 2025-10-06 2025-10-07 2025-10-08 2025-10-09 2025-12-25 2026-01-01 2026-02-16 2026-02-17 2026-02-18 '
+            '2026-03-02 2026-05-01 2026-05-05 2026-05-25 2026-06-03 2026-06-06 2026-07-17 2026-08-15 2026-08-17 2026-09-24 '
+            '2026-09-25 2026-09-26 2026-10-03 2026-10-05 2026-10-09 2026-12-25 2027-01-01 2027-02-06 2027-02-08 2027-02-09 '
+            '2027-03-01 2027-05-01 2027-05-03 2027-05-05 2027-05-13 2027-07-17 2027-07-19 2027-08-16 2027-09-14 2027-09-15 '
+            '2027-09-16 2027-10-04 2027-10-09 2027-10-11 2027-12-25 2027-12-27 ').split())
+
+
+def workdays(ym, end):
+    y, m = int(ym[:4]), int(ym[5:]); n = 0.0
+    for k in range(1, end + 1):
+        d = date(y, m, k)
+        if d.isoformat() in HOL or d.weekday() == 6: continue
+        n += 0.5 if d.weekday() == 5 else 1
+    return n
+
+
+def ten_month(kind, ym):
+    """→ {'10': [11칸 천 달러], '20': […], 'm': […]}"""
+    op, names = TEN[kind]; k = ym.replace('-', '')
+    items = parse(get('https://apis.data.go.kr/1220000/' + op, {'strtYymm': k, 'endYymm': k})); out = {}
+    for it in items:
+        amt = sorted(t for t in it if re.search(r'amt\d\d$', t, re.I))
+        per = [m.group(1) for t, v in it.items() if re.search('dt|prd|priod', t, re.I) for m in [re.match(r'^\s*0?1\D*(10|20|28|29|30|31)\D*$', v or '')] if m]
+        if len(amt) != len(names) or not per: raise Stop(f'10일 속보 응답 모양이 다름({kind}): ' + json.dumps(it, ensure_ascii=False)[:600])
+        v = [num(it[t]) for t in amt]
+        if v[0] <= 0: continue
+        out['m' if int(per[0]) > 20 else per[0]] = v
+    return out
+
+
+def ten_expect(d):
+    ym = d.strftime('%Y-%m')
+    return (ym, '20') if d.day >= 21 else (ym, '10') if d.day >= 11 else (T.ym_add(ym, -1), 'm')
+
+
+def ten_run(dry=False):
+    import calendar
+    p = os.path.join(T.PRIV, REL + 'tenday.json'); d = jload(p, None); t = date.today(); ey, ek = ten_expect(t)
+    if d and ek in d['item'].get(ey, {}) and ek in d['cnty'].get(ey, {}) and t.day != 16: print(f'  10일 속보: {ey} {ek} 이미 있음'); return
+    new = d is None
+    if new: d = {'names': {k: v[1] for k, v in TEN.items()}, 'item': {}, 'cnty': {}}
+    months = []; m = TEN_START if new else T.ym_add(ey, -2)
+    while m <= ey: months.append(m); m = T.ym_add(m, 1)
+    for kind in TEN:
+        for m in months:
+            r = ten_month(kind, m)
+            if r: d[kind].setdefault(m, {}).update(r)
+    if new:
+        for kind, c in TEN_CHECK.items():
+            v = d[kind].get('2026-12', {}).get('m')
+            if not v: raise Stop(f'10일 속보 {kind}: 대조할 2026-12 한 달 값이 아직 없음')
+            now = {n: round(v[TEN[kind][1].index(n)] / 1e5, 1) for n in c}
+            bad = [n for n, x in c.items() if abs(now[n] / x - 1) > 0.05]
+            print(f'  10일 속보 대조 {kind}: ' + (f'안 맞음 {bad}' if bad else f'기사 {len(c)}개와 모두 맞음') + f' — 받은 값 {now}')
+            if bad: raise Stop('10일 속보 칸 순서가 기사와 안 맞음 — 저장 안 함')
+    ms = sorted(set(d['item']) & set(d['cnty'])); got = ek in d['item'].get(ey, {}) and ek in d['cnty'].get(ey, {})
+    d['wd'] = {m: {'10': workdays(m, 10), '20': workdays(m, 20), 'm': workdays(m, calendar.monthrange(int(m[:4]), int(m[5:]))[1])} for m in ms}
+    lm = ms[-1]; lk = [k for k in ('m', '20', '10') if k in d['item'][lm]][0]
+    d['last'] = [lm, lk]; d['updated'] = datetime.now().strftime('%Y-%m-%d %H:%M')
+    print(f'  10일 속보: 달 {len(ms)}개, 마지막 {lm} {lk} 전체 {d["item"][lm][lk][0] / 1e5:.1f}억 달러' + ('' if got else f' ({ey} {ek}은 아직 안 나옴)'))
+    if got or new: T.save_push([(REL + 'tenday.json', json.dumps(d, ensure_ascii=False, separators=(',', ':')))], f'auto: 수출 10일 속보 {lm} {lk}', dry)
+
+
+def ten_safe(dry=False):
+    try: ten_run(dry)
+    except (Stop, RuntimeError) as e: print('  ❌ 10일 속보:', type(e).__name__, str(e)[:900])
+
+
 def auto():
     print(f'── 수출 통계 {datetime.now():%Y-%m-%d %H:%M}')
+    ten_safe()
     lm = T.ym_add(date.today().strftime('%Y-%m'), -1)
     d = jload(os.path.join(T.PRIV, REL + 'export.json'), None)
     if d is None: print('  첫 채우기 전 — 손으로 한 번 돌릴 것'); return
@@ -400,12 +487,14 @@ def auto():
 
 def main():
     ap = argparse.ArgumentParser()
-    for k in ('probe', 'auto', 'dry', 'rescan'): ap.add_argument('--' + k, action='store_true')
+    for k in ('probe', 'auto', 'dry', 'rescan', 'ten'): ap.add_argument('--' + k, action='store_true')
     a = ap.parse_args()
     if not os.environ.get('DATA_GO_KR_KEY'): sys.exit('❌ DATA_GO_KR_KEY 없음 — . ~/.env_secrets 먼저')
     try:
         if a.auto: return auto()
+        if a.ten: return ten_run(a.dry)
         print(f'── 수출 통계 {datetime.now():%Y-%m-%d %H:%M} {"시험" if a.probe else "전부 받기"}')
+        if not a.probe: ten_safe(a.dry)
         if a.probe:
             it = region('190230', '48', '202603', '202603', raw=True)
             print(f'  경남 라면 2026-03 {len(it)}줄:', json.dumps(it[:40], ensure_ascii=False)); print('  칸:', find_cols(it)); return
