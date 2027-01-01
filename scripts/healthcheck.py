@@ -121,6 +121,9 @@ if time.strftime('%Y-%m-%d') >= '2026-12-31':
 if time.strftime('%Y-%m-%d') >= '2026-12-29':
     TARGETS.append(("~/sf_state/flow_est.json", "장중 수급 추정 알림", "weekday", 0))
 
+# (189) 수출 통계(/export-stats/) — 매일 10:40 fetch_trade_materials 끝에서 돌고, 문제없이 끝난 날만 다시 씀(오류·발표가 늦은 것도 여기서 걸림). 첫 자동 실행 1/2
+if time.strftime('%Y-%m-%d') >= '2027-01-02':
+    TARGETS.append(("~/sf_state/export_stats.json", "수출 통계(관세청)", "daily", 1))
 # (175) 지난해 실거래 다시 받기 — 매월 2일 01:30, 다 성공했을 때만 파일을 새로 씀. 첫 실행 2027-01-02
 if time.strftime('%Y-%m-%d') >= '2027-01-02':
     TARGETS.append(("~/sf_state/re_lastyear.json", "지난해 실거래 다시 받기", "monthly", 35))
@@ -365,7 +368,8 @@ def check_memory():
 import hashlib
 HASH_STATE = os.path.expanduser("~/.sf_healthcheck_state.json")
 HASH_DAYS = 3
-HASH_SKIP = {"data/bond/ust_list.json", "~/sf_state/deadline_alert.json", "~/sf_state/schedule_alert.json", "~/sf_state/earnings_dates.json"}          # 월말 기준 목록 / 알릴 일정이 있을 때만 내용이 바뀌는 기록(184: 일정 없는 사흘을 고장으로 봄) — 파일 갱신 시각은 계속 봄
+HASH_SKIP = {"data/bond/ust_list.json", "~/sf_state/deadline_alert.json", "~/sf_state/schedule_alert.json", "~/sf_state/earnings_dates.json",
+             "~/sf_state/export_stats.json"}          # 월말 기준 목록 / 알릴 일정이 있을 때만 내용이 바뀌는 기록(184: 일정 없는 사흘을 고장으로 봄) — 파일 갱신 시각은 계속 봄
 VOLATILE_KEYS = {"updated", "generated", "last_updated", "checked_at", "updated_at", "fetched_at", "ts"}
 
 def load_hash_state():

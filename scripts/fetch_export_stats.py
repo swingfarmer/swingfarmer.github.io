@@ -493,8 +493,8 @@ def ten_run(dry=False):
 
 
 def ten_safe(dry=False):
-    try: ten_run(dry)
-    except (Stop, RuntimeError) as e: print('  ❌ 10일 속보:', type(e).__name__, str(e)[:900])
+    try: ten_run(dry); return True
+    except (Stop, RuntimeError) as e: print('  ❌ 10일 속보:', type(e).__name__, str(e)[:900]); return False
 
 
 def where(dry=False):
@@ -502,7 +502,7 @@ def where(dry=False):
     공장이 아니라 본사 주소로 신고하는 회사가 있어서(189 한국타이어 등) 지역을 고를 때 봄. 없는 품목만 받음"""
     p = os.path.join(T.PRIV, REL + 'where.json'); d = jload(p, {}); cfg = jload(os.path.join(T.PRIV, REL + 'config.json'), {})
     last = (jload(os.path.join(T.PRIV, REL + 'export.json'), {}) or {}).get('last')
-    hs = [h for h in dict.fromkeys(h for x in cfg.get('companies', []) for h in x['hs']) if h not in d]
+    hs = [h for h in dict.fromkeys(h for x in cfg.get('companies', []) + cfg.get('candidates', []) for h in x['hs']) if h not in d]
     if not last or not hs: return
     print(f'  품목별 신고 지역 훑기: {len(hs)}개'); y0 = T.ym_add(last, -2)
     for h in hs:
@@ -524,11 +524,31 @@ def full(rescan=False, dry=False):
     run(set(range(START_Y, int(T.ym_add(date.today().strftime('%Y-%m'), -1)[:4]) + 1)), rescan, dry)
 
 
+STATE = os.path.expanduser(os.environ.get('SF_STATE_DIR', '~/sf_state') + '/export_stats.json')
+
+
 def auto():
+    """매일 10:40. 문제없이 끝난 날만 ~/sf_state/export_stats.json을 새로 씀 → 헬스체크(21:30)가 오래되면 봇3으로 알림.
+    문제 = 오류로 끝남 · 못 받은 것이 남음 · 10일 속보가 발표 뒤 사흘 넘게 빔 · 지난달 숫자가 19일까지 안 들어옴"""
     print(f'── 수출 통계 {datetime.now():%Y-%m-%d %H:%M}')
-    ten_safe()
+    bad = []
+    if not ten_safe(): bad.append('10일 속보 오류')
     try: where()
-    except (Stop, RuntimeError) as e: print('  ❌ 신고 지역 훑기:', str(e)[:300])
+    except (Stop, RuntimeError) as e: bad.append('신고 지역 훑기 ' + str(e)[:200])
+    try: monthly()
+    except (Exception, SystemExit) as e: bad.append(f'월별 {type(e).__name__} {str(e)[:300]}')
+    t = date.today(); d = jload(os.path.join(T.PRIV, REL + 'export.json'), {}) or {}; n = jload(os.path.join(T.PRIV, REL + 'tenday.json'), {}) or {}
+    ey, ek = ten_expect(date.fromordinal(t.toordinal() - 3)); lm = T.ym_add(t.strftime('%Y-%m'), -1)
+    if any(ek not in n.get(k, {}).get(ey, {}) for k in TEN): bad.append(f'10일 속보 {ey} {ek} 늦음')
+    if d.get('last', '') < (lm if t.day >= 19 else T.ym_add(lm, -1)): bad.append(f"월별 자료 늦음(마지막 {d.get('last')})")
+    if d.get('fails'): bad.append(f"못 받은 것 {len(d['fails'])}개")
+    if bad: print('  ❌ 수출 통계 문제:', ' / '.join(bad)); return
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    json.dump({'updated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'last': d.get('last'), 'ten': n.get('last')}, open(STATE, 'w', encoding='utf-8'), ensure_ascii=False)
+    print('  상태 정상 기록')
+
+
+def monthly():
     lm = T.ym_add(date.today().strftime('%Y-%m'), -1)
     d = jload(os.path.join(T.PRIV, REL + 'export.json'), None)
     if d is None: print('  첫 채우기가 안 끝남 — 이어서 전부 받음'); return full()
