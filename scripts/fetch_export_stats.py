@@ -266,7 +266,8 @@ def build(cfg, nat, reg, ctry, last, sc):
                 for c, v in ctry.get(h, {}).get(mm, {}).items():
                     t = c12 if k < 12 else p12; t[c] = t.get(c, 0) + v
         top = [[c, round(v), round(p12.get(c, 0))] for c, v in sorted(c12.items(), key=lambda z: -z[1])[:10]]
-        items.append({'g': x['g'], 'n': x['n'], 'hs': x['hs'], 'e': e, 'w': w, 'c': top})
+        if not any(e): continue                 # 새로 넣고 아직 안 받은 품목
+        items.append({'g': x['g'], 'n': x['n'], 'hs': x['hs'], 'co': x.get('co', []), 'e': e, 'w': w, 'c': top})
     fx = {m: v[0] for m, v in T.fx_months().items()}
     rev = quarters(); cos = []
     for x in cfg['companies']:
@@ -313,7 +314,7 @@ def run(years, rescan, dry, push=True):
     sc = jload(os.path.join(T.PRIV, REL + 'sido_scan.json'), {})
     lm = T.ym_add(date.today().strftime('%Y-%m'), -1)
     last_y = int(lm[:4]); today = date.today().isoformat(); allhs = []
-    for x in cfg['items'] + cfg['companies']:
+    for x in cfg['items'] + [x for x in cfg['companies'] if not x.get('hide')]:
         for h in x['hs']:
             if h not in allhs: allhs.append(h)
     have_h = {k[1] for k in nat}; have_r = {(k[1], k[2]) for k in reg}
@@ -346,6 +347,7 @@ def run(years, rescan, dry, push=True):
         cache['scan'] = sc; save_cache()
     want = {}
     for x in cfg['companies']:
+        if x.get('hide'): continue
         for s in x['sgg']:
             if s == '전국': continue
             for h in x['hs']: want.setdefault(h, set()).add(s)
@@ -531,6 +533,10 @@ def auto():
     d = jload(os.path.join(T.PRIV, REL + 'export.json'), None)
     if d is None: print('  첫 채우기가 안 끝남 — 이어서 전부 받음'); return full()
     if d.get('fails'): print('  지난번에 못 받은 것이 있어 다시 받음'); return full()
+    cfg = jload(os.path.join(T.PRIV, REL + 'config.json'), {}); co = [x for x in cfg.get('companies', []) if not x.get('hide')]
+    hn = {r[1] for r in rd('nation.csv')}; hr = {(r[1], r[2]) for r in rd('region.csv')}
+    new = [h for x in cfg.get('items', []) + co for h in x['hs'] if h not in hn] + [f'{h} {s}' for x in co for s in x['sgg'] if s != '전국' and not any((k, s) in hr for k in x['hs']) for h in x['hs'][:1]]
+    if new: print(f'  새로 넣은 품목·지역 {len(new)}개를 과거까지 채움: {new[:30]}'); run(set(), False, False); d = jload(os.path.join(T.PRIV, REL + 'export.json'), d)
     if d['last'] >= lm and date.today().day not in (16, 17): print(f'  {lm} 이미 있음 — 안 받음'); return
     y = int(lm[:4])
     out, _ = nation('401110', lm.replace('-', ''), lm.replace('-', ''))
