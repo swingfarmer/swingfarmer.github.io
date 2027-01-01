@@ -7,6 +7,7 @@
 1) 품목별: 관세청 품목별 국가별 수출입실적(GW) — HS 4·6자리, 1년치씩 → 나라별 줄을 달마다 더함
 2) 기업별: 관세청 시군구별 품목별 수출입실적(data.go.kr 15134343, 2027-01-01 신청, 만료 2029-01-01 key_expiry.json)
    HS 6자리 × 시도 코드 → 그 시도의 시군구 줄이 다 옴. 지역 = 수출은 「제조장소 우편번호」 기준.
+   · 금액은 천 달러(품목별 API는 달러) → 달러로 바꿔 저장. 중량은 안 줌(수출 건수만)
    · 공식 안내에 응답 칸 이름이 없어서 첫 응답에서 칸을 찾아 씀(find_cols). 못 찾으면 원문을 찍고 멈춤 — 짐작으로 저장하지 않음
    · 시도 코드가 바뀐 곳(강원 42→51, 전북 45→52, 2026-07 전남·광주 통합, 인천 구 개편)은 코드를 훑어(scan) 시군구 이름으로 이음.
      같은 달·같은 시군구가 옛 코드와 새 코드 양쪽에서 오면 큰 쪽 하나만(더하지 않음)
@@ -145,7 +146,8 @@ def region(hs, sido, y0, y1, raw=False):
         m = ym_of(it.get(COLS['ym'])); r = re.sub(r'\s+', '', it.get(COLS['reg'], ''))
         if not m or not r or re.search('합계|총계|소계', r): continue
         a = out.setdefault((m, r), [0.0, 0.0])
-        a[0] += num(it.get(COLS['amt'])); a[1] += num(it.get(COLS['wgt'])) if COLS['wgt'] else 0
+        a[0] += num(it.get(COLS['amt'])) * 1000;      # 이 API만 천 달러(2026-03 밀양 51,506 = 기사 5,150.6만 달러로 확인)
+        a[1] += num(it.get(COLS['wgt'])) if COLS['wgt'] else 0
     return [(m, r, a, w) for (m, r), (a, w) in out.items()]
 
 
@@ -196,6 +198,15 @@ def nation(hs, y0, y1):
         c = it.get('statCdCntnKor1') or it.get('statCd') or '?'
         a[2][c] = a[2].get(c, 0) + d
         if len(names) < 2: names.add(it.get('statKor', '')[:40])
+    if not out and y0 != y1 and any(it.get('year') != '총계' for it in items):      # 1년치 응답에 달이 없으면 한 달씩
+        m = f'{y0[:4]}-{y0[4:]}'; nm = ''
+        while m.replace('-', '') <= y1:
+            o, nm = nation(hs, m.replace('-', ''), m.replace('-', '')); out.update(o); m = T.ym_add(m, 1)
+        return out, nm
+    if not out and y0 == y1 and len(items) > 1:                                     # 한 달만 물었으면 그 달
+        r = [it for it in items if it.get('year') != '총계']; c = {}
+        for it in r: k = it.get('statCdCntnKor1') or it.get('statCd') or '?'; c[k] = c.get(k, 0) + num(it.get('expDlr'))
+        out[f'{y0[:4]}-{y0[4:]}'] = [sum(c.values()), sum(num(it.get('expWgt')) for it in r), c]
     if not out and any(it.get('year') != '총계' for it in items): raise Stop(f'품목별 응답의 달을 못 읽음: {json.dumps(items[:2], ensure_ascii=False)[:400]}')
     s = sum(a[0] for a in out.values())
     if tot and abs(s - tot) > max(1, tot * 0.001): print(f'  ⚠ {hs} {y0}~{y1}: 나라 합 {s:.0f} ≠ 총계 {tot:.0f}')
@@ -472,12 +483,20 @@ def ten_safe(dry=False):
     except (Stop, RuntimeError) as e: print('  ❌ 10일 속보:', type(e).__name__, str(e)[:900])
 
 
+def full(rescan=False, dry=False):
+    """처음부터 전부. 기사로 아는 값(2026-03 밀양 라면 5,150.6만 달러)으로 칸·단위를 먼저 검산 — 안 맞으면 저장하지 않음"""
+    rows = region('190230', '48', '202603', '202603')
+    v = sum(r[2] for r in rows if '밀양' in r[1]); print(f'  검산: 2026-03 밀양 라면 {v:,.0f}달러 (기사 51,506,000)', flush=True)
+    if not 46e6 < v < 57e6: raise Stop('검산이 안 맞음 — 칸·단위를 볼 것. 견본 ' + json.dumps(rows[:8], ensure_ascii=False))
+    run(set(range(START_Y, int(T.ym_add(date.today().strftime('%Y-%m'), -1)[:4]) + 1)), rescan, dry)
+
+
 def auto():
     print(f'── 수출 통계 {datetime.now():%Y-%m-%d %H:%M}')
     ten_safe()
     lm = T.ym_add(date.today().strftime('%Y-%m'), -1)
     d = jload(os.path.join(T.PRIV, REL + 'export.json'), None)
-    if d is None: print('  첫 채우기 전 — 손으로 한 번 돌릴 것'); return
+    if d is None: print('  첫 채우기가 안 끝남 — 이어서 전부 받음'); return full()
     if d['last'] >= lm and date.today().day not in (16, 17): print(f'  {lm} 이미 있음 — 안 받음'); return
     y = int(lm[:4])
     out, _ = nation('401110', lm.replace('-', ''), lm.replace('-', ''))
@@ -498,12 +517,7 @@ def main():
         if a.probe:
             it = region('190230', '48', '202603', '202603', raw=True)
             print(f'  경남 라면 2026-03 {len(it)}줄:', json.dumps(it[:40], ensure_ascii=False)); print('  칸:', find_cols(it)); return
-        # 기사로 아는 값으로 단위·칸을 먼저 검산(2026-03 밀양 라면 5,150.6만 달러) — 안 맞으면 저장하지 않음
-        rows = region('190230', '48', '202603', '202603')
-        v = sum(r[2] for r in rows if '밀양' in r[1]); print(f'  검산: 2026-03 밀양 라면 {v:,.0f}달러 (기사 51,506,000)')
-        if not 46e6 < v < 57e6: raise Stop('검산이 안 맞음 — 칸·단위를 볼 것. 견본 ' + json.dumps(rows[:8], ensure_ascii=False))
-        y = int(T.ym_add(date.today().strftime('%Y-%m'), -1)[:4])
-        run(set(range(START_Y, y + 1)), a.rescan, a.dry)
+        full(a.rescan, a.dry)
     except (Stop, RuntimeError) as e:      # 받은 데까지는 상태 폴더에 있음 — 같은 명령을 다시 치면 이어 받음
         print('❌ 멈춤:', type(e).__name__, str(e)[:900]); sys.exit(1)
 
