@@ -589,4 +589,12 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    finally:                                       # (189) 수출 통계 페이지 — 크론 줄을 안 늘리려고 여기 끝에서
+        if len(sys.argv) == 1:
+            try:
+                import fetch_export_stats
+                fetch_export_stats.auto()
+            except (Exception, SystemExit) as e:
+                print('❌ 수출 통계:', type(e).__name__, str(e)[:300])

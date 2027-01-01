@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""
+수출 통계 — 품목별(전국) + 기업별 추정(공장이 있는 시군구) 월별 수집 (189)
+==========================================================================
+화면 = 🔒 /export-stats/ (원본 sf-private/export-stats/index.html). 목록 = sf-private data/export/config.json
+
+1) 품목별: 관세청 품목별 국가별 수출입실적(GW) — HS 4·6자리, 1년치씩 → 나라별 줄을 달마다 더함
+2) 기업별: 관세청 시군구별 품목별 수출입실적(data.go.kr 15134343, 2027-01-01 신청, 만료 2029-01-01 key_expiry.json)
+   HS 6자리 × 시도 코드 → 그 시도의 시군구 줄이 다 옴. 지역 = 수출은 「제조장소 우편번호」 기준.
+   · 공식 안내에 응답 칸 이름이 없어서 첫 응답에서 칸을 찾아 씀(find_cols). 못 찾으면 원문을 찍고 멈춤 — 짐작으로 저장하지 않음
+   · 시도 코드가 바뀐 곳(강원 42→51, 전북 45→52, 2026-07 전남·광주 통합, 인천 구 개편)은 코드를 훑어(scan) 시군구 이름으로 이음.
+     같은 달·같은 시군구가 옛 코드와 새 코드 양쪽에서 오면 큰 쪽 하나만(더하지 않음)
+결과(sf-private, VM 자동 — 사람이 안 고침): data/export/region.csv · nation.csv · export.json(화면용) · sido_scan.json
+도는 때: fetch_trade_materials.py(매일 10:40) 끝에서 auto() — 지난달 숫자가 없을 때와 매달 16·17일(정정 반영)만 받음. 크론 줄 안 늘림.
+
+  python3 scripts/fetch_export_stats.py --probe   # 응답 원문·칸 이름만 화면에(저장 안 함)
+  python3 scripts/fetch_export_stats.py           # 2021-01부터 전부(끊기면 이어 받음)
+  python3 scripts/fetch_export_stats.py --auto    # 평소
+"""
+import os, sys, re, io, csv, json, time, argparse, urllib.request, urllib.parse, urllib.error
+import xml.etree.ElementTree as ET
+from datetime import date, datetime
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fetch_trade_materials as T          # http·csv·push 같이 씀
+
+REL = 'data/export/'
+LIVE = os.path.expanduser(os.environ.get('SF_LIVE_DIR', '~/sf_live'))
+CACHE = os.path.join(LIVE, 'export_stats_cache.json')
+KR = os.path.join(HERE, '..', 'data', 'kr')
+BASE = 'https://apis.data.go.kr/1220000/sigunguperprlstperacrs/'
+OPS = ['getSigunguPerPrlstPerAcrs', 'getSigunguPerPrlstPerAcrsList', 'getSigunguperprlstperacrs', 'getSigunguperprlstperacrsList']
+START_Y = 2021
+DELAY = 0.25
+SCAN_HS = '392690'                         # 기타 플라스틱 제품 — 거의 모든 시군구에서 나감
+SIDO = {'서울': ['서울'], '부산': ['부산'], '대구': ['대구'], '인천': ['인천'], '광주': ['광주', '전남광주', '광주전남'], '대전': ['대전'],
+        '울산': ['울산'], '세종': ['세종'], '경기': ['경기'], '강원': ['강원'], '충북': ['충북', '충청북'], '충남': ['충남', '충청남'],
+        '전북': ['전북', '전라북'], '전남': ['전남', '전라남', '전남광주', '광주전남'], '경북': ['경북', '경상북'], '경남': ['경남', '경상남'], '제주': ['제주']}
+CODE = {'서울': ['11'], '부산': ['26'], '대구': ['27'], '인천': ['28'], '광주': ['29'], '대전': ['30'], '울산': ['31'], '세종': ['36'], '경기': ['41'],
+        '강원': ['42', '51'], '충북': ['43'], '충남': ['44'], '전북': ['45', '52'], '전남': ['46'], '경북': ['47'], '경남': ['48'], '제주': ['49', '50']}
+
+
+class Stop(Exception):
+    """한도 초과·권한 없음처럼 더 불러도 소용없는 것"""
+
+
+def get(url, q):
+    q = dict(q, serviceKey=os.environ.get('DATA_GO_KR_KEY', ''))
+    u = url + '?' + urllib.parse.urlencode(q)
+    last = ''
+    for i in range(4):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers=T.UA), timeout=90) as r:
+                b = r.read()
+            time.sleep(DELAY)
+            return b
+        except urllib.error.HTTPError as e:
+            last = f'HTTP {e.code} ' + e.read().decode('utf-8', 'replace')[:300]
+            if e.code in (400, 401, 403, 404): break
+        except Exception as e:
+            last = f'{type(e).__name__} {str(e)[:120]}'
+        time.sleep(4 * (i + 1))
+    key = os.environ.get('DATA_GO_KR_KEY', '')
+    raise RuntimeError(last.replace(key, '***') if key else last)
+
+
+def parse(b):
+    """XML → item dict 목록. 오류 응답이면 예외"""
+    try:
+        root = ET.fromstring(b)
+    except ET.ParseError:
+        raise RuntimeError('XML 아님: ' + b[:200].decode('utf-8', 'replace'))
+    if root.tag == 'OpenAPI_ServiceResponse':
+        m = (root.findtext('.//returnAuthMsg') or root.findtext('.//errMsg') or '').strip()
+        raise (Stop if re.search('LIMITED|DENIED|NOT_REGISTERED|EXPIRED', m) else RuntimeError)(m or '게이트웨이 오류')
+    code = (root.findtext('.//resultCode') or '').strip()
+    if code not in ('00', '000', '0'):
+        m = f'resultCode {code} {root.findtext(".//resultMsg") or ""}'
+        if code in ('03',): return []      # 자료 없음
+        raise (Stop if code in ('20', '22', '30', '31') else RuntimeError)(m)
+    return [{c.tag: (c.text or '').strip() for c in it} for it in root.iter('item')]
+
+
+def ym_of(s):
+    m = re.match(r'^\s*(20\d\d)[.\-/년 ]*(0[1-9]|1[0-2])\s*월?\s*$', s or '')
+    return f'{m.group(1)}-{m.group(2)}' if m else None
+
+
+def num(s):
+    try: return float((s or '0').replace(',', ''))
+    except ValueError: return 0.0
+
+
+# ── 시군구별 ──
+OP, COLS = None, None
+
+
+def find_cols(items):
+    """칸 찾기: 달 · 시군구 이름 · 수출 금액 · 수출 중량. 하나라도 못 정하면 None"""
+    tags = []
+    for it in items:
+        for k in it:
+            if k not in tags: tags.append(k)
+    v = {t: [it.get(t, '') for it in items] for t in tags}
+    ym = [t for t in tags if sum(bool(ym_of(x)) for x in v[t]) >= max(1, len(items) * 0.5)]
+    exp = [t for t in tags if re.search('exp', t, re.I) and not re.search('imp', t, re.I)]
+    amt = [t for t in exp if re.search('usd|amt|dlr', t, re.I)]
+    wgt = [t for t in exp if re.search('wgt|wght|ttwg|wg$', t, re.I)]
+    reg = [t for t in tags if not re.search('prlst|hs|stat', t, re.I)
+           and sum(bool(re.search('[가-힣](시|군|구|도)$', x)) for x in v[t]) >= max(1, len(items) * 0.5)]
+    reg.sort(key=lambda t: -len(set(v[t])))
+    if len(ym) < 1 or len(amt) != 1 or not reg: return None
+    return {'ym': ym[0], 'amt': amt[0], 'wgt': wgt[0] if wgt else None, 'reg': reg[0], 'tags': tags}
+
+
+def region(hs, sido, y0, y1, raw=False):
+    """→ [(월, 시군구 이름, 수출$, kg)]"""
+    global OP, COLS
+    q = {'strtYymm': y0, 'endYymm': y1, 'HsSgn': hs, 'sidoCd': sido}
+    if OP is None:
+        errs = []
+        for op in OPS:
+            try:
+                items = parse(get(BASE + op, q)); OP = op; break
+            except Stop: raise
+            except RuntimeError as e: errs.append(f'{op}: {str(e)[:160]}')
+        if OP is None: raise Stop('주소를 못 찾음 — ' + ' | '.join(errs))
+        print('  시군구 API 주소:', OP)
+    else:
+        items = parse(get(BASE + OP, q))
+    if raw: return items
+    if not items: return []
+    if COLS is None:
+        COLS = find_cols(items)
+        if COLS is None:
+            print('  ❌ 칸을 못 정함. 응답 첫 3줄:', json.dumps(items[:3], ensure_ascii=False)); raise Stop('응답 칸을 못 정함')
+        print('  칸:', json.dumps(COLS, ensure_ascii=False)); print('  견본:', json.dumps(items[:2], ensure_ascii=False))
+    out = {}
+    for it in items:
+        m = ym_of(it.get(COLS['ym'])); r = re.sub(r'\s+', '', it.get(COLS['reg'], ''))
+        if not m or not r or re.search('합계|총계|소계', r): continue
+        a = out.setdefault((m, r), [0.0, 0.0])
+        a[0] += num(it.get(COLS['amt'])); a[1] += num(it.get(COLS['wgt'])) if COLS['wgt'] else 0
+    return [(m, r, a, w) for (m, r), (a, w) in out.items()]
+
+
+def scan(months):
+    """시도 코드 11~59를 훑어 {달: {코드: [시군구 이름…]}}"""
+    out = {}
+    for m in months:
+        d = out[m] = {}
+        for c in range(11, 60):
+            try: rows = region(SCAN_HS, str(c), m.replace('-', ''), m.replace('-', ''))
+            except Stop: raise
+            except RuntimeError as e: print(f'    {m} {c}: {str(e)[:100]}'); rows = []
+            if rows: d[str(c)] = sorted({r[1] for r in rows})
+        print(f'  코드 훑기 {m}:', ' '.join(f'{c}({len(v)}: {v[0]})' for c, v in d.items()))
+    return out
+
+
+def match(target, name, sido_hint):
+    """'충남 금산군' ↔ API 이름('금산군'·'충청남도금산군' 등). sido_hint = 그 줄이 온 코드가 이 시도의 코드인가"""
+    p = target.split(' ')
+    if len(p) == 1: return sido_hint or any(name.startswith(x) for x in SIDO[p[0]])
+    if p[1] not in name: return False
+    has = [k for k, v in SIDO.items() if any(name.startswith(x) for x in v)]
+    return (p[0] in has) if has else sido_hint
+
+
+def codes_for(target, sc):
+    """시군구 → 불러 볼 시도 코드. 알려진 코드 + 훑기에서 그 시군구 이름이 나온 새 코드(다른 시도의 알려진 코드는 뺌)"""
+    p = target.split(' '); base = list(CODE[p[0]]); known = {c for v in CODE.values() for c in v}
+    for d in sc.values():
+        for c, names in d.items():
+            if c in base or c in known: continue
+            if any((p[1] if len(p) > 1 else p[0]) in n for n in names): base.append(c)
+    return base
+
+
+# ── 품목별 전국 ──
+def nation(hs, y0, y1):
+    """→ {월: [수출$, kg, {나라: $}]}"""
+    items = parse(get(T.URL, {'strtYymm': y0, 'endYymm': y1, 'hsSgn': hs}))
+    out, tot, names = {}, None, set()
+    for it in items:
+        if it.get('year') == '총계': tot = num(it.get('expDlr')); continue
+        m = ym_of(it.get('year'))
+        if not m: continue
+        a = out.setdefault(m, [0.0, 0.0, {}]); d = num(it.get('expDlr'))
+        a[0] += d; a[1] += num(it.get('expWgt'))
+        c = it.get('statCdCntnKor1') or it.get('statCd') or '?'
+        a[2][c] = a[2].get(c, 0) + d
+        if len(names) < 2: names.add(it.get('statKor', '')[:40])
+    if not out and any(it.get('year') != '총계' for it in items): raise Stop(f'품목별 응답의 달을 못 읽음: {json.dumps(items[:2], ensure_ascii=False)[:400]}')
+    s = sum(a[0] for a in out.values())
+    if tot and abs(s - tot) > max(1, tot * 0.001): print(f'  ⚠ {hs} {y0}~{y1}: 나라 합 {s:.0f} ≠ 총계 {tot:.0f}')
+    return out, ' / '.join(names)
+
+
+# ── 저장·화면용 ──
+def rd(rel):
+    return T.read_csv(REL + rel)
+
+
+def jload(p, d):
+    try: return json.load(open(p, encoding='utf-8'))
+    except Exception: return d
+
+
+def quarters():
+    """data/kr → {코드: {'2025-1Q': 매출 억원}} (4분기 = 연간 − 1~3분기)"""
+    out, ann = {}, {}
+    for f in sorted(os.listdir(KR)):
+        m = re.match(r'^(20\d\d)-(q[1-3]|annual)\.json$', f)
+        if not m: continue
+        for s in jload(os.path.join(KR, f), {}).get('stocks', []):
+            v = s.get('revenue')
+            if not v: continue
+            if m.group(2) == 'annual': ann[(s['code'], m.group(1))] = v
+            else: out.setdefault(s['code'], {})[f'{m.group(1)}-{m.group(2)[1]}Q'] = v
+    for (c, y), v in ann.items():
+        q = out.get(c, {}); p = [q.get(f'{y}-{i}Q') for i in (1, 2, 3)]
+        if all(p): q[f'{y}-4Q'] = v - sum(p)
+    return out
+
+
+def corr(a, b):
+    n = len(a)
+    if n < 5: return None
+    ma, mb = sum(a) / n, sum(b) / n
+    sa, sb = sum((x - ma) ** 2 for x in a) ** .5, sum((x - mb) ** 2 for x in b) ** .5
+    return round(sum((x - ma) * (y - mb) for x, y in zip(a, b)) / sa / sb, 2) if sa and sb else None
+
+
+def build(cfg, nat, reg, ctry, last, sc):
+    months = []; m = f'{START_Y}-01'
+    while m <= last: months.append(m); m = T.ym_add(m, 1)
+    items = []
+    for x in cfg['items']:
+        e = [round(sum(nat.get((m, h), (0, 0))[0] for h in x['hs'])) if any((m, h) in nat for h in x['hs']) else None for m in months]
+        w = [round(sum(nat.get((m, h), (0, 0))[1] for h in x['hs'])) if any((m, h) in nat for h in x['hs']) else None for m in months]
+        c12, p12 = {}, {}
+        for h in x['hs']:
+            for k, mm in enumerate(reversed(months[-24:])):
+                for c, v in ctry.get(h, {}).get(mm, {}).items():
+                    t = c12 if k < 12 else p12; t[c] = t.get(c, 0) + v
+        top = [[c, round(v), round(p12.get(c, 0))] for c, v in sorted(c12.items(), key=lambda z: -z[1])[:10]]
+        items.append({'g': x['g'], 'n': x['n'], 'hs': x['hs'], 'e': e, 'w': w, 'c': top})
+    fx = {m: v[0] for m, v in T.fx_months().items()}
+    rev = quarters(); cos = []
+    for x in cfg['companies']:
+        e, w, parts = [], [], {}
+        for m in months:
+            te = tw = 0.0; ok = False
+            for s in x['sgg']:
+                if s == '전국':
+                    for h in x['hs']:
+                        if (m, h) in nat: te += nat[(m, h)][0]; tw += nat[(m, h)][1]; ok = True
+                    continue
+                pe = 0.0
+                for h in x['hs']:
+                    v = reg.get((m, h, s))
+                    if v: pe += v[0]; tw += v[1]; ok = True
+                parts.setdefault(s, []).append(round(pe)); te += pe
+            e.append(round(te) if ok else None); w.append(round(tw) if ok else None)
+        # 어느 지역에서도 안 나온 달: 그 달 전국 자료가 있으면 0, 없으면 빈칸
+        e = [0 if v is None and any((m, h) in nat for h in x['hs']) else v for m, v in zip(months, e)]
+        ns = [sum(nat.get((m, h), (0, 0))[0] for h in x['hs']) for m in months]
+        share = round(sum(v or 0 for v in e[-12:]) / sum(ns[-12:]) * 100, 1) if sum(ns[-12:]) else None
+        q = []
+        for y in range(2025, int(last[:4]) + 1):
+            for k in range(4):
+                ms = [f'{y}-{k * 3 + i:02d}' for i in (1, 2, 3)]
+                got = [(m, e[months.index(m)]) for m in ms if m in months and e[months.index(m)] is not None]
+                if not got: continue
+                krw = sum(v * fx[m] for m, v in got if m in fx) / 1e8 if all(m in fx for m, _ in got) else None
+                q.append({'q': f'{y}-{k + 1}Q', 'usd': round(sum(v for _, v in got)), 'krw': None if krw is None else round(krw),
+                          'rev': rev.get(x['code'], {}).get(f'{y}-{k + 1}Q'), 'n': len(got)})
+        full = [z for z in q if z['rev'] and z['krw'] and z['n'] == 3]
+        cos.append({'code': x['code'], 'n': x['n'], 'hs': x['hs'], 'sgg': x['sgg'], 'trust': x['trust'], 'basis': x['basis'], 'note': x['note'],
+                    'e': e, 'w': w, 'p': parts, 'share': share, 'q': q, 'r': corr([z['krw'] for z in full], [z['rev'] for z in full]), 'rn': len(full)})
+    return {'updated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'last': last, 'months': months, 'items': items, 'companies': cos}
+
+
+def run(years, rescan, dry, push=True):
+    cfg = jload(os.path.join(T.PRIV, REL + 'config.json'), None)
+    if not cfg: raise Stop('config.json 없음')
+    cache = jload(CACHE, {'nat': {}, 'reg': {}, 'ctry': {}})
+    nat = {(r[0], r[1]): (float(r[2]), float(r[3])) for r in rd('nation.csv')}
+    reg = {(r[0], r[1], r[2]): (float(r[3]), float(r[4])) for r in rd('region.csv')}
+    sc = jload(os.path.join(T.PRIV, REL + 'sido_scan.json'), {})
+    lm = T.ym_add(date.today().strftime('%Y-%m'), -1)
+    last_y = int(lm[:4]); today = date.today().isoformat(); allhs = []
+    for x in cfg['items'] + cfg['companies']:
+        for h in x['hs']:
+            if h not in allhs: allhs.append(h)
+    have_h = {k[1] for k in nat}; have_r = {(k[1], k[2]) for k in reg}
+
+    def span(y): return f'{y}01', (f'{y}12' if y < last_y else lm.replace('-', ''))
+    def save_cache():
+        os.makedirs(LIVE, exist_ok=True); tmp = CACHE + '.tmp'
+        json.dump(cache, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False); os.replace(tmp, CACHE)
+    # 1) 전국
+    n = 0
+    for h in allhs:
+        for y in range(START_Y, last_y + 1):
+            if y not in years and h in have_h: continue
+            k = f'{h}|{y}'
+            if cache['nat'].get(k) == today: continue         # 오늘 이미 받음(끊긴 뒤 이어 받기)
+            out, nm = nation(h, *span(y)); n += 1
+            if y == last_y and len(years) > 2: print(f'  전국 {h} {nm}', flush=True)
+            for m, (e, w, c) in out.items():
+                nat[(m, h)] = (e, w)
+                if y >= last_y - 2: cache['ctry'].setdefault(h, {})[m] = dict(sorted(((a, round(b)) for a, b in c.items() if b), key=lambda z: -z[1])[:40])
+            cache['nat'][k] = today
+        if n and cache['nat'].get(f'{h}|{last_y}') == today and last_y in years: write_raw(nat, reg); save_cache()
+    write_raw(nat, reg); save_cache()
+    print(f'  전국 {n}번 받음, 마지막 달 {max((k[0] for k in nat), default="-")}')
+    # 2) 시군구
+    if rescan or not sc:
+        sc = scan(['2021-06', '2025-06', T.ym_add(lm, -1)])
+        if not any(sc.values()): raise Stop('코드 훑기에서 한 곳도 안 나옴')
+    want = {}
+    for x in cfg['companies']:
+        for s in x['sgg']:
+            if s == '전국': continue
+            for h in x['hs']: want.setdefault(h, set()).add(s)
+    n = 0
+    for h, ss in want.items():
+        codes = {}
+        for s in ss:
+            for c in codes_for(s, sc): codes.setdefault(c, set()).add(s)
+        for y in range(START_Y, last_y + 1):
+            todo = [s for s in ss if y in years or (h, s) not in have_r]
+            k = f'{h}|{y}|' + ','.join(sorted(ss))
+            if not todo or cache['reg'].get(k) == today: continue
+            acc = {}
+            for c, tg in codes.items():
+                by = {}
+                for m, name, e, w in region(h, c, *span(y)):
+                    for s in tg:
+                        if match(s, name, c in CODE[s.split(' ')[0]] or c not in {z for v in CODE.values() for z in v}):
+                            a = by.setdefault((m, h, s), {}); b = a.get(name, (0, 0)); a[name] = (b[0] + e, b[1] + w)
+                n += 1
+                for key, names in by.items():      # 같은 코드 안 여러 구(창원 의창·성산…)는 더하고, 옛·새 코드끼리는 큰 쪽
+                    v = (sum(a for a, _ in names.values()), sum(b for _, b in names.values()))
+                    if v[0] > acc.get(key, (0, 0))[0]: acc[key] = v
+            for key, v in acc.items(): reg[key] = v
+            cache['reg'][k] = today
+        if n: write_raw(nat, reg); save_cache()
+    print(f'  시군구 {n}번 받음, {len(reg)}줄')
+    lacks = [(h, s) for h, ss in want.items() for s in ss if not any(k[1] == h and k[2] == s for k in reg)]
+    if lacks: print('  ⚠ 한 번도 안 나온 지역·품목:', lacks)
+    write_raw(nat, reg); save_cache()
+    last = max(k[0] for k in nat)
+    if reg: last = min(last, max(k[0] for k in reg))
+    d = build(cfg, nat, reg, cache['ctry'], last, sc)
+    for c in d['companies']:
+        print(f"  {c['n']}: {last} {(c['e'][-1] or 0) / 1e6:.1f}백만$ · 전국 비중 {c['share']}% · 매출과 상관 {c['r']}({c['rn']}분기)")
+    files = raw_files(nat, reg) + [(REL + 'export.json', json.dumps(d, ensure_ascii=False, separators=(',', ':'))),
+                                   (REL + 'sido_scan.json', json.dumps(sc, ensure_ascii=False, indent=0))]
+    T.save_push(files, f'auto: 수출 통계 {last}', dry)
+    print('✅ 수출 통계 끝 —', last)
+
+
+def raw_files(nat, reg):
+    return [(REL + 'nation.csv', T.to_csv(['월', 'HS', '수출금액($)', '수출중량(kg)'], [[m, h, f'{e:.0f}', f'{w:.0f}'] for (m, h), (e, w) in sorted(nat.items())])),
+            (REL + 'region.csv', T.to_csv(['월', 'HS', '시군구', '수출금액($)', '수출중량(kg)'], [[m, h, s, f'{e:.0f}', f'{w:.0f}'] for (m, h, s), (e, w) in sorted(reg.items())]))]
+
+
+def write_raw(nat, reg):
+    """중간 저장(끊겨도 이어 받게) — push는 끝에서 한 번. 레포 폴더를 더럽히지 않게 상태 폴더에"""
+    os.makedirs(LIVE, exist_ok=True)
+    for rel, t in raw_files(nat, reg):
+        open(os.path.join(LIVE, 'export_' + os.path.basename(rel)), 'w', encoding='utf-8').write(t)
+
+
+_rd = rd
+def rd(rel):
+    """중간 저장이 있으면 레포 판보다 줄이 많은 쪽"""
+    a = _rd(rel); p = os.path.join(LIVE, 'export_' + rel)
+    if os.path.exists(p):
+        b = list(csv.reader(open(p, encoding='utf-8-sig')))[1:]
+        if len(b) > len(a): return b
+    return a
+
+
+def auto():
+    print(f'── 수출 통계 {datetime.now():%Y-%m-%d %H:%M}')
+    lm = T.ym_add(date.today().strftime('%Y-%m'), -1)
+    d = jload(os.path.join(T.PRIV, REL + 'export.json'), None)
+    if d is None: print('  첫 채우기 전 — 손으로 한 번 돌릴 것'); return
+    if d['last'] >= lm and date.today().day not in (16, 17): print(f'  {lm} 이미 있음 — 안 받음'); return
+    y = int(lm[:4])
+    out, _ = nation('401110', lm.replace('-', ''), lm.replace('-', ''))
+    if not out.get(lm) or not out[lm][0]: print(f'  {lm} 아직 안 나옴'); return
+    run({y} | ({y - 1} if int(lm[5:]) <= 2 else set()), False, False)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    for k in ('probe', 'auto', 'dry', 'rescan'): ap.add_argument('--' + k, action='store_true')
+    a = ap.parse_args()
+    if not os.environ.get('DATA_GO_KR_KEY'): sys.exit('❌ DATA_GO_KR_KEY 없음 — . ~/.env_secrets 먼저')
+    try:
+        if a.auto: return auto()
+        print(f'── 수출 통계 {datetime.now():%Y-%m-%d %H:%M} {"시험" if a.probe else "전부 받기"}')
+        if a.probe:
+            it = region('190230', '48', '202603', '202603', raw=True)
+            print(f'  경남 라면 2026-03 {len(it)}줄:', json.dumps(it[:40], ensure_ascii=False)); print('  칸:', find_cols(it)); return
+        # 기사로 아는 값으로 단위·칸을 먼저 검산(2026-03 밀양 라면 5,150.6만 달러) — 안 맞으면 저장하지 않음
+        rows = region('190230', '48', '202603', '202603')
+        v = sum(r[2] for r in rows if '밀양' in r[1]); print(f'  검산: 2026-03 밀양 라면 {v:,.0f}달러 (기사 51,506,000)')
+        if not 46e6 < v < 57e6: raise Stop('검산이 안 맞음 — 칸·단위를 볼 것. 견본 ' + json.dumps(rows[:8], ensure_ascii=False))
+        y = int(T.ym_add(date.today().strftime('%Y-%m'), -1)[:4])
+        run(set(range(START_Y, y + 1)), a.rescan, a.dry)
+    except (Stop, RuntimeError) as e:      # 받은 데까지는 상태 폴더에 있음 — 같은 명령을 다시 치면 이어 받음
+        print('❌ 멈춤:', type(e).__name__, str(e)[:900]); sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()
