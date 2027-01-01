@@ -82,7 +82,7 @@ def parse(b):
     code = (root.findtext('.//resultCode') or '').strip()
     if code not in ('00', '000', '0'):
         m = f'resultCode {code} {root.findtext(".//resultMsg") or ""}'
-        if code in ('03',): return []      # 자료 없음
+        if code == '03' or '존재하지 않는 시도코드' in m: return []      # 자료 없음 · 없어진 시도 코드(강원 42·전북 45 — 옛 달도 51·52로 나옴)
         raise (Stop if code in ('20', '22', '30', '31') else RuntimeError)(m)
     return [{c.tag: (c.text or '').strip() for c in it} for it in root.iter('item')]
 
@@ -148,6 +148,11 @@ def region(hs, sido, y0, y1, raw=False):
         a = out.setdefault((m, r), [0.0, 0.0])
         a[0] += num(it.get(COLS['amt'])) * 1000;      # 이 API만 천 달러(2026-03 밀양 51,506 = 기사 5,150.6만 달러로 확인)
         a[1] += num(it.get(COLS['wgt'])) if COLS['wgt'] else 0
+    if not out and y0 != y1:                       # 여러 달을 물었는데 달을 못 읽으면 한 달씩
+        rows, m = [], f'{y0[:4]}-{y0[4:]}'
+        while m.replace('-', '') <= y1:
+            rows += region(hs, sido, m.replace('-', ''), m.replace('-', '')); m = T.ym_add(m, 1)
+        return rows
     return [(m, r, a, w) for (m, r), (a, w) in out.items()]
 
 
@@ -156,7 +161,7 @@ def scan(months):
     out = {}
     for m in months:
         d = out[m] = {}
-        for c in range(11, 60):
+        for c in (11, 12, 13, 26, 27, 28, 29, 30, 31, 32, 36, 41, 43, 44, 46, 47, 48, 50, 51, 52, 53):   # 189에 11~59를 다 훑어 나온 코드 + 혹시 몰라 옆 번호
             try: rows = region(SCAN_HS, str(c), m.replace('-', ''), m.replace('-', ''))
             except Stop: raise
             except RuntimeError as e: print(f'    {m} {c}: {str(e)[:100]}'); rows = []
@@ -333,15 +338,17 @@ def run(years, rescan, dry, push=True):
     write_raw(nat, reg); save_cache()
     print(f'  전국 {n}번 받음, 마지막 달 {max((k[0] for k in nat), default="-")}')
     # 2) 시군구
+    sc = sc or cache.get('scan') or {}
     if rescan or not sc:
         sc = scan(['2021-06', '2025-06', T.ym_add(lm, -1)])
         if not any(sc.values()): raise Stop('코드 훑기에서 한 곳도 안 나옴')
+        cache['scan'] = sc; save_cache()
     want = {}
     for x in cfg['companies']:
         for s in x['sgg']:
             if s == '전국': continue
             for h in x['hs']: want.setdefault(h, set()).add(s)
-    n = 0
+    n = 0; fails = []
     for h, ss in want.items():
         codes = {}
         for s in ss:
@@ -350,10 +357,13 @@ def run(years, rescan, dry, push=True):
             todo = [s for s in ss if y in years or (h, s) not in have_r]
             k = f'{h}|{y}|' + ','.join(sorted(ss))
             if not todo or cache['reg'].get(k) == today: continue
-            acc = {}
+            acc = {}; bad = False
             for c, tg in codes.items():
                 by = {}
-                for m, name, e, w in region(h, c, *span(y)):
+                try: got = region(h, c, *span(y))
+                except RuntimeError as e:          # 한 번 못 받은 것은 적어 두고 넘어감 → 다음 날 auto()가 다시 받음
+                    print(f'    ⚠ 못 받음 {h} {c} {y}: {str(e)[:120]}'); fails.append(f'{h}|{c}|{y}'); bad = True; continue
+                for m, name, e, w in got:
                     for s in tg:
                         if match(s, name, c in CODE[s.split(' ')[0]] or c not in {z for v in CODE.values() for z in v}):
                             a = by.setdefault((m, h, s), {}); b = a.get(name, (0, 0)); a[name] = (b[0] + e, b[1] + w)
@@ -362,7 +372,7 @@ def run(years, rescan, dry, push=True):
                     v = (sum(a for a, _ in names.values()), sum(b for _, b in names.values()))
                     if v[0] > acc.get(key, (0, 0))[0]: acc[key] = v
             for key, v in acc.items(): reg[key] = v
-            cache['reg'][k] = today
+            if not bad: cache['reg'][k] = today
         if n: write_raw(nat, reg); save_cache()
     print(f'  시군구 {n}번 받음, {len(reg)}줄')
     lacks = [(h, s) for h, ss in want.items() for s in ss if not any(k[1] == h and k[2] == s for k in reg)]
@@ -370,7 +380,8 @@ def run(years, rescan, dry, push=True):
     write_raw(nat, reg); save_cache()
     last = max(k[0] for k in nat)
     if reg: last = min(last, max(k[0] for k in reg))
-    d = build(cfg, nat, reg, cache['ctry'], last, sc)
+    d = build(cfg, nat, reg, cache['ctry'], last, sc); d['fails'] = fails
+    if fails: print(f'  ⚠ 못 받은 것 {len(fails)}개 — 다음 10:40에 다시 받음')
     for c in d['companies']:
         print(f"  {c['n']}: {last} {(c['e'][-1] or 0) / 1e6:.1f}백만$ · 전국 비중 {c['share']}% · 매출과 상관 {c['r']}({c['rn']}분기)")
     files = raw_files(nat, reg) + [(REL + 'export.json', json.dumps(d, ensure_ascii=False, separators=(',', ':'))),
@@ -497,6 +508,7 @@ def auto():
     lm = T.ym_add(date.today().strftime('%Y-%m'), -1)
     d = jload(os.path.join(T.PRIV, REL + 'export.json'), None)
     if d is None: print('  첫 채우기가 안 끝남 — 이어서 전부 받음'); return full()
+    if d.get('fails'): print('  지난번에 못 받은 것이 있어 다시 받음'); return full()
     if d['last'] >= lm and date.today().day not in (16, 17): print(f'  {lm} 이미 있음 — 안 받음'); return
     y = int(lm[:4])
     out, _ = nation('401110', lm.replace('-', ''), lm.replace('-', ''))
