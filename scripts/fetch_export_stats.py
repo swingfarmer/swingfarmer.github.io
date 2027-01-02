@@ -174,8 +174,9 @@ def match(target, name, sido_hint):
     """'충남 금산군' ↔ API 이름('금산군'·'충청남도금산군' 등). sido_hint = 그 줄이 온 코드가 이 시도의 코드인가"""
     p = target.split(' ')
     if len(p) == 1: return sido_hint or any(name.startswith(x) for x in SIDO[p[0]])
-    if p[1] not in name: return False
     has = [k for k, v in SIDO.items() if any(name.startswith(x) for x in v)]
+    rest = re.sub(r'^.*?(특별자치시|통합특별시|특별시|광역시|특별자치도|도)', '', name) if has else name
+    if not rest.startswith(p[1]): return False           # (189) 「인천 동구」가 「남동구」에 걸리지 않게 시도 이름을 떼고 앞에서부터 맞춤
     return (p[0] in has) if has else sido_hint
 
 
@@ -302,7 +303,9 @@ def build(cfg, nat, reg, ctry, last, sc):
         full = [z for z in q if z['rev'] and z['krw'] and z['n'] == 3]
         cos.append({'code': x['code'], 'n': x['n'], 'hs': x['hs'], 'sgg': x['sgg'], 'trust': x['trust'], 'basis': x['basis'], 'note': x['note'],
                     'e': e, 'w': w, 'p': parts, 'share': share, 'q': q, 'r': corr([z['krw'] for z in full], [z['rev'] for z in full]), 'rn': len(full)})
-    return {'updated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'last': last, 'months': months, 'items': items, 'companies': cos, 'hidden': [[x['n'], x['hide']] for x in cfg['companies'] if x.get('hide')]}
+    chk = {x['n'] for x in cfg['companies'] if x.get('check')}      # (189) 받아서 계산은 하되 화면에는 아직 안 올리는 회사
+    return {'updated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'last': last, 'months': months, 'items': items, 'companies': [c for c in cos if c['n'] not in chk], 'check': [c for c in cos if c['n'] in chk],
+            'hidden': [[x['n'], x['hide']] for x in cfg['companies'] if x.get('hide')] + ([[f'확인 중 {len(chk)}곳', '신고 지역을 분기 매출과 대조한 뒤 올림: ' + ' · '.join(x['n'] for x in cfg['companies'] if x.get('check'))]] if chk else [])}
 
 
 def run(years, rescan, dry, push=True):
@@ -389,6 +392,8 @@ def run(years, rescan, dry, push=True):
         print(f"  {c['n']}: {last} {(c['e'][-1] or 0) / 1e6:.1f}백만$ · 전국 비중 {c['share']}% · 매출과 상관 {c['r']}({c['rn']}분기)")
     files = raw_files(nat, reg) + [(REL + 'export.json', json.dumps(d, ensure_ascii=False, separators=(',', ':'))),
                                    (REL + 'sido_scan.json', json.dumps(sc, ensure_ascii=False, indent=0))]
+    for c in d['check']:
+        print(f"  [확인 중] {c['n']}: {last} {(c['e'][-1] or 0) / 1e6:.1f}백만$ · 전국 비중 {c['share']}% · 매출과 상관 {c['r']}({c['rn']}분기)")
     T.save_push(files, f'auto: 수출 통계 {last}', dry)
     print('✅ 수출 통계 끝 —', last)
 
